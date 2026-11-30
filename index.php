@@ -57179,7 +57179,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const url = _carrierTrackingUrl(chosen.t.carrier, chosen.t.number);
     const clickAttr = url ? ` onclick="event.stopPropagation(); window.open('${url}','_blank','noopener');"` : '';
     const title = `Sample · ${String(chosen.t.carrier || '').toUpperCase()} ${chosen.t.number}${url ? ' — click to open carrier tracking' : ''}`;
-    return `<div class="pl-track-pill pl-track-${cb.key}"${clickAttr} title="${_plEsc(title)}"><span class="pl-track-dot" style="background:${dotCol[cb.key]};"></span>🧪 ${labels[cb.key]}${_plEsc(sub)}</div>`;
+    return `<div class="pl-track-pill pl-track-${cb.key}"${clickAttr} title="${_plEsc(title)}"><span class="pl-track-dot" style="background:${dotCol[cb.key]};"></span>${labels[cb.key]}${_plEsc(sub)}</div>`;
   }
 
   // ── Sample notes on the Pipeline board ────────────────────────────────
