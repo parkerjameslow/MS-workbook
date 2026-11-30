@@ -33594,13 +33594,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
         <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
           <div id="dup-error" style="display:none;background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.35);color:#fb7185;border-radius:8px;padding:8px 12px;font-size:13px;"></div>
+          <div id="dup-namewarn" style="display:none;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);color:#b45309;border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5;"></div>
           <div>
             <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:4px;">Client</label>
-            <select id="dup-client" class="form-input" style="width:100%;" autocomplete="off">${clientOptions}</select>
+            <select id="dup-client" class="form-input" style="width:100%;" autocomplete="off" onchange="dupCheckNameCollision()">${clientOptions}</select>
           </div>
           <div>
             <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:4px;">Product Name</label>
-            <input id="dup-name" type="text" class="form-input" style="width:100%;" placeholder="${srcName.replace(/"/g,'&quot;')}" autocomplete="off" />
+            <input id="dup-name" type="text" class="form-input" style="width:100%;" placeholder="${srcName.replace(/"/g,'&quot;')}" autocomplete="off" oninput="dupCheckNameCollision()" />
           </div>
           <div style="border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;">
             <div style="display:grid;grid-template-columns:1fr 1fr;">
@@ -33626,7 +33627,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
       </div>`;
     document.body.appendChild(modal);
-    setTimeout(() => document.getElementById('dup-name')?.focus(), 50);
+    setTimeout(() => { document.getElementById('dup-name')?.focus(); try { dupCheckNameCollision(); } catch (_) {} }, 50);
   }
 
   // Live-update the Total Quote in the Duplicate modal as qty / unit / shipping
@@ -33636,6 +33637,34 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const t = num('dup-qty') * num('dup-unitprice') + num('dup-cost');
     const el = document.getElementById('dup-total');
     if (el) el.textContent = t > 0 ? '$' + t.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : '—';
+  }
+  // Find an active workbook for `clientName` whose product name matches `name`
+  // (case-insensitive). The DB's uk_wb_active_dedup index forbids two active
+  // workbooks with the same (client, name), so this is what would collide.
+  function _dupFindExisting(clientName, name) {
+    const want = String(name || '').trim().toLowerCase();
+    if (!want) return null;
+    return (clientData[clientName] || []).find(i => String(i.product || '').trim().toLowerCase() === want) || null;
+  }
+  // Live awareness: if the chosen name already exists for the chosen client,
+  // show an amber notice with a clickable pill to that existing workbook.
+  function dupCheckNameCollision() {
+    const warn = document.getElementById('dup-namewarn'); if (!warn) return null;
+    const client = (document.getElementById('dup-client') || {}).value || '';
+    const nameEl = document.getElementById('dup-name');
+    const name = (nameEl && (nameEl.value.trim() || nameEl.placeholder)) || '';
+    const hit = _dupFindExisting(client, name);
+    if (hit) {
+      const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const href = `#/client/${encodeURIComponent(client)}/workbook/${hit.id}`;
+      warn.innerHTML = `⚠ <strong>${esc(name)}</strong> already exists for ${esc(client)}. `
+        + `<a href="${href}" onclick="document.getElementById('duplicate-modal')&&document.getElementById('duplicate-modal').remove()" style="display:inline-flex;align-items:center;gap:4px;background:#b45309;color:#fff;border-radius:20px;padding:2px 11px;font-size:12px;font-weight:700;text-decoration:none;margin:0 2px;">Open existing →</a>`
+        + ` Give the copy a different name to create a separate workbook.`;
+      warn.style.display = 'block';
+    } else {
+      warn.style.display = 'none';
+    }
+    return hit;
   }
   async function confirmDuplicate(originalClient, srcDbId) {
     const newClient = document.getElementById('dup-client').value;
@@ -33648,10 +33677,18 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const errEl     = document.getElementById('dup-error');
     errEl.style.display = 'none';
     if (!newName) { errEl.textContent = 'Product name is required.'; errEl.style.display = 'block'; return; }
+    // Block a same-name duplicate (the DB would reject it) and point to the
+    // existing workbook instead of surfacing a raw SQL error.
+    if (dupCheckNameCollision()) { try { document.getElementById('dup-namewarn').scrollIntoView({ block: 'nearest' }); } catch (_) {} return; }
 
     // Create duplicate with flow reset to 0, carrying the edited quote figures.
     const r = await apiCall('duplicate_workbook', { id: srcDbId, target_client: newClient, product_name: newName, qty, unit_price: unitPrice, cost });
-    if (!r.success) { errEl.textContent = r.error || 'Duplicate failed.'; errEl.style.display = 'block'; return; }
+    if (!r.success) {
+      // Dedup collision slipped past the live check (e.g. a stale list) — show
+      // the friendly notice with the link rather than the SQLSTATE dump.
+      if (/dedup|Duplicate entry|1062/i.test(String(r.error || ''))) { dupCheckNameCollision(); return; }
+      errEl.textContent = r.error || 'Duplicate failed.'; errEl.style.display = 'block'; return;
+    }
 
     document.getElementById('duplicate-modal').remove();
     await loadFromDatabase();
@@ -39638,7 +39675,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       <th style="text-align:center;"><input type="checkbox" onchange="toggleAllSamplesSelection(this.checked)" title="Select all visible samples" /></th>
       <th>Item</th><th>Client</th>
       <th style="text-align:right;">Qty</th>
-      <th style="text-align:center;">Direction</th><th style="text-align:center;">Status</th><th style="text-align:center;">Assignee</th>
+      <th style="text-align:center;">Direction</th><th style="text-align:center;">Status</th><th style="text-align:center;">Tracking</th><th style="text-align:center;">Assignee</th>
     </tr></thead>`;
 
     // Each section is a self-contained card: header bar → divider → grid.
@@ -39675,7 +39712,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (open) {
         const inner = rows.length
           ? rows.map(s => _sampleRowHtml(s, _compOf(s), esc, '')).join('')
-          : `<tr><td colspan="7" style="padding:18px; text-align:center; color:var(--text-muted); font-size:13px;">No ${which === 'from' ? 'inbound' : 'outbound'} samples${_samplesFilter !== 'all' ? ' in this status' : ''}.</td></tr>`;
+          : `<tr><td colspan="8" style="padding:18px; text-align:center; color:var(--text-muted); font-size:13px;">No ${which === 'from' ? 'inbound' : 'outbound'} samples${_samplesFilter !== 'all' ? ' in this status' : ''}.</td></tr>`;
         body = `<div style="border-top:1px solid var(--border);"><div class="table-scroll-wrapper"><table class="samples-grid${which === 'to' ? ' samples-grid--ship' : ''}">${colHead}<tbody>${inner}</tbody></table></div></div>`;
       }
       return `<div class="samples-sec-card" style="border-left:4px solid ${a.line};">${head}${body}</div>`;
@@ -39718,6 +39755,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <td style="text-align:right; font-weight:600;">${s.qty ? parseFloat(String(s.qty).replace(/,/g,'')).toLocaleString('en-US') : '—'}</td>
           <td style="text-align:center;">${dirPill}</td>
           <td style="text-align:center;"><select class="sample-status-sel" onchange="updateStandaloneSampleStatus('${esc(String(s.id))}', this.value)" style="background:${sc.bg}; border:1px solid ${sc.border}; color:${sc.text}; border-radius:20px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; outline:none; -webkit-appearance:none; text-align:center; max-width:100%;">${_statusOpts}</select></td>
+          <td style="text-align:center; white-space:nowrap;">${_standaloneTrackCellHtml(s)}</td>
           <td style="text-align:center; white-space:nowrap;"><span class="remove-tier" onclick="deleteStandaloneSample('${esc(String(s.id))}')" title="Delete this To-China sample" style="font-size:18px; color:var(--text-muted);">&times;</span></td>
         </tr>`;
     }
@@ -39740,13 +39778,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </select>
         </td>
         <td style="text-align:center;"><select class="sample-status-sel" onchange="updateSampleStatus('${s.key}', ${s.rowIndex}, this.value)" style="background:${sc.bg}; border:1px solid ${sc.border}; color:${sc.text}; border-radius:20px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; outline:none; -webkit-appearance:none; text-align:center; max-width:100%;">${_statusOpts}</select></td>
+        <td style="text-align:center; white-space:nowrap;">${(typeof _sampleTrackCellHtml === 'function') ? _sampleTrackCellHtml(compKey) : ''}</td>
         <td style="text-align:center; white-space:nowrap;">
           ${(typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + s.key) : ''}
           <span class="remove-tier" onclick="removeSampleRequest('${s.key}', ${s.rowIndex})" title="Unmark as sample (keeps the RFQ line item, just removes it from this list)" style="font-size:18px; color:var(--text-muted);">&times;</span>
         </td>
       </tr>
       <tr class="sn-inline-row">
-        <td colspan="7" class="sn-inline-cell"><div class="sn-inline-host" data-snpanel="${encodeURIComponent(compKey)}">${_sampleNotesPanelInner(compKey)}</div></td>
+        <td colspan="8" class="sn-inline-cell"><div class="sn-inline-host" data-snpanel="${encodeURIComponent(compKey)}">${_sampleNotesPanelInner(compKey)}</div></td>
       </tr>`;
   }
 
@@ -55086,6 +55125,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       <div class="pl-card-title">${_plEsc(c.product)}</div>
       <div class="pl-ident-row">${clientChip}${identSep}${identMid}${_plCardAssignHtml(cid)}</div>
       ${_wbTrackingPillHtml(c.clientName, c.workbookId)}
+      ${(typeof _wbSampleTrackingPillHtml === 'function') ? _wbSampleTrackingPillHtml(c.clientName, c.workbookId) : ''}
       ${(typeof _sampleNotesWbBadge === 'function') ? _sampleNotesWbBadge(c) : ''}
     </div>`;
   }
@@ -56764,6 +56804,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       (lm.todos || []).forEach(t => { if (t && t.id != null) tById[t.id] = t; });  // local overrides
       const todos = Object.values(tById).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
       out[k] = { comments, todos };
+      // Tracking is a single operator-set field — last writer wins (prefer the
+      // most recently checked copy so a live-status refresh isn't lost).
+      const lt = lm.tracking, st = sm.tracking;
+      let tracking = null;
+      if (lt && st) tracking = (String(lt.lastChecked || '') >= String(st.lastChecked || '')) ? lt : st;
+      else tracking = lt || st || null;
+      if (tracking) out[k].tracking = tracking;
     });
     return out;
   }
@@ -56920,6 +56967,201 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     meta.comments = meta.comments.filter(c => c && c.id !== id);
     _persistSampleMeta();
     _renderSamplePanel(mk);
+  }
+
+  // ── Sample tracking (carrier + number per sample line) ────────────────
+  // Stored on _sampleMeta[mk].tracking = { carrier, number, status (manual),
+  // eta (manual), live:{status,eta,deliveredOn,statusDate}, lastChecked }.
+  // Reuses the shipment tracking plumbing (_trackBucket, _carrierTrackingUrl,
+  // fetch_tracking_status) so a sample pill reads exactly like a shipment one.
+  const _SAMPLE_TRACK_CARRIERS = [
+    { v: 'dhl', lbl: 'DHL' }, { v: 'fedex', lbl: 'FedEx' }, { v: 'ups', lbl: 'UPS' },
+    { v: 'cosco', lbl: 'Cosco' }, { v: 'matson', lbl: 'Matson' }, { v: 'local', lbl: 'Local Freight' },
+  ];
+  function _sampleTrackingOf(mk) {
+    const m = _sampleMeta[mk];
+    return (m && m.tracking && m.tracking.number) ? m.tracking : null;
+  }
+  // Build a shipment-shaped object so _trackBucket / pill code can consume it.
+  function _sampleTrackObj(t) {
+    if (!t) return null;
+    const live = (t.live && t.live.status) ? t.live : null;
+    return {
+      carrier: t.carrier, trackingNumber: t.number,
+      tracking: live || (t.status ? { status: t.status, eta: t.eta } : null),
+      status: t.status === 'delivered' ? 'delivered' : '',
+      eta: t.eta || (live && live.eta) || '',
+      deliveredOn: (live && (live.deliveredOn || live.statusDate)) || '',
+    };
+  }
+  // Compact tracking pill for a sample (same classes as shipment pills).
+  function _sampleTrackPillHtml(mk, forCard) {
+    const t = _sampleTrackingOf(mk);
+    if (!t) return '';
+    const obj = _sampleTrackObj(t);
+    const b = _trackBucket(obj);
+    const labels = { pending: 'Pending', in_transit: 'In Transit', delivered: 'Delivered' };
+    const dotCol = { pending: '#94a3b8', in_transit: '#6b93ff', delivered: '#22c55e' };
+    let sub = '';
+    if (b.key === 'delivered' && b.deliveredOn) sub = ' · ' + _trackFmtDate(b.deliveredOn);
+    else if (b.key !== 'delivered' && b.eta) sub = ' · ETA ' + _trackFmtDate(b.eta);
+    const carrierPrefix = t.carrier ? _plEsc(String(t.carrier).toUpperCase()) + ' · ' : '';
+    const url = _carrierTrackingUrl(t.carrier, t.number);
+    const encMk = _plEsc(encodeURIComponent(mk));
+    // On the card: click opens the carrier page (or the editor if no link).
+    // In the samples table: click opens the editor (edit/refresh/clear there).
+    const clickAttr = forCard
+      ? (url ? ` onclick="event.stopPropagation(); window.open('${url}','_blank','noopener');"` : '')
+      : ` onclick="event.stopPropagation(); openSampleTrackingModal('${encMk}');"`;
+    const title = `${carrierPrefix}${t.number}${forCard && url ? ' — click to open carrier tracking' : ' — click to edit / refresh'}`;
+    return `<div class="pl-track-pill pl-track-${b.key}" style="cursor:pointer;"${clickAttr} title="${_plEsc(title)}"><span class="pl-track-dot" style="background:${dotCol[b.key]};"></span>${carrierPrefix}${labels[b.key]}${_plEsc(sub)}</div>`;
+  }
+  // The samples-table cell: pill when set (click → editor), else a "+ Track" add.
+  function _sampleTrackCellHtml(mk) {
+    const enc = _plEsc(encodeURIComponent(mk));
+    if (_sampleTrackingOf(mk)) {
+      return `<div style="display:inline-flex; align-items:center; gap:6px;">${_sampleTrackPillHtml(mk, false)}
+        <span onclick="event.stopPropagation(); openSampleTrackingModal('${enc}')" title="Edit tracking" style="cursor:pointer; color:var(--text-muted); font-size:13px;">&#9998;</span></div>`;
+    }
+    return `<button onclick="event.stopPropagation(); openSampleTrackingModal('${enc}')" title="Add a tracking number for this sample" style="font-size:11px; font-weight:700; color:var(--accent); background:rgba(99,102,241,0.08); border:1px solid rgba(99,102,241,0.3); border-radius:7px; padding:4px 9px; cursor:pointer; white-space:nowrap;">+ Track</button>`;
+  }
+  // Standalone To-China samples track through the shipment they create; show
+  // that shipment's live pill if one exists, else a hint to create it.
+  function _standaloneTrackCellHtml(s) {
+    const onShip = (typeof _standaloneOnShipment === 'function') ? _standaloneOnShipment(s) : !!s.shipmentId;
+    if (onShip && s.shipmentId && typeof _shipmentStatusPillHtml === 'function') {
+      const pill = _shipmentStatusPillHtml(s.shipmentId);
+      if (pill) return pill;
+    }
+    return `<span style="color:var(--text-muted); font-size:11px;">via shipment</span>`;
+  }
+
+  // Editor modal: carrier + number (+ optional manual status / ETA for ocean &
+  // local freight that have no live API feed).
+  function openSampleTrackingModal(enc) {
+    const mk = decodeURIComponent(enc);
+    const t = (_sampleMeta[mk] && _sampleMeta[mk].tracking) || {};
+    const parts = String(mk).split('|');
+    const det = (typeof workbookDetail !== 'undefined') ? workbookDetail[parts[0] + '|' + parts[1]] : null;
+    let itemName = '';
+    if (det) { const it = (det.rfqItems || [])[parseInt(parts[2] || '0')]; if (it && it.item) itemName = it.item; }
+    const carOpts = _SAMPLE_TRACK_CARRIERS.map(c => `<option value="${c.v}" ${t.carrier === c.v ? 'selected' : ''}>${c.lbl}</option>`).join('');
+    const statusOpts = [['', '— auto / from carrier —'], ['pending', 'Pending'], ['in_transit', 'In Transit'], ['delivered', 'Delivered']]
+      .map(([v, l]) => `<option value="${v}" ${(t.status || '') === v ? 'selected' : ''}>${l}</option>`).join('');
+    const lbl = 'font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:4px;';
+    let modal = document.getElementById('sample-track-modal');
+    if (modal) modal.remove();
+    modal = document.createElement('div');
+    modal.id = 'sample-track-modal';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'display:flex;';
+    modal.dataset.mk = mk;
+    modal.innerHTML = `
+      <div class="modal" style="max-width:440px; width:100%;">
+        <div style="display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:16px;">
+          <div>
+            <h3 style="margin:0; font-size:18px; font-weight:700;">Sample Tracking</h3>
+            ${itemName ? `<div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${_plEsc(itemName)}</div>` : ''}
+          </div>
+          <button onclick="document.getElementById('sample-track-modal').remove()" style="background:none;border:none;font-size:22px;line-height:1;cursor:pointer;color:var(--text-muted);padding:0;">&times;</button>
+        </div>
+        <div class="modal-body" style="display:flex;flex-direction:column;gap:13px;">
+          <div style="display:grid; grid-template-columns:130px 1fr; gap:10px;">
+            <div><label style="${lbl}">Carrier</label><select id="strk-carrier" class="form-input" style="width:100%;">${carOpts}</select></div>
+            <div><label style="${lbl}">Tracking Number</label><input id="strk-number" type="text" class="form-input" style="width:100%;" value="${_plEsc(t.number || '')}" placeholder="e.g. 1Z…" autocomplete="off" /></div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div><label style="${lbl}">Status (manual)</label><select id="strk-status" class="form-input" style="width:100%;">${statusOpts}</select></div>
+            <div><label style="${lbl}">ETA (manual)</label><input id="strk-eta" type="date" class="form-input" style="width:100%;" value="${_plEsc(t.eta || '')}" /></div>
+          </div>
+          <div style="font-size:11px; color:var(--text-muted);">DHL, FedEx &amp; UPS fetch live status automatically. For ocean / local freight, set status &amp; ETA by hand.</div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="saveSampleTracking()">Save &amp; Track</button>
+            ${t.number ? `<button class="btn btn-ghost" onclick="refreshSampleTracking()">↻ Refresh</button>` : ''}
+            ${t.number ? `<button class="btn btn-ghost" style="color:#fb7185; margin-left:auto;" onclick="clearSampleTracking()">Clear</button>` : ''}
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    setTimeout(() => document.getElementById('strk-number')?.focus(), 50);
+  }
+  function _sampleTrackRerender(mk) {
+    try { if (typeof collectAllSamples === 'function') renderSamplesTable(collectAllSamples()); } catch (_) {}
+    try { if (location.hash === '#/pipeline' && typeof renderPipelineBoard === 'function') renderPipelineBoard(); } catch (_) {}
+  }
+  async function saveSampleTracking() {
+    const modal = document.getElementById('sample-track-modal'); if (!modal) return;
+    const mk = modal.dataset.mk;
+    const carrier = (document.getElementById('strk-carrier') || {}).value || '';
+    const number  = ((document.getElementById('strk-number') || {}).value || '').trim();
+    const status  = (document.getElementById('strk-status') || {}).value || '';
+    const eta     = (document.getElementById('strk-eta') || {}).value || '';
+    if (!number) { if (typeof _msToast === 'function') _msToast('Enter a tracking number.', 'warn'); return; }
+    const meta = _snMeta(mk);
+    const prev = meta.tracking || {};
+    meta.tracking = { carrier, number, status, eta, live: (prev.number === number ? prev.live : null) || null, lastChecked: new Date().toISOString() };
+    _persistSampleMeta();
+    modal.remove();
+    _sampleTrackRerender(mk);
+    // Live fetch for API carriers.
+    if (/^(dhl|fedex|ups)$/.test(carrier)) {
+      try {
+        const r = await apiCall('fetch_tracking_status', { carrier, tracking_number: number });
+        if (r && r.ok && r.data && _sampleMeta[mk] && _sampleMeta[mk].tracking && _sampleMeta[mk].tracking.number === number) {
+          _sampleMeta[mk].tracking.live = r.data;
+          _sampleMeta[mk].tracking.lastChecked = new Date().toISOString();
+          _persistSampleMeta();
+          _sampleTrackRerender(mk);
+        }
+      } catch (_) {}
+    }
+  }
+  async function refreshSampleTracking() {
+    const modal = document.getElementById('sample-track-modal');
+    const mk = modal ? modal.dataset.mk : null;
+    const t = mk ? _sampleTrackingOf(mk) : null;
+    if (!t) return;
+    if (!/^(dhl|fedex|ups)$/.test(t.carrier || '')) { if (typeof _msToast === 'function') _msToast('Live refresh is only available for DHL, FedEx & UPS.', 'warn'); return; }
+    try {
+      const r = await apiCall('fetch_tracking_status', { carrier: t.carrier, tracking_number: t.number });
+      if (r && r.ok && r.data) {
+        t.live = r.data; t.lastChecked = new Date().toISOString();
+        _persistSampleMeta();
+        if (typeof _msToast === 'function') _msToast('Tracking refreshed.', 'success');
+      } else if (typeof _msToast === 'function') { _msToast('No status returned yet.', 'warn'); }
+    } catch (_) { if (typeof _msToast === 'function') _msToast('Refresh failed.', 'warn'); }
+    if (modal) modal.remove();
+    _sampleTrackRerender(mk);
+  }
+  function clearSampleTracking() {
+    const modal = document.getElementById('sample-track-modal');
+    const mk = modal ? modal.dataset.mk : null;
+    if (mk && _sampleMeta[mk]) { delete _sampleMeta[mk].tracking; _persistSampleMeta(); }
+    if (modal) modal.remove();
+    _sampleTrackRerender(mk);
+  }
+  // Pipeline-card roll-up: the least-progressed tracked sample for a workbook.
+  function _wbSampleTrackingPillHtml(clientName, workbookId) {
+    if (!clientName || workbookId == null) return '';
+    const prefix = clientName + '|' + workbookId + '|';
+    const rank = { pending: 0, in_transit: 1, delivered: 2 };
+    let chosen = null, cb = null;
+    Object.keys(_sampleMeta || {}).forEach(mk => {
+      if (mk.indexOf(prefix) !== 0) return;
+      const t = _sampleTrackingOf(mk); if (!t) return;
+      const b = _trackBucket(_sampleTrackObj(t));
+      if (!chosen || rank[b.key] < rank[cb.key]) { chosen = { mk, t }; cb = b; }
+    });
+    if (!chosen) return '';
+    const labels = { pending: 'Pending', in_transit: 'In Transit', delivered: 'Delivered' };
+    const dotCol = { pending: '#94a3b8', in_transit: '#6b93ff', delivered: '#22c55e' };
+    let sub = '';
+    if (cb.key === 'delivered' && cb.deliveredOn) sub = ' · ' + _trackFmtDate(cb.deliveredOn);
+    else if (cb.key !== 'delivered' && cb.eta) sub = ' · ETA ' + _trackFmtDate(cb.eta);
+    const url = _carrierTrackingUrl(chosen.t.carrier, chosen.t.number);
+    const clickAttr = url ? ` onclick="event.stopPropagation(); window.open('${url}','_blank','noopener');"` : '';
+    const title = `Sample · ${String(chosen.t.carrier || '').toUpperCase()} ${chosen.t.number}${url ? ' — click to open carrier tracking' : ''}`;
+    return `<div class="pl-track-pill pl-track-${cb.key}"${clickAttr} title="${_plEsc(title)}"><span class="pl-track-dot" style="background:${dotCol[cb.key]};"></span>🧪 ${labels[cb.key]}${_plEsc(sub)}</div>`;
   }
 
   // ── Sample notes on the Pipeline board ────────────────────────────────
