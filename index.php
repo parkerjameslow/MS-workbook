@@ -5172,6 +5172,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .pricing-landed-row.profit-row .value { color: var(--success); }
     .pricing-landed-row.profit-row .value.negative { color: var(--danger); }
+    /* Item breakdown table (cost · shipping · margin per line). */
+    .psbk-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    .psbk-table th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; padding: 6px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .psbk-table td { padding: 8px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; color: var(--text); }
+    .psbk-table tbody tr:hover { background: rgba(99,102,241,0.045); }
+    .psbk-table tfoot td { border-top: 2px solid var(--border); border-bottom: none; padding-top: 9px; }
+    .psbk-tag { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #6b93ff; background: rgba(107,147,255,0.12); border: 1px solid rgba(107,147,255,0.3); border-radius: 8px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
     .landed-per-stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .landed-per-math {
       font-size: 11px; color: var(--text-muted);
@@ -10343,6 +10350,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
               <span class="label">Order Profit</span>
               <span class="value" id="ps-order-profit">—</span>
             </div>
+            <!-- Item breakdown — per-line cost + allocated shipping + implied
+                 margin. Collapsed by default; painted by _renderPsBreakdown. -->
+            <div class="pricing-landed-row" id="ps-breakdown-toggle" onclick="togglePsBreakdown()" style="display:none; cursor:pointer;">
+              <span class="label" style="display:inline-flex; align-items:center; gap:6px;">
+                <span class="ps-landed-chevron" id="ps-breakdown-chevron" style="display:inline-block; opacity:0.7; transition:transform 0.15s;">▶</span>
+                Item breakdown
+              </span>
+              <span class="value" id="ps-breakdown-hint" style="font-size:11px; color:var(--text-muted); font-weight:600;">cost · shipping · margin per item</span>
+            </div>
+            <div id="ps-breakdown-box" style="display:none;"></div>
           </div>
         </div>
 
@@ -25317,6 +25334,85 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     if (chev) chev.style.transform = _psLandedExpanded ? 'rotate(90deg)' : '';
   }
 
+  // ── Item breakdown (cost · shipping · margin per line) ─────────────────
+  // A collapsible table under the Total Landed Cost card showing, per RFQ
+  // line/kit/variant-group: product cost per unit, the shipping allocated
+  // per unit (total freight ÷ tier qty, even across all units), landed per
+  // unit, the implied markup at the committed Sale Per, and the line total
+  // + profit. Rows are collected during the Client Quote render into
+  // `_cqBreakdown`; `_renderPsBreakdown` applies shipping + margin.
+  let _psBreakdownExpanded = false;
+  function togglePsBreakdown() {
+    _psBreakdownExpanded = !_psBreakdownExpanded;
+    const box  = document.getElementById('ps-breakdown-box');
+    const chev = document.getElementById('ps-breakdown-chevron');
+    if (box) box.style.display = _psBreakdownExpanded ? '' : 'none';
+    if (chev) chev.style.transform = _psBreakdownExpanded ? 'rotate(90deg)' : '';
+  }
+  function _renderPsBreakdown(rows, shipPerUnit, marginPct) {
+    const box    = document.getElementById('ps-breakdown-box');
+    const toggle = document.getElementById('ps-breakdown-toggle');
+    const chev   = document.getElementById('ps-breakdown-chevron');
+    if (!box || !toggle) return;
+    const list = Array.isArray(rows) ? rows.filter(r => r && ((r.qty || 0) > 0 || (r.prodUsd || 0) > 0)) : [];
+    if (!list.length) { toggle.style.display = 'none'; box.style.display = 'none'; return; }
+    toggle.style.display = '';
+    const hint = document.getElementById('ps-breakdown-hint');
+    if (hint) hint.textContent = `${list.length} item${list.length === 1 ? '' : 's'} · cost · shipping · margin`;
+    const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const m3 = v => '$' + (v || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const m2 = v => '$' + (v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const signed2 = v => (v < 0 ? '−' : '') + m2(Math.abs(v));
+    const mul = 1 + ((parseFloat(marginPct) || 0) / 100);
+    const ship = shipPerUnit || 0;
+    let sumLanded = 0, sumSale = 0, sumProfit = 0, sumQty = 0;
+    const body = list.map(r => {
+      const prod   = r.prodUsd || 0;
+      const landed = prod + ship;
+      const committed = (r.saleUnit || 0) > 0;
+      const saleUnit  = committed ? r.saleUnit : landed * mul;  // show suggested when no Sale Per yet
+      const qty       = r.qty || 0;
+      const lineTotal = (r.lineTotal || 0) > 0 ? r.lineTotal : saleUnit * qty;
+      const landedLn  = landed * qty;
+      const markup    = landed > 0 ? ((saleUnit / landed) - 1) * 100 : 0;
+      const profit    = lineTotal - landedLn;
+      sumLanded += landedLn; sumSale += lineTotal; sumProfit += profit; sumQty += qty;
+      const tag = r.kind === 'kit' ? ' <span class="psbk-tag">Kit</span>' : (r.kind === 'variants' ? ' <span class="psbk-tag">Variants</span>' : '');
+      const saleCell = committed ? m3(saleUnit) : `<span style="opacity:0.6;">${m3(saleUnit)}<span style="font-size:9px; margin-left:3px;">sugg.</span></span>`;
+      return `<tr>
+        <td>${esc(r.name)}${tag}</td>
+        <td style="text-align:right;">${qty.toLocaleString('en-US')}</td>
+        <td style="text-align:right;">${m3(prod)}</td>
+        <td style="text-align:right; color:var(--text-muted);">+${m3(ship)}</td>
+        <td style="text-align:right; font-weight:600;">${m3(landed)}</td>
+        <td style="text-align:right; font-weight:700; color:${markup >= 0 ? '#16a34a' : '#dc2626'};">${markup.toFixed(1)}%</td>
+        <td style="text-align:right;">${saleCell}</td>
+        <td style="text-align:right; font-weight:700;">${m2(lineTotal)}</td>
+        <td style="text-align:right; font-weight:600; color:${profit >= 0 ? '#16a34a' : '#dc2626'};">${signed2(profit)}</td>
+      </tr>`;
+    }).join('');
+    box.innerHTML = `<div style="overflow-x:auto;"><table class="psbk-table">
+      <thead><tr>
+        <th style="text-align:left;">Item</th><th style="text-align:right;">Qty</th>
+        <th style="text-align:right;">Cost/Unit</th><th style="text-align:right;">Ship/Unit</th>
+        <th style="text-align:right;">Landed/Unit</th><th style="text-align:right;">Markup</th>
+        <th style="text-align:right;">Sale/Unit</th><th style="text-align:right;">Line Total</th><th style="text-align:right;">Profit</th>
+      </tr></thead><tbody>${body}</tbody>
+      <tfoot><tr>
+        <td style="font-weight:700;">Total</td>
+        <td style="text-align:right; font-weight:700;">${sumQty.toLocaleString('en-US')}</td>
+        <td colspan="2"></td>
+        <td style="text-align:right; font-weight:700;">${m2(sumLanded)}</td>
+        <td></td><td></td>
+        <td style="text-align:right; font-weight:700;">${m2(sumSale)}</td>
+        <td style="text-align:right; font-weight:700; color:${sumProfit >= 0 ? '#16a34a' : '#dc2626'};">${signed2(sumProfit)}</td>
+      </tr></tfoot>
+    </table>
+    <div style="font-size:10.5px; color:var(--text-muted); margin-top:6px; padding:0 2px;">Ship/Unit = total freight ÷ tier qty, spread evenly across all units. Markup = Sale/Unit over Landed/Unit. One-time Additional Fees are order-level and not split per line.</div></div>`;
+    box.style.display = _psBreakdownExpanded ? '' : 'none';
+    if (chev) chev.style.transform = _psBreakdownExpanded ? 'rotate(90deg)' : '';
+  }
+
   const FEE_TYPE_LABELS = {
     sample: 'Sample Fee(s)', tooling: 'Tooling Fee(s)', die: 'Die Fee(s)',
     plate: 'Plate Fee(s)', design: 'Design Fee(s)'
@@ -30627,6 +30723,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // sees (it used to be Sale Per × the selected TIER's qty, which drifted
     // from the line items whenever the two quantities differed).
     let _cqLineTotalSum = 0, _cqLineQtySum = 0;
+    // Per-line cost/margin records for the Item breakdown panel (rendered
+    // later once shipping-per-unit + margin are known). One per quote line.
+    const _cqBreakdown = [];
     const refEl = document.getElementById('pricing-quote-ref-body');
     if (refEl) {
       const allRows = document.querySelectorAll('#rfq-body tr');
@@ -30753,6 +30852,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             const _primaryQty = _scaleQty(_primaryRawQty);
             const _lineTotal = _primaryQty > 0 && _saleUnit > 0 ? _msCeil2(_primaryQty * _saleUnit) : 0;
             if (_lineTotal > 0) { _cqLineTotalSum += _lineTotal; _cqLineQtySum += _primaryQty; }
+            _cqBreakdown.push({ kind: 'kit', name: _combineG.label || ('Group ' + groupIdx), qty: _primaryQty, prodUsd: (USD_TO_RMB > 0 ? _sumRmb / USD_TO_RMB : 0), saleUnit: _saleUnit, lineTotal: _lineTotal });
             const _escLabel = _escCombine(_combineG.label);
             const _memberCount = (_combineG.itemIdxs || []).length;
             // Combined line is now expandable — clicking reveals the member
@@ -30833,6 +30933,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               pTotal = 0;
             }
             if (pTotal > 0) { _cqLineTotalSum += pTotal; _cqLineQtySum += pQty; }
+            _cqBreakdown.push({ kind: 'line', name: parentName, qty: pQty, prodUsd: (pRmb > 0 && USD_TO_RMB > 0 ? pRmb / USD_TO_RMB : 0), saleUnit: pSale, lineTotal: pTotal });
             const pitchBadge = (_cqQtyScale !== 1 && pQty > pRawQty)
               ? ` <span style="color:#10b981; font-weight:700; font-size:10px;">(+${(pQty - pRawQty).toLocaleString('en-US')})</span>`
               : '';
@@ -30878,6 +30979,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           } else {
             // Variant group — collapsible
             let totalQty = 0, totalSale = 0;
+            let _grpRmbWeighted = 0;  // Σ(variant rmb × qty) → weighted-avg cost/unit for the breakdown
             let saleMin = Infinity, saleMax = -Infinity;
             let maxLead = parentLead;
             const variantNames = [];
@@ -30911,6 +31013,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
 
               totalQty += vQty;
               totalSale += vTotal;
+              if (vRmb > 0 && vQty > 0) _grpRmbWeighted += vRmb * vQty;
               if (vSale > 0) {
                 if (vSale < saleMin) saleMin = vSale;
                 if (vSale > saleMax) saleMax = vSale;
@@ -30925,6 +31028,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             });
 
             if (totalSale > 0) { _cqLineTotalSum += totalSale; _cqLineQtySum += totalQty; }
+            _cqBreakdown.push({ kind: 'variants', name: parentName, qty: totalQty, prodUsd: (totalQty > 0 && USD_TO_RMB > 0 ? (_grpRmbWeighted / totalQty) / USD_TO_RMB : 0), saleUnit: (totalQty > 0 ? totalSale / totalQty : 0), lineTotal: totalSale });
             // When Sale Per is typed, every variant shares the same
             // price so there's no range to display — force isRange
             // off regardless of any rounding-derived spread.
@@ -31749,6 +31853,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         profitEl.classList.remove('negative');
       }
     }
+
+    // Item breakdown panel — per-line cost + allocated shipping + implied
+    // margin, now that shipPerUnit and the margin are known.
+    try { _renderPsBreakdown(_cqBreakdown, shipPerUnit, wbMarginPct); } catch (_) {}
 
     // Stash the weighted-avg landed for input handlers (so Sale Per can
     // back-solve margin without re-deriving everything from the table)
