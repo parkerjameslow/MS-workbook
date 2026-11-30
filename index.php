@@ -1993,14 +1993,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        the expanded section reads as a self-contained card). Mirrors the
        #samples-table column layout. */
     .samples-grid { table-layout: fixed; width: 100%; border-collapse: collapse; }
-    /* 7 columns: select/button · Item · Client · Qty · Direction · Status · Assignee */
-    .samples-grid th:nth-child(1), .samples-grid td:nth-child(1) { width: 48px; padding-left: 18px; padding-right: 4px; }
-    .samples-grid th:nth-child(2), .samples-grid td:nth-child(2) { width: 26%; }
-    .samples-grid th:nth-child(3), .samples-grid td:nth-child(3) { width: 20%; }
-    .samples-grid th:nth-child(4), .samples-grid td:nth-child(4) { width: 10%; }
-    .samples-grid th:nth-child(5), .samples-grid td:nth-child(5) { width: 15%; }
-    .samples-grid th:nth-child(6), .samples-grid td:nth-child(6) { width: 12%; }
-    .samples-grid th:nth-child(7), .samples-grid td:nth-child(7) { width: 136px; overflow: visible; text-align: center; padding-right: 14px; }
+    /* 8 columns: select/button · Item · Client · Qty · Direction · Status · Tracking · Assignee */
+    .samples-grid th:nth-child(1), .samples-grid td:nth-child(1) { width: 44px; padding-left: 18px; padding-right: 4px; }
+    .samples-grid th:nth-child(2), .samples-grid td:nth-child(2) { width: 19%; }
+    .samples-grid th:nth-child(3), .samples-grid td:nth-child(3) { width: 14%; }
+    .samples-grid th:nth-child(4), .samples-grid td:nth-child(4) { width: 7%; }
+    .samples-grid th:nth-child(5), .samples-grid td:nth-child(5) { width: 12%; }
+    .samples-grid th:nth-child(6), .samples-grid td:nth-child(6) { width: 11%; }
+    .samples-grid th:nth-child(7), .samples-grid td:nth-child(7) { width: 20%; overflow: visible; text-align: center; }
+    .samples-grid th:nth-child(8), .samples-grid td:nth-child(8) { width: 13%; overflow: visible; text-align: center; padding-right: 16px; }
     .samples-grid th, .samples-grid td { padding: 10px 12px; vertical-align: middle; font-size: 13px; }
     .samples-grid thead th { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); text-align: left; border-bottom: 1px solid var(--border); background: transparent; }
     .samples-grid tbody td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6776,6 +6777,20 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pl-track-pending    { background: rgba(148,163,184,0.18); color: #cbd5e1; border-color: rgba(148,163,184,0.30); }
     .pl-track-in_transit { background: rgba(107,147,255,0.20); color: #bfdbfe; border-color: rgba(107,147,255,0.35); }
     .pl-track-delivered  { background: rgba(22,163,74,0.22);  color: #86efac; border-color: rgba(22,163,74,0.38); }
+    /* Samples-dashboard tracking pill — LOUD solid fills so it reads clearly on
+       the white table (the translucent pipeline-card pill washed out here). */
+    .samp-track-pill {
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+      padding: 5px 12px; border-radius: 99px; font-size: 11.5px; font-weight: 800;
+      font-family: inherit; line-height: 1.3; letter-spacing: 0.02em; color: #fff;
+      border: 1px solid transparent; box-shadow: 0 1px 3px rgba(15,23,42,0.18);
+      transition: filter 0.12s, transform 0.08s;
+    }
+    .samp-track-pill:hover { filter: brightness(1.07); transform: translateY(-1px); }
+    .samp-track-pill .pl-track-dot { background: rgba(255,255,255,0.92) !important; box-shadow: 0 0 0 2px rgba(255,255,255,0.25); }
+    .samp-track-pending    { background: #64748b; border-color: #475569; }
+    .samp-track-in_transit { background: #2563eb; border-color: #1d4ed8; }
+    .samp-track-delivered  { background: #16a34a; border-color: #15803d; }
     /* On the Karen (light) card, keep the pill readable. */
     .pl-card-karen .pl-track-pending    { background: rgba(100,116,139,0.14); color: #475569; border-color: rgba(100,116,139,0.30); }
     .pl-card-karen .pl-track-in_transit { background: rgba(37,99,235,0.12); color: #1d4ed8; border-color: rgba(37,99,235,0.30); }
@@ -57014,7 +57029,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       ? (url ? ` onclick="event.stopPropagation(); window.open('${url}','_blank','noopener');"` : '')
       : ` onclick="event.stopPropagation(); openSampleTrackingModal('${encMk}');"`;
     const title = `${carrierPrefix}${t.number}${forCard && url ? ' — click to open carrier tracking' : ' — click to edit / refresh'}`;
-    return `<div class="pl-track-pill pl-track-${b.key}" style="cursor:pointer;"${clickAttr} title="${_plEsc(title)}"><span class="pl-track-dot" style="background:${dotCol[b.key]};"></span>${carrierPrefix}${labels[b.key]}${_plEsc(sub)}</div>`;
+    // Table pill is LOUD (solid fill) so it reads on the white dashboard; the
+    // card variant keeps the translucent pipeline-card styling.
+    const cls = forCard ? `pl-track-pill pl-track-${b.key}` : `samp-track-pill samp-track-${b.key}`;
+    return `<div class="${cls}" style="cursor:pointer;"${clickAttr} title="${_plEsc(title)}"><span class="pl-track-dot" style="background:${dotCol[b.key]};"></span>${carrierPrefix}${labels[b.key]}${_plEsc(sub)}</div>`;
   }
   // The samples-table cell: pill when set (click → editor), else a "+ Track" add.
   function _sampleTrackCellHtml(mk) {
