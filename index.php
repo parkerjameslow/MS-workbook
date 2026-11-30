@@ -52004,10 +52004,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   async function _pollWorkbookDirty() {
     if (!_presenceWorkbookId) return;
     if (_wbBroadcastInflight) return; // skip overlapping polls
+    // Pin the workbook this poll is for. If the operator switches workbooks
+    // while the poll / fetch is in flight, the response must be DISCARDED —
+    // otherwise the previous workbook's detail (e.g. its combine-group kit)
+    // gets applied to the now-current workbook and re-saved into it.
+    const _pollWbId = _presenceWorkbookId;
     _wbBroadcastInflight = true;
     try {
       const res = await apiCall('get_workbook_dirty', {
-        workbook_id: _presenceWorkbookId,
+        workbook_id: _pollWbId,
         since:       _lastSeenUpdatedAt || ''
       });
       if (!res || !res.success) return;
@@ -52041,8 +52046,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // Remote change detected — pull fresh detail and apply.
       // get_workbook is a GET endpoint reading $_GET['id']; apiCall
       // doesn't support query params, so call fetch directly.
-      const full = await _wbBroadcastGetWorkbook(_presenceWorkbookId);
+      const full = await _wbBroadcastGetWorkbook(_pollWbId);
       if (!full || !full.success || !full.data || !full.data.detail) return;
+      // Guard: the operator may have switched workbooks while we were fetching.
+      // Only apply when this poll's workbook is STILL the one that's open.
+      if (String(_pollWbId) !== String(currentWorkbookId) || String(_pollWbId) !== String(_presenceWorkbookId)) return;
       _applyRemoteWorkbookDetail(full.data.detail, res.updated_by || '');
       _lastSeenUpdatedAt = res.updated_at;
     } catch (e) {
