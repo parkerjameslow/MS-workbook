@@ -187,6 +187,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-size: 14px;
       line-height: 1.6;
       min-height: 100vh;
+      min-height: 100dvh;
       transition: background 0.2s, color 0.2s;
     }
 
@@ -7241,6 +7242,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       overflow-x: auto;
       align-items: flex-start;
       min-height: 70vh;
+      min-height: 70dvh;   /* dvh tracks the visible viewport so the board fills it on mobile (no gray gap when the browser toolbar hides) */
     }
     .crm-column {
       flex: 0 0 300px;
@@ -7254,7 +7256,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
          "to the bottom" of a sparse column actually dragged onto
          the empty board background — no drop fired. */
       min-height: calc(100vh - 220px);
+      min-height: calc(100dvh - 220px);
       max-height: calc(100vh - 130px);
+      max-height: calc(100dvh - 130px);
       transition: background 0.15s;
     }
     .crm-column.drag-over {
@@ -7338,8 +7342,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        chrome and the header is taller, so a fixed cap left a gray gap and cut
        the columns short — mobile keeps the original natural-flow behavior. */
     @media (min-width: 769px) {
-      #view-pipeline.active { max-height: calc(100vh - 64px); overflow: hidden; }
-      #view-pipeline .crm-board { height: calc(100vh - 140px); min-height: 0; overflow-y: hidden; }
+      #view-pipeline.active { max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow: hidden; }
+      #view-pipeline .crm-board { height: calc(100vh - 140px); height: calc(100dvh - 140px); min-height: 0; overflow-y: hidden; }
       #view-pipeline .crm-column { height: 100%; min-height: 0; max-height: none; }
     }
     /* Dark/charcoal cards — sit "in front of" the watermark with a
