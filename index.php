@@ -4591,6 +4591,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       max-width: 90vw;
       padding: 28px;
     }
+    /* The Receive modal is content-heavy — cap its height and scroll inside
+       so it always fits the screen (dvh tracks the visible viewport). */
+    #received-modal .modal { max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
+    /* Cost / Credit segmented toggle in the freight-adjustment row. */
+    .rec-fin-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .rec-fin-seg button { font-family: inherit; font-size: 12px; font-weight: 700; padding: 6px 13px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; transition: background 0.12s, color 0.12s; }
+    .rec-fin-seg button + button { border-left: 1px solid var(--border); }
+    .rec-fin-seg button.active { background: var(--accent); color: #fff; }
 
     /* ── Notify-Client preview modal (#modal-notify) ──────────────────
        Replaces the older padded modal layout for the Send-to-Client
@@ -11578,15 +11586,19 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             <tbody id="rec-fin-tbody"></tbody>
           </table>
         </div>
-        <div style="padding:12px 14px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:12px;">
+        <div style="padding:12px 14px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <label style="font-size:12px; font-weight:600; color:var(--text);">Additional freight / shipping cost (unknown at quote)</label>
+            <label style="font-size:12px; font-weight:600; color:var(--text);">Freight / shipping found at receipt</label>
+            <div class="rec-fin-seg">
+              <button type="button" id="rec-fin-mode-cost" class="active" onclick="_recFinSetMode('cost')">Additional cost</button>
+              <button type="button" id="rec-fin-mode-credit" onclick="_recFinSetMode('credit')">Credit</button>
+            </div>
             <div style="display:inline-flex; align-items:center; gap:4px;">
               <span style="font-size:13px; font-weight:700; color:var(--text-muted);">$</span>
-              <input id="rec-fin-freight" type="number" step="0.01" placeholder="0.00" oninput="_recFinRecalc()"
-                     style="width:120px; padding:5px 9px; border:1px solid var(--border); border-radius:7px; font-size:13px; font-weight:700; text-align:right; font-family:inherit;" />
+              <input id="rec-fin-freight" type="number" min="0" step="0.01" placeholder="0.00" oninput="_recFinRecalc()"
+                     style="width:110px; padding:5px 9px; border:1px solid var(--border); border-radius:7px; font-size:13px; font-weight:700; text-align:right; font-family:inherit;" />
             </div>
-            <span style="font-size:11px; color:var(--text-muted);">extra cost lowers profit · enter a credit (e.g. shared container) as a negative number</span>
+            <span id="rec-fin-mode-hint" style="font-size:11px; color:var(--text-muted);">a cost lowers profit</span>
           </div>
           <div id="rec-fin-summary"></div>
         </div>
@@ -49251,9 +49263,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       `).join('');
     }
     document.getElementById('received-modal-notes').value = '';
-    // Restore a previously-entered freight adjustment for this shipment.
+    // Restore a previously-entered freight adjustment for this shipment
+    // (stored signed: negative = credit).
     const freightInp = document.getElementById('rec-fin-freight');
-    if (freightInp) freightInp.value = (s.receivingFreightAdj != null && !isNaN(parseFloat(s.receivingFreightAdj))) ? s.receivingFreightAdj : '';
+    const prevAdj = parseFloat(s.receivingFreightAdj);
+    if (freightInp) freightInp.value = (!isNaN(prevAdj) && prevAdj !== 0) ? Math.abs(prevAdj) : '';
+    _recFinSetMode(!isNaN(prevAdj) && prevAdj < 0 ? 'credit' : 'cost');
     document.getElementById('received-modal').style.display = 'flex';
     // Paint initial variance badges + summary (defaults match expected → clean).
     (rows || []).forEach((r, idx) => { try { _recAuditRowChanged(idx); } catch (_) {} });
@@ -49316,6 +49331,26 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (ackBtn) ackBtn.style.display = n > 0 ? 'inline-block' : 'none';
   }
 
+  // Freight adjustment direction: 'cost' (adds, lowers profit) or 'credit'
+  // (subtracts, raises profit). The input holds a positive amount; the mode
+  // gives the sign.
+  let _recFinMode = 'cost';
+  function _recFinSetMode(mode) {
+    _recFinMode = (mode === 'credit') ? 'credit' : 'cost';
+    const cb = document.getElementById('rec-fin-mode-cost');
+    const cr = document.getElementById('rec-fin-mode-credit');
+    if (cb) cb.classList.toggle('active', _recFinMode === 'cost');
+    if (cr) cr.classList.toggle('active', _recFinMode === 'credit');
+    const hint = document.getElementById('rec-fin-mode-hint');
+    if (hint) hint.textContent = _recFinMode === 'credit' ? 'a credit raises profit' : 'a cost lowers profit';
+    _recFinRecalc();
+  }
+  // Signed freight adjustment: + for a cost, − for a credit.
+  function _recFinSignedFreight() {
+    const amt = Math.abs(parseFloat((document.getElementById('rec-fin-freight') || {}).value) || 0);
+    return _recFinMode === 'credit' ? -amt : amt;
+  }
+
   // Repaint the Order Financials table + actual-profit summary. Reads the live
   // received qty from the audit grid (for the discrepancy column) and the
   // freight adjustment. Actual profit = Σ(charged − landed) − freight add.
@@ -49353,8 +49388,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       <td style="padding:8px 12px; text-align:right; color:${sumProfit >= 0 ? '#047857' : '#b91c1c'};">${m2(sumProfit)}</td>
     </tr>`;
     tbody.innerHTML = body + totalRow;
-    // Freight adjustment: positive = extra cost (lowers profit); negative = credit (raises it).
-    const freight = parseFloat((document.getElementById('rec-fin-freight') || {}).value) || 0;
+    // Freight adjustment: + = extra cost (lowers profit); − = credit (raises it).
+    const freight = _recFinSignedFreight();
     const actual = sumProfit - freight;
     const adjLabel = freight === 0 ? m2(0) : (freight > 0 ? `−${m2(freight)}` : `+${m2(Math.abs(freight))}`);
     const adjColor = freight > 0 ? '#b91c1c' : (freight < 0 ? '#047857' : 'var(--text-muted)');
@@ -49411,9 +49446,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       });
     });
     const hasDiscrepancy = audit.some(a => a.discrepancy);
-    // Freight adjustment (shipment-level): + extra cost, − credit. Stored so it
-    // restores on reopen and flows into the actual-profit math + PDF.
-    const freightAdj = parseFloat((document.getElementById('rec-fin-freight') || {}).value) || 0;
+    // Freight adjustment (shipment-level): + extra cost, − credit (from the
+    // Cost/Credit toggle). Stored signed so it restores on reopen and flows
+    // into the actual-profit math + PDF.
+    const freightAdj = _recFinSignedFreight();
     s.receivingFreightAdj = freightAdj;
     s.receivedNotes = document.getElementById('received-modal-notes').value.trim();
     s.receivedAudit = audit;
