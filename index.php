@@ -60888,9 +60888,45 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     document.getElementById('order-detail-client-name').textContent = o.clientName;
   }
 
+  // Ask before taking a workbook off the order. This removes it from THIS
+  // order only — the workbook itself is kept.
   function removeWorkbookFromOrder(idx) {
     const o = orderData[_currentOrderId];
-    if (!o) return;
+    if (!o || !Array.isArray(o.entries) || !o.entries[idx]) return;
+    const e = o.entries[idx];
+    const detail = workbookDetail[`${e.clientName}|${e.workbookId}`] || {};
+    const name = detail.product || e.product || `Workbook #${e.workbookId}`;
+    const orderName = o.name || (o.id != null ? `Order #${o.id}` : 'this order');
+    const esc = (str) => String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    let modal = document.getElementById('order-remove-modal');
+    if (modal) modal.remove();
+    modal = document.createElement('div');
+    modal.id = 'order-remove-modal';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'display:flex;';
+    modal.innerHTML = `
+      <div class="modal" style="max-width:440px; width:100%;">
+        <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:14px;">
+          <span style="flex:0 0 auto; width:34px; height:34px; border-radius:9px; background:rgba(239,68,68,0.12); color:#dc2626; display:flex; align-items:center; justify-content:center;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </span>
+          <div style="flex:1 1 auto;">
+            <h3 style="margin:0; font-size:17px; font-weight:800;">Remove from order?</h3>
+            <p style="margin:8px 0 0; font-size:13px; line-height:1.5; color:var(--text-muted);">You're about to remove <strong style="color:var(--text);">${esc(name)}</strong> from <strong style="color:var(--text);">${esc(orderName)}</strong>. This only takes it off this order — the workbook itself is kept and can be re-added later.</p>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:6px;">
+          <button class="btn btn-ghost" onclick="document.getElementById('order-remove-modal').remove()">Cancel</button>
+          <button style="background:#dc2626; color:#fff; border:none; padding:9px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;" onclick="_doRemoveWorkbookFromOrder(${idx})">Remove from order</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+  function _doRemoveWorkbookFromOrder(idx) {
+    const modal = document.getElementById('order-remove-modal');
+    if (modal) modal.remove();
+    const o = orderData[_currentOrderId];
+    if (!o || !Array.isArray(o.entries) || !o.entries[idx]) return;
     o.entries.splice(idx, 1);
     saveOrders();
     renderOrderSheet();
