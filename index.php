@@ -9134,6 +9134,19 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </tfoot>
       </table>
       </div>
+      <!-- Client Price Breakdown (at margin) — read-only, client-facing
+           per-item price = each item's USD cost × (1 + Pricing-tab margin),
+           so a rolled-up kit can be shown to the client item by item.
+           Painted by _renderRfqClientMargin from recalcRfqTotals. -->
+      <div id="rfq-client-margin-wrap" style="display:none; margin-top:14px;">
+        <div id="rfq-cm-toggle" onclick="toggleRfqClientMargin()" style="cursor:pointer; display:flex; align-items:center; gap:9px; padding:11px 14px; background:rgba(16,185,129,0.07); border:1px solid rgba(16,185,129,0.28); border-radius:10px;">
+          <span id="rfq-cm-chevron" style="display:inline-block; transition:transform 0.15s; opacity:0.8; color:#059669; font-size:12px;">▶</span>
+          <span style="font-weight:800; font-size:12px; letter-spacing:0.04em; text-transform:uppercase; color:#059669;">Client Price Breakdown</span>
+          <span id="rfq-cm-margin-chip" style="font-size:11px; font-weight:700; color:#059669; background:rgba(16,185,129,0.14); border-radius:12px; padding:2px 10px;"></span>
+          <span style="margin-left:auto; font-size:11px; color:var(--text-muted);">each item at the client price</span>
+        </div>
+        <div id="rfq-cm-box" style="display:none; border:1px solid var(--border); border-top:none; border-radius:0 0 10px 10px; overflow:hidden;"></div>
+      </div>
       <div class="form-grid form-grid-2" style="margin-top:16px;">
         <div class="field karen-field col-full">
           <label>Quote Notes</label>
@@ -23531,12 +23544,93 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     })();
 
     applyRfqRmbToTiers(grandRmb);
+    // Client Price Breakdown (per-item at margin) — reuses the same per-line
+    // summaries + grand total so it reconciles with the table above.
+    try { _renderRfqClientMargin(itemSummaries, grandUsdPrecise, primaryQty); } catch (_) {}
     // Keep the collapsed RFQ + Tiered Pricing summary lines in sync.
     if (typeof _updateSectionSummary === 'function') {
       _updateSectionSummary('rfq');
       _updateSectionSummary('tiers');
     }
   }  // end _recalcRfqTotalsInner
+
+  // ── Client Price Breakdown (RFQ table, at margin) ──────────────────────
+  // A read-only, client-facing per-item price so a rolled-up kit can be
+  // shown to the client item by item: each item's USD cost × (1 + margin).
+  // Margin resolves the same way the Pricing tab does (workbook override →
+  // client default → 50). Sums reconcile to the RFQ grand total × margin.
+  let _rfqClientMarginExpanded = false;
+  function toggleRfqClientMargin() {
+    _rfqClientMarginExpanded = !_rfqClientMarginExpanded;
+    const box  = document.getElementById('rfq-cm-box');
+    const chev = document.getElementById('rfq-cm-chevron');
+    if (box) box.style.display = _rfqClientMarginExpanded ? '' : 'none';
+    if (chev) chev.style.transform = _rfqClientMarginExpanded ? 'rotate(90deg)' : '';
+  }
+  function _rfqResolveMarginPct() {
+    const raw = (document.getElementById('ps-margin-pct')?.value || '').trim();
+    if (raw !== '' && !isNaN(parseFloat(raw))) return parseFloat(raw);
+    const cd = (typeof currentClient === 'string' && typeof clientDetails === 'object' && clientDetails[currentClient]) || {};
+    const cm = cd.default_margin_pct;
+    if (cm === '' || cm == null || isNaN(parseFloat(cm))) return 50;
+    return parseFloat(cm);
+  }
+  function _renderRfqClientMargin(items, grandUsdPrecise, primaryQty) {
+    const wrap = document.getElementById('rfq-client-margin-wrap');
+    const box  = document.getElementById('rfq-cm-box');
+    const chev = document.getElementById('rfq-cm-chevron');
+    const chip = document.getElementById('rfq-cm-margin-chip');
+    if (!wrap || !box) return;
+    const priced = (Array.isArray(items) ? items : []).filter(it => it && it.rmb > 0 && it.qty > 0);
+    if (!priced.length || !(USD_TO_RMB > 0)) { wrap.style.display = 'none'; return; }
+    wrap.style.display = '';
+    const marginPct = _rfqResolveMarginPct();
+    const mult = 1 + (marginPct / 100);
+    if (chip) chip.textContent = `+${(Math.round(marginPct * 10) / 10).toLocaleString('en-US')}% margin`;
+    const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const m3 = v => '$' + (v || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const m2 = v => '$' + (v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let sumQty = 0, sumTotal = 0;
+    const rows = priced.map(it => {
+      const costUnit   = it.rmb / USD_TO_RMB;
+      const clientUnit = costUnit * mult;
+      const clientTot  = it.qty * clientUnit;
+      sumQty += it.qty; sumTotal += clientTot;
+      const skuChip = it.sku
+        ? `<span style="font-family:'SF Mono','Consolas',monospace; font-size:11px; color:#E8751A; background:rgba(232,117,26,0.08); border:1px solid rgba(232,117,26,0.25); border-radius:4px; padding:1px 7px; font-weight:600; margin-right:8px;">${esc(it.sku)}</span>`
+        : '';
+      return `<tr>
+        <td style="padding:9px 14px; border-bottom:1px solid var(--border); font-weight:500;">${skuChip}${esc(it.label)}</td>
+        <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right;">${it.qty.toLocaleString('en-US')}</td>
+        <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right; color:var(--text-muted);">${m3(costUnit)}</td>
+        <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right; font-weight:700; color:#047857;">${m3(clientUnit)}</td>
+        <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right; font-weight:700;">${m2(clientTot)}</td>
+      </tr>`;
+    }).join('');
+    // Grand total is the RFQ grand total × margin; the per-kit client unit is
+    // that ÷ the primary qty (same basis as the GRAND TOTAL unit price).
+    const grandClient = (grandUsdPrecise || 0) * mult;
+    const grandUnit   = (primaryQty > 0) ? grandClient / primaryQty : 0;
+    const head = `<thead><tr style="background:var(--surface2);">
+      <th style="padding:9px 14px; text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); border-bottom:1px solid var(--border);">Item</th>
+      <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); border-bottom:1px solid var(--border);">Qty</th>
+      <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); border-bottom:1px solid var(--border);">Your Cost/Unit</th>
+      <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:#047857; border-bottom:1px solid var(--border);">Client Price/Unit</th>
+      <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:#047857; border-bottom:1px solid var(--border);">Client Total</th>
+    </tr></thead>`;
+    const foot = `<tr style="background:rgba(16,185,129,0.08); font-weight:800;">
+      <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4);">GRAND TOTAL</td>
+      <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right;">${primaryQty > 0 ? primaryQty.toLocaleString('en-US') : sumQty.toLocaleString('en-US')}</td>
+      <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4);"></td>
+      <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; color:#047857;">${grandUnit > 0 ? m3(grandUnit) : '—'}</td>
+      <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; color:#047857;">${m2(grandClient)}</td>
+    </tr>`;
+    box.innerHTML = `<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;">
+      ${head}<tbody>${rows}</tbody><tfoot>${foot}</tfoot></table></div>
+      <div style="font-size:10.5px; color:var(--text-muted); padding:8px 14px 10px;">Client prices = each item's USD cost × (1 + ${(Math.round(marginPct * 10) / 10).toLocaleString('en-US')}% margin). Product cost only — freight &amp; one-time fees aren't included here. Change the margin on the Pricing tab.</div>`;
+    box.style.display = _rfqClientMarginExpanded ? '' : 'none';
+    if (chev) chev.style.transform = _rfqClientMarginExpanded ? 'rotate(90deg)' : '';
+  }
 
   function applyRfqRmbToTiers(totalRmb) {
     const rows = document.querySelectorAll('#wb-tier-body tr');
@@ -32063,6 +32157,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // (debounced) autosave so the workbook keeps the override.
   function onPricingMarginInput() {
     _schedulePricingTabRender();
+    // Refresh the RFQ-table Client Price Breakdown (reads the margin live).
+    try { if (typeof recalcRfqTotals === 'function') recalcRfqTotals(); } catch (_) {}
     if (!_filling) autoSaveWorkbook();
   }
 
