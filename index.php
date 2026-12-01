@@ -23681,6 +23681,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     // Grand = landed base × margin; per-kit client unit = that ÷ primary qty.
     const grandClient = landedTotalBase * mult;
     const grandUnit   = (primaryQty > 0) ? grandClient / primaryQty : 0;
+    const grandLandedUnit = (primaryQty > 0) ? landedTotalBase / primaryQty : 0;
     const head = `<thead><tr style="background:var(--surface2);">
       <th style="padding:9px 14px; text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); border-bottom:1px solid var(--border);">Item</th>
       <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); border-bottom:1px solid var(--border);">Qty</th>
@@ -23691,7 +23692,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const foot = `<tr style="background:rgba(16,185,129,0.08); font-weight:800;">
       <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4);">GRAND TOTAL</td>
       <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right;">${primaryQty > 0 ? primaryQty.toLocaleString('en-US') : '—'}</td>
-      <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4);"></td>
+      <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; line-height:1.35;">${grandLandedUnit > 0 ? m3(grandLandedUnit) : '—'}<div style="font-size:10px; font-weight:600; color:var(--text-muted);">${landedTotalBase > 0 ? m2(landedTotalBase) + ' total' : ''}</div></td>
       <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; color:#047857;">${grandUnit > 0 ? m3(grandUnit) : '—'}</td>
       <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; color:#047857;">${m2(grandClient)}</td>
     </tr>`;
