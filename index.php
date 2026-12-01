@@ -23666,6 +23666,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const landedUnit  = it.qty > 0 ? landedTot / it.qty : 0;
       const clientTot   = landedTot * mult;
       const clientUnit  = it.qty > 0 ? clientTot / it.qty : 0;
+      const profitTot   = clientTot - landedTot;
       sumTotal += clientTot;
       const skuChip = it.sku
         ? `<span style="font-family:'SF Mono','Consolas',monospace; font-size:11px; color:#E8751A; background:rgba(232,117,26,0.08); border:1px solid rgba(232,117,26,0.25); border-radius:4px; padding:1px 7px; font-weight:600; margin-right:8px;">${esc(it.sku)}</span>`
@@ -23676,6 +23677,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right; color:var(--text-muted);">${m3(landedUnit)}</td>
         <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right; font-weight:700; color:#047857;">${m3(clientUnit)}</td>
         <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right; font-weight:700;">${m2(clientTot)}</td>
+        <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right; font-weight:600; color:${profitTot >= 0 ? '#16a34a' : '#dc2626'};">${profitTot < 0 ? '−' : ''}${m2(Math.abs(profitTot))}</td>
       </tr>`;
     }).join('');
     // Grand = landed base × margin; per-kit client unit = that ÷ primary qty.
@@ -23688,6 +23690,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); border-bottom:1px solid var(--border);">Your Landed/Unit</th>
       <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:#047857; border-bottom:1px solid var(--border);">Client Price/Unit</th>
       <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:#047857; border-bottom:1px solid var(--border);">Client Total</th>
+      <th style="padding:9px 14px; text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); border-bottom:1px solid var(--border);">Profit</th>
     </tr></thead>`;
     const foot = `<tr style="background:rgba(16,185,129,0.08); font-weight:800;">
       <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4);">GRAND TOTAL</td>
@@ -23695,6 +23698,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; line-height:1.35;">${grandLandedUnit > 0 ? m3(grandLandedUnit) : '—'}<div style="font-size:10px; font-weight:600; color:var(--text-muted);">${landedTotalBase > 0 ? m2(landedTotalBase) + ' total' : ''}</div></td>
       <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; color:#047857;">${grandUnit > 0 ? m3(grandUnit) : '—'}</td>
       <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; color:#047857;">${m2(grandClient)}</td>
+      <td style="padding:11px 14px; border-top:2px solid rgba(16,185,129,0.4); text-align:right; color:${(grandClient - landedTotalBase) >= 0 ? '#16a34a' : '#dc2626'};">${(grandClient - landedTotalBase) < 0 ? '−' : ''}${m2(Math.abs(grandClient - landedTotalBase))}</td>
     </tr>`;
     const shipNote = shippingTotal > 0
       ? `Landed/Unit includes freight allocated by each item's cost share. `
