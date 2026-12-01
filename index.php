@@ -4591,9 +4591,30 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       max-width: 90vw;
       padding: 28px;
     }
-    /* The Receive modal is content-heavy — cap its height and scroll inside
-       so it always fits the screen (dvh tracks the visible viewport). */
-    #received-modal .modal { max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
+    /* ── Receive modal (redesign) — header / scroll body / pinned footer ── */
+    #received-modal .modal { max-width: 920px; width: 100%; padding: 0; max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column; overflow: hidden; }
+    .rcv-head { display: flex; align-items: center; gap: 12px; padding: 20px 24px 0; }
+    .rcv-head-icon { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px; background: rgba(99,102,241,0.12); color: #6366f1; display: flex; align-items: center; justify-content: center; }
+    .rcv-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--text); letter-spacing: -0.01em; }
+    .rcv-close { margin-left: auto; background: none; border: none; font-size: 21px; line-height: 1; cursor: pointer; color: var(--text-muted); padding: 2px 4px; }
+    .rcv-intro { padding: 8px 24px 0; margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+    .rcv-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 16px; }
+    .rcv-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; padding: 14px 24px; border-top: 1px solid var(--border); background: var(--surface); }
+    .rcv-foot-status { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text-muted); min-width: 0; }
+    .rcv-foot-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex: 0 0 auto; }
+    .rcv-foot-actions { margin-left: auto; display: flex; gap: 10px; align-items: center; flex: 0 0 auto; }
+    .rcv-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .rcv-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .rcv-tbl thead th { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: 8px 14px; vertical-align: bottom; }
+    .rcv-tbl tbody td { padding: 11px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+    .rcv-tbl .rcv-grp { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 9px 14px 2px; }
+    .rcv-recv { background: rgba(99,102,241,0.035); }
+    .rcv-recv-edge { border-left: 1px solid var(--border); }
+    .rcv-wb-name { font-weight: 700; color: var(--text); }
+    .rcv-wb-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .rcv-input { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; font-family: inherit; box-sizing: border-box; background: var(--surface); }
+    .rcv-qty-input { width: 112px; text-align: right; font-weight: 700; }
+    .rcv-match { font-size: 11px; font-weight: 700; margin-top: 5px; display: block; text-align: right; }
     /* Cost / Credit segmented toggle in the freight-adjustment row. */
     .rec-fin-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     .rec-fin-seg button { font-family: inherit; font-size: 12px; font-weight: 700; padding: 6px 13px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; transition: background 0.12s, color 0.12s; }
@@ -11534,84 +11555,91 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
      touch the ones with a discrepancy) and an optional per-row
      note. Confirm stamps receivedAt and archives out of Receiving. -->
 <div class="modal-overlay" id="received-modal" style="display:none;">
-  <div class="modal" style="max-width:880px; width:100%;">
-    <div class="modal-header">
-      <h3 style="margin:0; font-size:16px;" id="received-modal-title">Receive Shipment</h3>
-      <button onclick="closeReceivedModal()" style="background:none;border:none;font-size:20px;cursor:pointer;color:var(--text-muted);">&times;</button>
+  <div class="modal">
+    <div class="rcv-head">
+      <span class="rcv-head-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+      </span>
+      <h3 class="rcv-title" id="received-modal-title">Receive Shipment</h3>
+      <button class="rcv-close" onclick="closeReceivedModal()" aria-label="Close">&times;</button>
     </div>
-    <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
-      <p style="margin:0; font-size:13px; color:var(--text-muted);">Confirm received qty per workbook. Defaults to expected qty — only change the rows with a discrepancy. A clean receipt archives out of Receiving and sends a reconciliation PDF to #accounting (one per client); a discrepancy keeps the shipment here for review.</p>
-      <div id="received-modal-summary" style="display:none; padding:9px 12px; border-radius:8px; font-size:13px; font-weight:700;"></div>
-      <div style="overflow-x:auto; border:1px solid var(--border); border-radius:8px;">
-        <table id="received-audit-table" style="width:100%; border-collapse:collapse; font-size:13px;">
+    <p class="rcv-intro">Confirm the received quantity for each workbook. It defaults to the expected quantity, so only change rows with a discrepancy. A clean receipt archives out of Receiving and sends a reconciliation PDF to #accounting (one per client). A discrepancy keeps the shipment here for review.</p>
+
+    <div class="rcv-body">
+      <!-- Received-qty audit -->
+      <div class="rcv-card" style="overflow-x:auto;">
+        <table class="rcv-tbl" id="received-audit-table">
           <thead>
-            <!-- Two-tier header: outer row groups columns by SIDE
-                 (what should have shipped / what actually arrived);
-                 inner row labels the individual columns. The thick
-                 left-border on the Received QTY cell carries the
-                 visual divider down through every body row. -->
-            <tr style="background:var(--surface2);">
-              <th rowspan="2" style="padding:8px 12px; text-align:left; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); vertical-align:bottom;">Workbook</th>
-              <th colspan="3" style="padding:6px 12px 4px; text-align:center; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:var(--text); background:rgba(107,147,255,0.10);">What Should Have Shipped</th>
-              <th colspan="2" style="padding:6px 12px 4px; text-align:center; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:var(--text); background:rgba(16,185,129,0.10); border-left:2px solid var(--border);">What Was Actually Received</th>
+            <tr>
+              <th rowspan="2" style="text-align:left;">Workbook</th>
+              <th colspan="3" class="rcv-grp" style="text-align:right;">Expected</th>
+              <th colspan="2" class="rcv-grp rcv-recv rcv-recv-edge" style="text-align:left; color:#6366f1;">Received</th>
             </tr>
-            <tr style="background:var(--surface2);">
-              <th style="padding:4px 12px 8px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); background:rgba(107,147,255,0.06);">Qty</th>
-              <th style="padding:4px 12px 8px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); background:rgba(107,147,255,0.06);">Master Pack</th>
-              <th style="padding:4px 12px 8px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); background:rgba(107,147,255,0.06);">Total Cartons</th>
-              <th style="padding:4px 12px 8px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); border-left:2px solid var(--border); background:rgba(16,185,129,0.06);">Received Qty</th>
-              <th style="padding:4px 12px 8px; text-align:left; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); background:rgba(16,185,129,0.06);">Notes</th>
+            <tr>
+              <th style="text-align:right;">Qty</th>
+              <th style="text-align:right;">Master pack</th>
+              <th style="text-align:right;">Cartons</th>
+              <th class="rcv-recv rcv-recv-edge" style="text-align:right;">Received qty</th>
+              <th class="rcv-recv" style="text-align:left;">Notes</th>
             </tr>
           </thead>
           <tbody id="received-audit-tbody"></tbody>
         </table>
       </div>
 
-      <!-- ── Order financials — actual profit on receipt ──────────────────
-           Shows what was charged, ordered, received + discrepancy per
-           workbook, plus a field for an unexpected freight cost/credit that
-           only surfaced on arrival, and the resulting ACTUAL profit. -->
-      <div id="rec-fin-section" style="border:1px solid var(--border); border-radius:8px; overflow:hidden;">
-        <div style="padding:9px 12px; background:var(--surface2); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted);">Order Financials — actual profit on receipt</div>
+      <!-- ── Order financials — actual profit on receipt ────────────────── -->
+      <div class="rcv-card" id="rec-fin-section">
+        <div style="padding:12px 14px; border-bottom:1px solid var(--border);">
+          <span style="font-size:14px; font-weight:800; color:var(--text);">Order financials</span>
+          <span style="font-size:12px; color:var(--text-muted); margin-left:8px;">Actual profit on receipt</span>
+        </div>
         <div style="overflow-x:auto;">
-          <table style="width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;">
-            <thead><tr style="background:var(--surface2);">
-              <th style="padding:7px 12px; text-align:left; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Workbook</th>
-              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Charged</th>
-              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Ordered</th>
-              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Received</th>
-              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Discrepancy</th>
-              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Profit</th>
+          <table class="rcv-tbl" style="font-variant-numeric:tabular-nums;">
+            <thead><tr>
+              <th style="text-align:left;">Workbook</th>
+              <th style="text-align:right;">Charged</th>
+              <th style="text-align:right;">Ordered</th>
+              <th style="text-align:right;">Received</th>
+              <th style="text-align:right;">Discrepancy</th>
+              <th style="text-align:right;">Profit</th>
             </tr></thead>
             <tbody id="rec-fin-tbody"></tbody>
           </table>
         </div>
-        <div style="padding:12px 14px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <label style="font-size:12px; font-weight:600; color:var(--text);">Freight / shipping found at receipt</label>
-            <div class="rec-fin-seg">
-              <button type="button" id="rec-fin-mode-cost" class="active" onclick="_recFinSetMode('cost')">Additional cost</button>
-              <button type="button" id="rec-fin-mode-credit" onclick="_recFinSetMode('credit')">Credit</button>
+        <div style="padding:16px 16px; border-top:1px solid var(--border); display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start;">
+          <div style="flex:1 1 300px; min-width:260px; display:flex; flex-direction:column; gap:8px;">
+            <label style="font-size:13px; font-weight:700; color:var(--text);">Additional freight / shipping <span style="font-weight:400; color:var(--text-muted);">(unknown at quote)</span></label>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div class="rec-fin-seg">
+                <button type="button" id="rec-fin-mode-cost" class="active" onclick="_recFinSetMode('cost')">Additional cost</button>
+                <button type="button" id="rec-fin-mode-credit" onclick="_recFinSetMode('credit')">Credit</button>
+              </div>
+              <div style="display:inline-flex; align-items:center; gap:5px;">
+                <span style="font-size:14px; font-weight:700; color:var(--text-muted);">$</span>
+                <input id="rec-fin-freight" class="rcv-input" type="number" min="0" step="0.01" placeholder="0.00" oninput="_recFinRecalc()" style="width:120px; text-align:right; font-weight:700;" />
+              </div>
             </div>
-            <div style="display:inline-flex; align-items:center; gap:4px;">
-              <span style="font-size:13px; font-weight:700; color:var(--text-muted);">$</span>
-              <input id="rec-fin-freight" type="number" min="0" step="0.01" placeholder="0.00" oninput="_recFinRecalc()"
-                     style="width:110px; padding:5px 9px; border:1px solid var(--border); border-radius:7px; font-size:13px; font-weight:700; text-align:right; font-family:inherit;" />
-            </div>
-            <span id="rec-fin-mode-hint" style="font-size:11px; color:var(--text-muted);">a cost lowers profit</span>
+            <span id="rec-fin-mode-hint" style="font-size:11.5px; color:var(--text-muted);">A cost lowers profit; a credit (e.g. shared container) raises it.</span>
           </div>
-          <div id="rec-fin-summary"></div>
+          <div id="rec-fin-summary" style="flex:1 1 300px; min-width:280px;"></div>
         </div>
       </div>
 
       <div>
-        <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:4px;">General notes <span style="font-weight:400; text-transform:none; opacity:0.7;">(optional)</span></label>
-        <textarea id="received-modal-notes" class="form-input" style="width:100%;min-height:72px;" placeholder="Carrier damage to outer pallet / late delivery / etc."></textarea>
+        <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:5px;">General notes <span style="font-weight:400; text-transform:none; opacity:0.7;">(optional)</span></label>
+        <textarea id="received-modal-notes" class="rcv-input" style="width:100%;min-height:76px; resize:vertical;" placeholder="Carrier damage to outer pallet, late delivery, etc."></textarea>
       </div>
-      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:4px;">
+    </div>
+
+    <div class="rcv-foot">
+      <div class="rcv-foot-status" id="received-status-line">
+        <span class="rcv-foot-dot" id="received-status-dot"></span>
+        <span id="received-status-text"><strong>Confirm receipt</strong> · archives out of Receiving and sends the reconciliation PDF to #accounting</span>
+      </div>
+      <div class="rcv-foot-actions">
         <button class="btn btn-ghost" onclick="closeReceivedModal()">Cancel</button>
-        <button id="received-ack-btn" style="display:none; background:#b91c1c; color:#fff; border:none; padding:9px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;" onclick="confirmReceivedModal(true)" title="This shipment has a quantity discrepancy. Acknowledge it and complete the receipt anyway — the reconciliation PDFs will note the variance.">⚠ Acknowledge discrepancy &amp; complete anyway</button>
-        <button class="btn btn-primary" onclick="confirmReceivedModal(false)">✓ Confirm Receipt</button>
+        <button id="received-ack-btn" style="display:none; background:#b91c1c; color:#fff; border:none; padding:9px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;" onclick="confirmReceivedModal(true)" title="This shipment has a quantity discrepancy. Acknowledge it and complete the receipt anyway — the reconciliation PDFs will note the variance.">⚠ Acknowledge &amp; complete anyway</button>
+        <button class="btn btn-primary" onclick="confirmReceivedModal(false)">✓ Confirm receipt</button>
       </div>
     </div>
   </div>
@@ -49231,33 +49259,30 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const esc = (str) => String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     const fmt = (n) => n > 0 ? n.toLocaleString('en-US') : '—';
     if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="6" style="padding:18px 12px; text-align:center; color:var(--text-muted); font-style:italic;">No workbooks linked to this shipment.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="padding:18px 14px; text-align:center; color:var(--text-muted); font-style:italic;">No workbooks linked to this shipment.</td></tr>`;
     } else {
       tbody.innerHTML = rows.map((r, idx) => `
-        <tr style="border-top:1px solid var(--border);">
-          <td style="padding:8px 12px;">
-            <div style="font-weight:600;">${esc(r.product)}</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:1px;">${esc(r.clientName)} · ${esc(r.orderName)}</div>
+        <tr>
+          <td style="text-align:left;">
+            <div class="rcv-wb-name">${esc(r.product)}</div>
+            <div class="rcv-wb-sub">${esc(r.clientName)} · ${esc(r.orderName)}</div>
           </td>
-          <td style="padding:8px 12px; text-align:right; font-variant-numeric:tabular-nums; font-weight:600; background:rgba(107,147,255,0.04);">${fmt(r.qty)}</td>
-          <td style="padding:8px 12px; text-align:right; font-variant-numeric:tabular-nums; color:var(--text-muted); background:rgba(107,147,255,0.04);" title="${r.inner > 0 && r.outer > 0 ? r.inner + ' inner × ' + r.outer + ' outer' : 'Carton fields not set on this workbook'}">${fmt(r.masterPack)}</td>
-          <td style="padding:8px 12px; text-align:right; font-variant-numeric:tabular-nums; color:var(--text-muted); background:rgba(107,147,255,0.04);">${fmt(r.totalCartons)}</td>
-          <td style="padding:6px 8px; text-align:right; border-left:2px solid var(--border); background:rgba(16,185,129,0.04);">
-            <div style="display:flex; align-items:center; justify-content:flex-end; gap:6px;">
-              <span id="rec-var-${idx}" style="font-size:11px; font-weight:800; white-space:nowrap;"></span>
-              <input type="number" min="0" step="1" data-received-idx="${idx}"
-                     value="${r.qty > 0 ? r.qty : ''}"
-                     placeholder="${r.qty > 0 ? r.qty : '0'}"
-                     oninput="_recAuditRowChanged(${idx})"
-                     class="form-input"
-                     style="width:96px; padding:4px 8px; text-align:right; font-variant-numeric:tabular-nums;" />
-            </div>
+          <td style="text-align:right; font-weight:700;">${fmt(r.qty)}</td>
+          <td style="text-align:right; color:var(--text-muted);" title="${r.inner > 0 && r.outer > 0 ? r.inner + ' inner × ' + r.outer + ' outer' : 'Carton fields not set on this workbook'}">${fmt(r.masterPack)}</td>
+          <td style="text-align:right; color:var(--text-muted);">${fmt(r.totalCartons)}</td>
+          <td class="rcv-recv rcv-recv-edge" style="text-align:right;">
+            <input type="number" min="0" step="1" data-received-idx="${idx}"
+                   value="${r.qty > 0 ? r.qty : ''}"
+                   placeholder="${r.qty > 0 ? r.qty : '0'}"
+                   oninput="_recAuditRowChanged(${idx})"
+                   class="rcv-input rcv-qty-input" />
+            <span id="rec-var-${idx}" class="rcv-match"></span>
           </td>
-          <td style="padding:6px 8px; background:rgba(16,185,129,0.04);">
+          <td class="rcv-recv">
             <input type="text" data-received-note-idx="${idx}"
-                   placeholder="Damaged / short / etc."
-                   class="form-input"
-                   style="width:100%; padding:4px 8px; font-size:12px;" />
+                   placeholder="Damaged, short, etc."
+                   class="rcv-input"
+                   style="width:100%; font-size:12px;" />
           </td>
         </tr>
       `).join('');
@@ -49288,10 +49313,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const received = inp ? (parseFloat(inp.value) || 0) : 0;
     const diff = received - expected;
     if (badge) {
-      if (diff === 0) { badge.textContent = ''; badge.style.color = ''; }
+      if (diff === 0) { badge.innerHTML = '&#10003; Matches'; badge.style.color = '#16a34a'; }
       else {
         const over = diff > 0;
-        badge.textContent = (over ? '▲+' : '▼−') + Math.abs(diff).toLocaleString('en-US');
+        badge.textContent = (over ? '▲ +' : '▼ −') + Math.abs(diff).toLocaleString('en-US');
         badge.style.color = over ? '#b45309' : '#b91c1c';
       }
     }
@@ -49313,22 +49338,20 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const received = inp ? (parseFloat(inp.value) || 0) : 0;
       if (received !== (Number(r.qty) || 0)) n++;
     });
-    const banner = document.getElementById('received-modal-summary');
+    // Footer status line reflects the clean / discrepancy state.
+    const dot  = document.getElementById('received-status-dot');
+    const text = document.getElementById('received-status-text');
     const ackBtn = document.getElementById('received-ack-btn');
-    if (banner) {
+    if (dot && text) {
       if (n === 0) {
-        banner.style.display = 'block';
-        banner.style.background = 'rgba(16,185,129,0.12)';
-        banner.style.color = '#047857';
-        banner.textContent = '✓ All quantities match expected — completing will send the reconciliation PDF(s) to #accounting.';
+        dot.style.background = '#16a34a';
+        text.innerHTML = '<strong>Confirm receipt</strong> · archives out of Receiving and sends the reconciliation PDF to #accounting';
       } else {
-        banner.style.display = 'block';
-        banner.style.background = 'rgba(239,68,68,0.12)';
-        banner.style.color = '#b91c1c';
-        banner.textContent = `⚠ ${n} line${n === 1 ? '' : 's'} don't match expected. Confirm to keep this shipment in Receiving for review, or acknowledge the discrepancy to complete anyway.`;
+        dot.style.background = '#dc2626';
+        text.innerHTML = `<strong style="color:#b91c1c;">${n} discrepancy line${n === 1 ? '' : 's'}</strong> · Confirm keeps the shipment here for review, or acknowledge to complete anyway`;
       }
     }
-    if (ackBtn) ackBtn.style.display = n > 0 ? 'inline-block' : 'none';
+    if (ackBtn) ackBtn.style.display = n > 0 ? 'inline-flex' : 'none';
   }
 
   // Freight adjustment direction: 'cost' (adds, lowers profit) or 'credit'
