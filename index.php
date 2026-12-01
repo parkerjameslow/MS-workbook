@@ -4598,7 +4598,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rcv-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--text); letter-spacing: -0.01em; }
     .rcv-close { margin-left: auto; background: none; border: none; font-size: 21px; line-height: 1; cursor: pointer; color: var(--text-muted); padding: 2px 4px; }
     .rcv-intro { padding: 8px 24px 0; margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
-    .rcv-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 16px; }
+    .rcv-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+    /* Keep each section at its natural height so the BODY scrolls — without
+       this, flex children shrink and .rcv-card's overflow:hidden clips rows. */
+    .rcv-body > * { flex: 0 0 auto; }
     .rcv-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; padding: 14px 24px; border-top: 1px solid var(--border); background: var(--surface); }
     .rcv-foot-status { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text-muted); min-width: 0; }
     .rcv-foot-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex: 0 0 auto; }
