@@ -11558,6 +11558,40 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           <tbody id="received-audit-tbody"></tbody>
         </table>
       </div>
+
+      <!-- ── Order financials — actual profit on receipt ──────────────────
+           Shows what was charged, ordered, received + discrepancy per
+           workbook, plus a field for an unexpected freight cost/credit that
+           only surfaced on arrival, and the resulting ACTUAL profit. -->
+      <div id="rec-fin-section" style="border:1px solid var(--border); border-radius:8px; overflow:hidden;">
+        <div style="padding:9px 12px; background:var(--surface2); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted);">Order Financials — actual profit on receipt</div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;">
+            <thead><tr style="background:var(--surface2);">
+              <th style="padding:7px 12px; text-align:left; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Workbook</th>
+              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Charged</th>
+              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Ordered</th>
+              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Received</th>
+              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Discrepancy</th>
+              <th style="padding:7px 12px; text-align:right; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border);">Profit</th>
+            </tr></thead>
+            <tbody id="rec-fin-tbody"></tbody>
+          </table>
+        </div>
+        <div style="padding:12px 14px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <label style="font-size:12px; font-weight:600; color:var(--text);">Additional freight / shipping cost (unknown at quote)</label>
+            <div style="display:inline-flex; align-items:center; gap:4px;">
+              <span style="font-size:13px; font-weight:700; color:var(--text-muted);">$</span>
+              <input id="rec-fin-freight" type="number" step="0.01" placeholder="0.00" oninput="_recFinRecalc()"
+                     style="width:120px; padding:5px 9px; border:1px solid var(--border); border-radius:7px; font-size:13px; font-weight:700; text-align:right; font-family:inherit;" />
+            </div>
+            <span style="font-size:11px; color:var(--text-muted);">extra cost lowers profit · enter a credit (e.g. shared container) as a negative number</span>
+          </div>
+          <div id="rec-fin-summary"></div>
+        </div>
+      </div>
+
       <div>
         <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:4px;">General notes <span style="font-weight:400; text-transform:none; opacity:0.7;">(optional)</span></label>
         <textarea id="received-modal-notes" class="form-input" style="width:100%;min-height:72px;" placeholder="Carrier damage to outer pallet / late delivery / etc."></textarea>
@@ -28636,6 +28670,27 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     doc.text('Total', W - M - 210, fy + 2);
     doc.text(_qbFmtUsd(grand), W - M, fy + 2, { align: 'right' });
     let iy = fy + 28;
+    // ── Profit reconciliation (right-aligned block) ──────────────────────
+    // Known shipping was already in the quote; the freight adjustment is the
+    // unexpected cost (or credit) found at receipt. Actual profit nets it out.
+    if (m.actualProfit != null || m.freightAdj) {
+      const bx = W - M - 250, lblX = bx, valX = W - M;
+      const money = (v) => (typeof _qbFmtUsd === 'function') ? _qbFmtUsd(Number(v) || 0) : ('$' + (Number(v) || 0).toFixed(2));
+      const adj = Number(m.freightAdj) || 0;
+      const rowL = (lbl, val, bold, color) => {
+        doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(bold ? 12 : 10);
+        doc.setTextColor(color ? color[0] : 55, color ? color[1] : 65, color ? color[2] : 81);
+        doc.text(lbl, lblX, iy); doc.text(val, valX, iy, { align: 'right' }); iy += bold ? 18 : 15;
+      };
+      rowL('Charged', money(m.clientCharged), false);
+      rowL('Known shipping (in quote)', money(m.clientShipping), false);
+      rowL('Original profit', money(m.clientProfit), false);
+      rowL('Freight adjustment', (adj > 0 ? '− ' : adj < 0 ? '+ ' : '') + money(Math.abs(adj)), false, adj > 0 ? [185,28,28] : (adj < 0 ? [4,120,87] : null));
+      doc.setDrawColor(232, 117, 26); doc.setLineWidth(1); doc.line(lblX, iy - 11, valX, iy - 11);
+      const ap = Number(m.actualProfit) || 0;
+      rowL('Actual profit', money(ap), true, ap >= 0 ? [4,120,87] : [185,28,28]);
+      iy += 8;
+    }
     if (anyVar) {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(185, 28, 28);
       doc.text('⚠ Discrepancy acknowledged — see the Variance column (received differs from expected).', M, iy);
@@ -28667,12 +28722,26 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (!(cn in byClient)) { byClient[cn] = []; order.push(cn); }
       byClient[cn].push(a);
     });
+    // Allocate the shipment-level freight adjustment across clients by their
+    // share of what was charged (falls back to an even split if nothing was
+    // charged). + = extra cost, − = credit.
+    const freightAdj = parseFloat(s.receivingFreightAdj) || 0;
+    const totalCharged = audit.reduce((t, a) => t + (parseFloat(a.charged) || 0), 0);
     const slug = (v) => String(v || '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'client';
     let sent = 0, failed = 0;
     for (const cn of order) {
       const rows = byClient[cn];
       try {
-        const pdf = await _buildReceivingReconPdfBase64(cn, rows, { shipName, dateStr });
+        const clientCharged = rows.reduce((t, a) => t + (parseFloat(a.charged) || 0), 0);
+        const clientProfit  = rows.reduce((t, a) => t + (parseFloat(a.profit) || 0), 0);
+        const clientShipping = rows.reduce((t, a) => t + (parseFloat(a.shipping) || 0), 0);
+        const freightShare = freightAdj === 0 ? 0
+          : (totalCharged > 0 ? freightAdj * (clientCharged / totalCharged) : freightAdj / order.length);
+        const pdf = await _buildReceivingReconPdfBase64(cn, rows, {
+          shipName, dateStr,
+          clientCharged, clientProfit, clientShipping,
+          freightAdj: freightShare, actualProfit: clientProfit - freightShare,
+        });
         if (!pdf) { failed++; continue; }
         const nItems = rows.length;
         const varLines = rows.filter(r => r.discrepancy).length;
@@ -49119,10 +49188,17 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const masterPack = inner * outer; // units per outer carton
         const totalCartons = masterPack > 0 && qty > 0 ? Math.ceil(qty / masterPack) : 0;
         const product = detail.product || `Workbook #${oe.workbookId}`;
+        // Financials for the receiving recon (what was charged / profit / the
+        // shipping that was already in the quote). Profit = charged − landed.
+        const charged  = parseFloat(detail.pricingClientQuoteTotal) || 0;
+        const landed   = parseFloat(detail.pricingLandedTotal) || 0;
+        const shipping = parseFloat(detail.pricingShippingCostUsd) || 0;
+        const profit   = charged - landed;
         rows.push({
           key, clientName: oe.clientName, workbookId: oe.workbookId,
           orderName: o.name || `Order #${o.id || ''}`,
           product, qty, inner, outer, masterPack, totalCartons,
+          charged, landed, shipping, profit,
         });
       });
     });
@@ -49175,10 +49251,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       `).join('');
     }
     document.getElementById('received-modal-notes').value = '';
+    // Restore a previously-entered freight adjustment for this shipment.
+    const freightInp = document.getElementById('rec-fin-freight');
+    if (freightInp) freightInp.value = (s.receivingFreightAdj != null && !isNaN(parseFloat(s.receivingFreightAdj))) ? s.receivingFreightAdj : '';
     document.getElementById('received-modal').style.display = 'flex';
     // Paint initial variance badges + summary (defaults match expected → clean).
-    (ctx.rows || []).forEach((r, idx) => { try { _recAuditRowChanged(idx); } catch (_) {} });
+    (rows || []).forEach((r, idx) => { try { _recAuditRowChanged(idx); } catch (_) {} });
     _recAuditUpdateSummary();
+    try { _recFinRecalc(); } catch (_) {}
   }
 
   // Live variance badge for one audit row as the operator types the received
@@ -49205,6 +49285,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       inp.style.background  = diff === 0 ? '' : (diff > 0 ? 'rgba(245,158,11,0.10)' : 'rgba(239,68,68,0.10)');
     }
     _recAuditUpdateSummary();
+    try { _recFinRecalc(); } catch (_) {}
   }
 
   // Count mismatched rows → green "all match" or amber "N don't match" banner,
@@ -49233,6 +49314,59 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       }
     }
     if (ackBtn) ackBtn.style.display = n > 0 ? 'inline-block' : 'none';
+  }
+
+  // Repaint the Order Financials table + actual-profit summary. Reads the live
+  // received qty from the audit grid (for the discrepancy column) and the
+  // freight adjustment. Actual profit = Σ(charged − landed) − freight add.
+  function _recFinRecalc() {
+    if (!_receivedModalCtx) return;
+    const rows = _receivedModalCtx.rows || [];
+    const tbody = document.getElementById('rec-fin-tbody');
+    const summary = document.getElementById('rec-fin-summary');
+    if (!tbody || !summary) return;
+    const esc = (str) => String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const nf = (n) => (Number(n) || 0).toLocaleString('en-US');
+    const m2 = (v) => '$' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let sumCharged = 0, sumProfit = 0, sumShipping = 0;
+    const body = rows.map((r, idx) => {
+      const inp = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
+      const received = inp ? (parseFloat(inp.value) || 0) : (r.qty || 0);
+      const disc = received - (r.qty || 0);
+      sumCharged += r.charged || 0; sumProfit += r.profit || 0; sumShipping += r.shipping || 0;
+      const discCell = disc === 0
+        ? '<span style="color:var(--text-muted);">—</span>'
+        : `<span style="color:${disc > 0 ? '#b45309' : '#b91c1c'}; font-weight:700;">${disc > 0 ? '▲+' : '▼−'}${nf(Math.abs(disc))}</span>`;
+      return `<tr style="border-top:1px solid var(--border);">
+        <td style="padding:7px 12px;"><div style="font-weight:600;">${esc(r.product)}</div><div style="font-size:11px; color:var(--text-muted);">${esc(r.clientName)}</div></td>
+        <td style="padding:7px 12px; text-align:right;">${r.charged > 0 ? m2(r.charged) : '—'}</td>
+        <td style="padding:7px 12px; text-align:right;">${nf(r.qty)}</td>
+        <td style="padding:7px 12px; text-align:right; font-weight:600;">${nf(received)}</td>
+        <td style="padding:7px 12px; text-align:right;">${discCell}</td>
+        <td style="padding:7px 12px; text-align:right; font-weight:600; color:${(r.profit || 0) >= 0 ? '#047857' : '#b91c1c'};">${m2(r.profit)}</td>
+      </tr>`;
+    }).join('');
+    const totalRow = `<tr style="border-top:2px solid var(--border); background:var(--surface2); font-weight:800;">
+      <td style="padding:8px 12px;">TOTALS</td>
+      <td style="padding:8px 12px; text-align:right;">${m2(sumCharged)}</td>
+      <td style="padding:8px 12px; text-align:right; color:var(--text-muted);" colspan="3"></td>
+      <td style="padding:8px 12px; text-align:right; color:${sumProfit >= 0 ? '#047857' : '#b91c1c'};">${m2(sumProfit)}</td>
+    </tr>`;
+    tbody.innerHTML = body + totalRow;
+    // Freight adjustment: positive = extra cost (lowers profit); negative = credit (raises it).
+    const freight = parseFloat((document.getElementById('rec-fin-freight') || {}).value) || 0;
+    const actual = sumProfit - freight;
+    const adjLabel = freight === 0 ? m2(0) : (freight > 0 ? `−${m2(freight)}` : `+${m2(Math.abs(freight))}`);
+    const adjColor = freight > 0 ? '#b91c1c' : (freight < 0 ? '#047857' : 'var(--text-muted)');
+    const line = (lbl, val, color, big) => `<div style="display:flex; justify-content:space-between; align-items:baseline; gap:16px; ${big ? 'padding-top:8px; margin-top:2px; border-top:2px solid var(--border);' : ''}">
+      <span style="font-size:${big ? '13px' : '12px'}; font-weight:${big ? '800' : '600'}; color:${big ? 'var(--text)' : 'var(--text-muted)'};">${lbl}</span>
+      <span style="font-size:${big ? '19px' : '13px'}; font-weight:${big ? '800' : '700'}; font-variant-numeric:tabular-nums; color:${color};">${val}</span></div>`;
+    summary.innerHTML = `<div style="display:flex; flex-direction:column; gap:6px; max-width:440px; margin-left:auto;">
+      ${line('Known shipping (already in the quotes)', m2(sumShipping), 'var(--text)')}
+      ${line('Original order profit', m2(sumProfit), sumProfit >= 0 ? '#047857' : '#b91c1c')}
+      ${line('Freight adjustment', adjLabel, adjColor)}
+      ${line('Actual profit', m2(actual), actual >= 0 ? '#047857' : '#b91c1c', true)}
+    </div>`;
   }
 
   function closeReceivedModal() {
@@ -49265,12 +49399,22 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         masterPack: r.masterPack,
         totalCartons: r.totalCartons,
         notes: note,
+        // Financials carried onto the audit so the #accounting PDF can show
+        // charged / profit / actual profit per client without re-deriving.
+        charged: r.charged || 0,
+        landed: r.landed || 0,
+        shipping: r.shipping || 0,
+        profit: r.profit || 0,
         // Flag mismatches so the Reports view (and future audit log)
         // can highlight discrepancies without re-running the math.
         discrepancy: receivedQty !== r.qty,
       });
     });
     const hasDiscrepancy = audit.some(a => a.discrepancy);
+    // Freight adjustment (shipment-level): + extra cost, − credit. Stored so it
+    // restores on reopen and flows into the actual-profit math + PDF.
+    const freightAdj = parseFloat((document.getElementById('rec-fin-freight') || {}).value) || 0;
+    s.receivingFreightAdj = freightAdj;
     s.receivedNotes = document.getElementById('received-modal-notes').value.trim();
     s.receivedAudit = audit;
 
