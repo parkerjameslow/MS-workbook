@@ -1,0 +1,4 @@
+# TEMP: test whether a per-dir request-body limit override is honored here.
+# If this directive isn't permitted by AllowOverride, requests to this dir
+# will 500 (isolated to /probe, not the app). Delete after use.
+LimitRequestBody 1073741824
