@@ -6914,10 +6914,10 @@ switch ($action) {
             echo json_encode(['success' => false, 'error' => "Unsupported file type: .{$ext}"]);
             break;
         }
-        // 100MB ceiling — Adobe + CAD source files run large; tighter
-        // than the 500MB video cap but loose enough for production art.
-        if ($file['size'] > 100 * 1024 * 1024) {
-            echo json_encode(['success' => false, 'error' => 'File too large (max 100MB)']);
+        // 500MB ceiling — high-res production art, layered Adobe files and
+        // large CAD source run big; matches the 500MB video cap.
+        if ($file['size'] > 500 * 1024 * 1024) {
+            echo json_encode(['success' => false, 'error' => 'File too large (max 500MB)']);
             break;
         }
         $uploadDir = __DIR__ . '/uploads/' . $wbId . '/';
