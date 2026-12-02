@@ -94,6 +94,38 @@ if ($_requestedAction === 'auth_debug') {
     exit;
 }
 
+// ── TEMP diagnostic: upload limits (no secrets) ──────────────────────────
+// Reports the server/PHP ceilings that govern large art-file uploads so we
+// can see why a big PDF 500s. Remove after fixing.
+if ($_requestedAction === 'upload_limits') {
+    $toBytes = function ($v) {
+        $v = trim((string)$v); if ($v === '') return 0;
+        $u = strtolower(substr($v, -1)); $n = (float)$v;
+        if ($u === 'g') $n *= 1024 * 1024 * 1024; elseif ($u === 'm') $n *= 1024 * 1024; elseif ($u === 'k') $n *= 1024;
+        return (int)$n;
+    };
+    $ump = ini_get('upload_max_filesize'); $pmp = ini_get('post_max_size');
+    $tmp = ini_get('upload_tmp_dir'); $tmpReal = $tmp ?: sys_get_temp_dir();
+    echo json_encode([
+        'server_software'     => $_SERVER['SERVER_SOFTWARE'] ?? '',
+        'php_version'         => PHP_VERSION,
+        'sapi'                => PHP_SAPI,
+        'file_uploads'        => (bool)ini_get('file_uploads'),
+        'upload_max_filesize' => $ump, 'upload_max_filesize_bytes' => $toBytes($ump),
+        'post_max_size'       => $pmp, 'post_max_size_bytes' => $toBytes($pmp),
+        'memory_limit'        => ini_get('memory_limit'),
+        'max_execution_time'  => ini_get('max_execution_time'),
+        'max_input_time'      => ini_get('max_input_time'),
+        'max_file_uploads'    => ini_get('max_file_uploads'),
+        'upload_tmp_dir'      => $tmp,
+        'tmp_writable'        => is_writable($tmpReal),
+        'uploads_dir_writable'=> is_writable(__DIR__ . '/uploads'),
+        'user_ini_filename'   => ini_get('user_ini.filename'),
+        'user_ini_ttl'        => ini_get('user_ini.cache_ttl'),
+    ]);
+    exit;
+}
+
 // ── Client one-click quote approval (public, token-verified) ─────────────
 // The Approve button in the approval email hits this. On a token match it
 // moves the workbook to the Orders queue and shows a friendly HTML page.
