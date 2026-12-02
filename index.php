@@ -10961,14 +10961,20 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
 <div id="view-unstaged" class="view">
   <main class="container">
-    <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
-      <div style="width:48px; height:48px; border-radius:12px; background:linear-gradient(135deg,#9ca3af,#6b7280); flex-shrink:0;"></div>
-      <div>
-        <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Unstaged</h1>
-        <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Workbooks not yet pushed into a pipeline stage. Select the ones you need and move them to RFQ, Samples, or Orders.</p>
+    <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:20px; padding:24px 0 8px; flex-wrap:wrap;">
+      <div style="width:44px; height:44px; border-radius:12px; background:rgba(107,114,128,0.14); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       </div>
-      <div style="margin-left:auto;">
-        <span id="unstaged-count" style="background:rgba(107,114,128,0.12); border:1px solid rgba(107,114,128,0.40); color:var(--text-muted); padding:4px 12px; border-radius:20px; font-size:12px; font-weight:600; white-space:nowrap;">0 unstaged</span>
+      <div style="min-width:0;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Unstaged</h1>
+          <span id="unstaged-count" style="background:rgba(107,114,128,0.14); border:1px solid rgba(107,114,128,0.30); color:var(--text-muted); padding:3px 11px; border-radius:20px; font-size:12px; font-weight:600; white-space:nowrap;">0 unstaged</span>
+        </div>
+        <p style="color:var(--text-muted); font-size:13px; margin:3px 0 0;">Workbooks not yet pushed into a pipeline stage. Select the ones you need and move them to RFQ, Samples, or Orders.</p>
+      </div>
+      <div style="margin-left:auto; position:relative; align-self:center;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="unstaged-search" type="text" placeholder="Search product or client" oninput="_filterUnstaged(this.value)" style="width:230px; max-width:60vw; padding:9px 12px 9px 34px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font-size:13px; outline:none;">
       </div>
     </div>
     <div id="unstaged-bulk-bar" style="display:none; align-items:center; gap:12px; padding:10px 16px; background:rgba(232,117,26,0.10); border:1px solid rgba(232,117,26,0.30); border-radius:10px; margin-bottom:12px; position:sticky; top:8px; z-index:10;">
@@ -41139,38 +41145,109 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return;
     }
     const _rfqNum = v => parseFloat(String(v == null ? '' : v).replace(/,/g, '')) || 0;
+    const US_AV = [
+      { fg:'#2563eb', bg:'rgba(37,99,235,0.14)' },
+      { fg:'#db2777', bg:'rgba(219,39,119,0.14)' },
+      { fg:'#16a34a', bg:'rgba(22,163,74,0.14)' },
+      { fg:'#d97706', bg:'rgba(217,119,6,0.16)' },
+      { fg:'#7c3aed', bg:'rgba(124,58,237,0.14)' },
+      { fg:'#0891b2', bg:'rgba(8,145,178,0.14)' },
+      { fg:'#e11d48', bg:'rgba(225,29,72,0.14)' }
+    ];
+    const _usHash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
+    const _fmtD = iso => { const dt = new Date(iso); return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); };
     const groups = {};
     all.forEach(w => { (groups[w.clientName] = groups[w.clientName] || []).push(w); });
     const clientMostRecent = cn => groups[cn].reduce((m, w) => Math.max(m, w.ts ? new Date(w.ts).getTime() : 0), 0);
-    const th = 'padding:9px 10px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);text-align:left;';
-    host.innerHTML = Object.keys(groups).sort((a, b) => clientMostRecent(b) - clientMostRecent(a)).map(cn => {
+    const clientCount = Object.keys(groups).length;
+    const th = 'padding:11px 16px;font-size:11px;font-weight:600;color:var(--text-muted);text-align:left;white-space:nowrap;';
+    // Newest client first; one unified card, each client its own separated group.
+    const orderedClients = Object.keys(groups).sort((a, b) => clientMostRecent(b) - clientMostRecent(a));
+    const body = orderedClients.map((cn, gi) => {
       const jsName = String(cn).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
       const enc = encodeURIComponent(cn).replace(/'/g, '%27');
+      const av = US_AV[_usHash(cn) % US_AV.length];
+      const initial = esc((cn.trim()[0] || '?').toUpperCase());
+      const n = groups[cn].length;
+      const grpHead = `<tr class="us-grp" data-grp="g${gi}" style="background:var(--surface2);border-top:${gi === 0 ? '0' : '1px'} solid var(--border);">
+        <td style="padding:9px 16px;" colspan="7">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="width:26px;height:26px;border-radius:7px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;background:${av.bg};color:${av.fg};">${initial}</span>
+            <span style="font-weight:700;color:var(--text);font-size:13px;">${esc(cn)}</span>
+            <span style="font-size:12px;color:var(--text-muted);font-weight:600;">${n} workbook${n === 1 ? '' : 's'}</span>
+          </div>
+        </td>
+      </tr>`;
       const rows = groups[cn].slice().sort((a, b) => (b.ts ? new Date(b.ts).getTime() : 0) - (a.ts ? new Date(a.ts).getTime() : 0)).map(w => {
         const d = w.detail;
         let qty = 0; (d.rfqItems || []).forEach(p => { const vs = Array.isArray(p.variants) ? p.variants.filter(v => v && (v.variant || v.qty)) : []; (vs.length ? vs : [p]).forEach(r => { qty += _rfqNum(r.qty); }); });
         const total = parseFloat(d.pricingClientQuoteTotal) || 0;
-        const totalStr = total > 0 ? '$' + total.toLocaleString('en-US', { minimumFractionDigits:3, maximumFractionDigits:3 }) : '—';
         const checked = _unstagedSelected.has(w.key) ? 'checked' : '';
         const assignee = (typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + w.key) : '';
-        return `<tr class="review-row" style="cursor:pointer; border-top:1px solid var(--border);" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'">
-          <td style="padding:10px; text-align:center;" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleUnstagedSelection('${jsName}|${w.workbookId}', this.checked)" /></td>
-          <td style="padding:10px;"><span class="wb-launch-btn" style="display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border:1px solid var(--border);border-radius:9px;background:var(--surface2);font-weight:700;color:var(--text);cursor:pointer;transition:border-color .12s,background .12s;" onmouseover="this.style.borderColor='var(--accent)';this.style.background='var(--surface)';" onmouseout="this.style.borderColor='var(--border)';this.style.background='var(--surface2)';" title="Open this workbook">${esc(w.product)}</span></td>
-          <td style="padding:10px;color:var(--text-muted);font-size:12px;white-space:nowrap;" title="${esc(w.ts||'')}">${esc((typeof _rfqTimeAgo === 'function') ? _rfqTimeAgo(w.ts) : '')}</td>
-          <td style="padding:10px;text-align:right;font-weight:600;">${qty > 0 ? qty.toLocaleString('en-US') : '—'}</td>
-          <td style="padding:10px;text-align:right;white-space:nowrap;color:var(--success);font-weight:600;">${totalStr}</td>
-          <td style="padding:10px;text-align:center;white-space:nowrap;" onclick="event.stopPropagation();">${assignee}</td>
-          <td style="padding:10px;text-align:right;white-space:nowrap;" onclick="event.stopPropagation();"><button class="btn btn-ghost" style="font-size:11px;padding:5px 10px;" onclick="openStageMoveModal('${jsName}','${w.workbookId}','unstaged')">Move…</button></td>
+        const totalCell = total > 0
+          ? `<span style="font-weight:700;color:var(--text);">$${total.toLocaleString('en-US', { minimumFractionDigits:3, maximumFractionDigits:3 })}</span>`
+          : `<span style="display:inline-block;padding:3px 10px;border-radius:99px;background:rgba(217,119,6,0.12);color:#d97706;font-size:11px;font-weight:600;white-space:nowrap;">No total yet</span>`;
+        return `<tr class="us-row" data-grp="g${gi}" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" style="cursor:pointer;border-top:1px solid var(--border);" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
+          <td style="padding:13px 16px;text-align:center;" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleUnstagedSelection('${jsName}|${w.workbookId}', this.checked)" /></td>
+          <td style="padding:13px 16px;font-weight:700;color:var(--text);">${esc(w.product)}</td>
+          <td style="padding:13px 16px;white-space:nowrap;" title="${esc(w.ts||'')}">
+            <div style="color:var(--text);font-size:13px;">${_fmtD(w.ts)}</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:1px;">${esc((typeof _rfqTimeAgo === 'function') ? _rfqTimeAgo(w.ts) : '')}</div>
+          </td>
+          <td style="padding:13px 16px;text-align:right;font-weight:700;color:var(--text);white-space:nowrap;">${qty > 0 ? qty.toLocaleString('en-US') : '—'}</td>
+          <td style="padding:13px 16px;text-align:right;white-space:nowrap;">${totalCell}</td>
+          <td style="padding:13px 16px;white-space:nowrap;" onclick="event.stopPropagation();">${assignee}</td>
+          <td style="padding:13px 16px;text-align:right;white-space:nowrap;" onclick="event.stopPropagation();"><button onclick="event.stopPropagation(); openStageMoveModal('${jsName}','${w.workbookId}','unstaged')" style="font-size:12px;font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);white-space:nowrap;cursor:pointer;" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text)'">Move… →</button></td>
         </tr>`;
       }).join('');
-      return `<div style="margin-bottom:22px;">
-        <div style="display:flex; align-items:center; gap:8px; padding:4px 2px 8px;"><span style="font-weight:800; font-size:15px;">${esc(cn)}</span><span style="font-size:12px; color:var(--text-muted); font-weight:600;">${groups[cn].length}</span></div>
-        <div style="border:1px solid var(--border); border-radius:12px; overflow:hidden; overflow-x:auto;"><table style="width:100%; min-width:720px; border-collapse:collapse; font-size:13px;">
-          <thead><tr style="background:var(--surface2);"><th style="${th}width:36px;"></th><th style="${th}">Product</th><th style="${th}">Updated</th><th style="${th}text-align:right;">Qty</th><th style="${th}text-align:right;">Quote Total</th><th style="${th}text-align:center;">Assignee</th><th style="${th}text-align:right;">Action</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table></div>
-      </div>`;
+      return grpHead + rows;
     }).join('');
+    host.dataset.clients = String(clientCount);
+    host.innerHTML = `<div style="border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden;">
+      <div style="overflow-x:auto;"><table style="width:100%;min-width:720px;border-collapse:collapse;font-size:13px;">
+        <thead><tr style="border-bottom:1px solid var(--border);">
+          <th style="${th}width:40px;"></th>
+          <th style="${th}">Product</th>
+          <th style="${th}">Updated</th>
+          <th style="${th}text-align:right;">Qty</th>
+          <th style="${th}text-align:right;">Quote total</th>
+          <th style="${th}">Assignee</th>
+          <th style="${th}"></th>
+        </tr></thead>
+        <tbody id="us-tbody">${body}</tbody>
+      </table></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--border);font-size:12px;color:var(--text-muted);">
+        <span id="us-foot-count">${all.length} of ${all.length} workbook${all.length === 1 ? '' : 's'} across ${clientCount} client${clientCount === 1 ? '' : 's'}</span>
+        <span>Newest first</span>
+      </div>
+    </div>`;
+    const _sq = document.getElementById('unstaged-search');
+    if (_sq && _sq.value.trim()) _filterUnstaged(_sq.value);
+  }
+
+  // Client-side filter for the Unstaged table (product or client name); hides
+  // whole client group headers when none of their rows match.
+  function _filterUnstaged(q) {
+    q = String(q || '').trim().toLowerCase();
+    const tb = document.getElementById('us-tbody'); if (!tb) return;
+    const rows = tb.querySelectorAll('tr.us-row');
+    const shownByGrp = {};
+    let shown = 0;
+    rows.forEach(r => {
+      const hit = !q || (r.getAttribute('data-search') || '').indexOf(q) >= 0;
+      r.style.display = hit ? '' : 'none';
+      if (hit) { shown++; const g = r.getAttribute('data-grp'); shownByGrp[g] = (shownByGrp[g] || 0) + 1; }
+    });
+    let clientsShown = 0;
+    tb.querySelectorAll('tr.us-grp').forEach(h => {
+      const g = h.getAttribute('data-grp');
+      const on = (shownByGrp[g] || 0) > 0;
+      h.style.display = on ? '' : 'none';
+      if (on) clientsShown++;
+    });
+    const total = rows.length;
+    const fc = document.getElementById('us-foot-count');
+    if (fc) fc.textContent = shown + ' of ' + total + ' workbook' + (total === 1 ? '' : 's') + ' across ' + clientsShown + ' client' + (clientsShown === 1 ? '' : 's');
   }
 
   function _rfqTimeAgo(iso) {
