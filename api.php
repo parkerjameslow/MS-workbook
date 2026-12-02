@@ -94,6 +94,25 @@ if ($_requestedAction === 'auth_debug') {
     exit;
 }
 
+// ── TEMP diagnostic: upload probe (pre-auth, saves nothing) ──────────────
+// POST a file here to see whether a large multipart body reaches PHP at all
+// (vs being rejected upstream by LiteSpeed/ModSecurity) and what PHP saw.
+// Reports sizes + the PHP upload error code; does NOT move/keep the file.
+if ($_requestedAction === 'upload_probe') {
+    $f = $_FILES['file'] ?? null;
+    echo json_encode([
+        'reached_php'        => true,
+        'content_length'     => (int)($_SERVER['CONTENT_LENGTH'] ?? 0),
+        'post_max_size'      => ini_get('post_max_size'),
+        'upload_max_filesize'=> ini_get('upload_max_filesize'),
+        'has_file'           => $f !== null,
+        'file_size'          => $f['size'] ?? null,
+        'file_error'         => $f['error'] ?? null,  // 0=OK,1=INI,2=FORM,3=PARTIAL,6=NO_TMP,7=CANT_WRITE
+        'post_keys'          => array_keys($_POST),
+    ]);
+    exit;
+}
+
 // ── Client one-click quote approval (public, token-verified) ─────────────
 // The Approve button in the approval email hits this. On a token match it
 // moves the workbook to the Orders queue and shows a friendly HTML page.
