@@ -129,9 +129,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        caret-color:transparent suppresses any stray cursor blink in
        case the browser hasn't fully blurred the element yet. */
     .ms-nav-selected {
-      outline: 2px solid var(--accent, #E8751A) !important;
+      outline: 2px solid var(--accent, var(--accent)) !important;
       outline-offset: -2px;
-      box-shadow: 0 0 0 3px rgba(232,117,26,0.18) !important;
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.18) !important;
       caret-color: transparent !important;
       border-radius: 4px;
       position: relative;
@@ -207,7 +207,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       --filled-label: #2a9a50;
       --shadow:      0 4px 24px rgba(0,0,0,0.08);
       --sidebar-text: #4A4A4A;
-      --sidebar-active-bg: rgba(232, 117, 26, 0.08);
+      --sidebar-active-bg: rgba(99,102,241,0.08);
       --sidebar-btn: #4A4A4A;
       --header-title: #4A4A4A;
       --product-name-color: #4A4A4A;
@@ -395,7 +395,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     #nav-recent-link.active,
     #nav-calendar-link,
     #nav-calendar-link:hover,
-    #nav-calendar-link.active { background: #E8751A; color: #1a1d2e; }
+    #nav-calendar-link.active { background: var(--accent); color: #1a1d2e; }
     #nav-all-workbooks span,
     #nav-clients-link span,
     #nav-recent-link span,
@@ -430,12 +430,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: background 0.12s, color 0.12s;
     }
     .nav-sample-item:hover { background: var(--surface2); color: var(--text); }
-    .nav-sample-item.active { background: rgba(107,147,255,0.12); color: var(--accent); font-weight: 600; }
+    .nav-sample-item.active { background: rgba(99,102,241,0.12); color: var(--accent); font-weight: 600; }
     .nav-sample-dot {
       width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
       background: var(--text-muted);
     }
-    .nav-sample-dot.pending   { background: #6b93ff; }
+    .nav-sample-dot.pending   { background: var(--accent); }
     .nav-sample-dot.requested { background: #f59e0b; }
     .nav-sample-dot.received  { background: #4ade80; }
     .nav-sample-dot.approved  { background: #34d399; }
@@ -1085,8 +1085,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
 
     input, textarea, select {
-      background: rgba(107,147,255,0.08);
-      border: 1px solid rgba(107,147,255,0.30);
+      background: rgba(99,102,241,0.08);
+      border: 1px solid rgba(99,102,241,0.30);
       border-radius: var(--radius-sm);
       color: var(--text);
       font-size: 14px;
@@ -1196,8 +1196,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .ms-rich-btn:hover { background: var(--surface); color: var(--text); }
     .ms-rich-btn:active { transform: translateY(1px); }
     .ms-rich-btn--ai {
-      background: rgba(59,104,240,0.10);
-      border-color: rgba(59,104,240,0.28);
+      background: rgba(99,102,241,0.10);
+      border-color: rgba(99,102,241,0.28);
       color: var(--accent);
       margin-left: auto;
       padding: 4px 12px;
@@ -1205,7 +1205,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       border-radius: 7px;
       display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     }
-    .ms-rich-btn--ai:hover { background: rgba(59,104,240,0.18); }
+    .ms-rich-btn--ai:hover { background: rgba(99,102,241,0.18); }
     .ms-rich-divider {
       width: 1px;
       height: 16px;
@@ -1303,8 +1303,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     input[readonly], textarea[readonly],
     .field-filled input[readonly],
     .field-filled textarea[readonly] {
-      background: rgba(232, 117, 26, 0.08) !important;
-      border-color: rgba(232, 117, 26, 0.2) !important;
+      background: rgba(99,102,241,0.08) !important;
+      border-color: rgba(99,102,241,0.2) !important;
       color: var(--text);
       cursor: default;
       opacity: 1 !important;
@@ -1387,7 +1387,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     /* Margin badge — shows the client's default profit margin (%). Sits on
        the bottom-right of the avatar, never overflows the card edge.
-       Uses brand orange (#E8751A) so it stands out against the blue
+       Uses brand orange (var(--accent)) so it stands out against the blue
        --accent avatar fill rather than blending with it. */
     .cdc-avatar-margin-badge {
       position: absolute;
@@ -1397,7 +1397,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       height: 22px;
       padding: 0 6px;
       border-radius: 11px;
-      background: #E8751A;
+      background: var(--accent);
       color: #fff;
       font-size: 11px;
       font-weight: 800;
@@ -1479,7 +1479,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       border: none;
       padding: 4px;
       cursor: pointer;
-      color: #6b93ff;
+      color: var(--accent);
       opacity: 0.7;
       transition: opacity 0.15s, transform 0.15s;
       display: flex;
@@ -1487,7 +1487,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       justify-content: center;
       border-radius: 6px;
     }
-    .cdc-fin-cog:hover { opacity: 1; transform: rotate(30deg); background: rgba(107,147,255,0.12); }
+    .cdc-fin-cog:hover { opacity: 1; transform: rotate(30deg); background: rgba(99,102,241,0.12); }
     .cdc-left {
       display: flex;
       flex-direction: column;
@@ -1599,7 +1599,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: border-color 0.15s;
       line-height: 1.4;
     }
-    .cdc-value:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(232,117,26,0.15); }
+    .cdc-value:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(99,102,241,0.15); }
     .cdc-value::placeholder { color: var(--text-muted); opacity: 0.6; }
     /* Right column on the Client Details card. Houses the new RFQ Request
        button on top + the existing Financial Summary card below it. The
@@ -1623,8 +1623,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        Status sub-line shows "Pending — sent X days ago" when an active
        token exists, plus a tiny "Cancel" affordance. */
     .cdc-rfq-card {
-      background: linear-gradient(135deg, rgba(232,117,26,0.14) 0%, rgba(232,117,26,0.05) 100%);
-      border: 1px solid rgba(232,117,26,0.30);
+      background: linear-gradient(135deg, rgba(99,102,241,0.14) 0%, rgba(99,102,241,0.05) 100%);
+      border: 1px solid rgba(99,102,241,0.30);
       border-radius: 12px;
       padding: 16px 18px;
       display: flex;
@@ -1714,8 +1714,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .cdc-rfq-status .copy-link:hover { border-color: var(--accent); color: var(--accent); }
     .cdc-financial {
-      background: linear-gradient(135deg, rgba(107,147,255,0.12) 0%, rgba(107,147,255,0.06) 100%);
-      border: 1px solid rgba(107,147,255,0.25);
+      background: linear-gradient(135deg, rgba(99,102,241,0.12) 0%, rgba(99,102,241,0.06) 100%);
+      border: 1px solid rgba(99,102,241,0.25);
       border-radius: 12px;
       padding: 20px 22px;
       min-width: 200px;
@@ -1729,7 +1729,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: #6b93ff;
+      color: var(--accent);
       margin-bottom: 10px;
       display: flex;
       align-items: center;
@@ -1752,7 +1752,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       color: var(--text);
       line-height: 1.1;
     }
-    .cdc-fin-stat-value.accent { color: #6b93ff; }
+    .cdc-fin-stat-value.accent { color: var(--accent); }
     .cdc-fin-stat-value.success { color: var(--success); }
 
     /* ── Inventory Table ─────────────────────────────────────────────── */
@@ -1814,13 +1814,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       display: inline-flex; align-items: center; gap: 6px;
       font-size: 12px; font-weight: 500;
       padding: 4px 10px; border-radius: 20px;
-      border: 1px solid rgba(107,147,255,0.35);
-      background: rgba(107,147,255,0.1);
+      border: 1px solid rgba(99,102,241,0.35);
+      background: rgba(99,102,241,0.1);
       color: var(--accent); cursor: pointer;
       transition: border-color 0.12s, background 0.12s;
       max-width: 100%;
     }
-    .inv-wb-pill:hover { border-color: var(--accent); background: rgba(107,147,255,0.18); }
+    .inv-wb-pill:hover { border-color: var(--accent); background: rgba(99,102,241,0.18); }
 
     /* ── Commissions Mark Paid / Paid toggle ───────────────────────
        Two states sharing the same shape so the row layout doesn't
@@ -1892,7 +1892,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       border-radius: 7px;
       transition: background 0.12s;
     }
-    .comm-row:hover { background: rgba(107,147,255,0.04) !important; }
+    .comm-row:hover { background: rgba(99,102,241,0.04) !important; }
     .comm-row-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
     .comm-row-line1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .comm-wb-name {
@@ -2643,8 +2643,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       text-align: center;
     }
     .rfq-sample-row {
-      background: rgba(107,147,255,0.06) !important;
-      outline: 1px solid rgba(107,147,255,0.25);
+      background: rgba(99,102,241,0.06) !important;
+      outline: 1px solid rgba(99,102,241,0.25);
       outline-offset: -1px;
     }
     /* Variant rows inherit the parent row's background via inline style
@@ -2707,7 +2707,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .rfq-add-variant-link:hover {
       color: var(--accent);
-      background: rgba(232,117,26,0.08);
+      background: rgba(99,102,241,0.08);
     }
     .rfq-add-variant-link:disabled { opacity: 0.4; cursor: not-allowed; }
     /* Variant collapse/expand — a prominent pill so it reads as a button
@@ -2722,11 +2722,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-weight: 800;
       letter-spacing: 0.03em;
       color: var(--accent);
-      background: rgba(232,117,26,0.10);
-      border: 1px solid rgba(232,117,26,0.45);
+      background: rgba(99,102,241,0.10);
+      border: 1px solid rgba(99,102,241,0.45);
       border-radius: 999px;
     }
-    .rfq-variant-toggle:hover { background: rgba(232,117,26,0.18); border-color: var(--accent); }
+    .rfq-variant-toggle:hover { background: rgba(99,102,241,0.18); border-color: var(--accent); }
     .rfq-variant-toggle .rfq-variant-toggle-sub { font-weight: 600; opacity: 0.8; text-transform: none; letter-spacing: 0; }
 
     /* ── RFQ comparable options ────────────────────────────────────────
@@ -2747,8 +2747,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rfq-opt-editlink:hover { text-decoration: underline; }
     .rfq-optchoice { cursor: pointer; }
     .rfq-optchoice > td { border-top: 1px solid var(--border); transition: background 0.12s; }
-    .rfq-optchoice:hover > td { background: rgba(107,147,255,0.06); }
-    .rfq-optchoice.selected > td { background: rgba(107,147,255,0.13); }
+    .rfq-optchoice:hover > td { background: rgba(99,102,241,0.06); }
+    .rfq-optchoice.selected > td { background: rgba(99,102,241,0.13); }
     .rfq-optc-radio { text-align: center; width: 46px; }
     .rfq-opt-radio-ring { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #c3ccdf; display: inline-block; box-sizing: border-box; vertical-align: middle; background: #fff; transition: border-color 0.12s, border-width 0.12s; }
     .rfq-optchoice:hover .rfq-opt-radio-ring { border-color: var(--accent); }
@@ -2842,7 +2842,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       border-radius: 4px;
       transition: color 0.15s, background 0.15s;
     }
-    .rfq-assign-img-link:hover { color: var(--accent); background: rgba(232,117,26,0.08); }
+    .rfq-assign-img-link:hover { color: var(--accent); background: rgba(99,102,241,0.08); }
     .rfq-assign-img-link:disabled { opacity: 0.4; cursor: not-allowed; }
     .rfq-assign-img-link svg { flex-shrink: 0; }
 
@@ -3012,7 +3012,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .qq-sale-pct.qq-pct-on  { color:#16a34a !important; }
     .qq-sale-pct.qq-pct-off { color:#dc2626 !important; }
     /* KG / LB unit toggle in the Shipping column header. */
-    .qq-unit-btn { font:inherit; font-size:10px; font-weight:800; letter-spacing:0.03em; color:var(--accent); background:rgba(107,147,255,0.12); border:1px solid var(--accent); border-radius:6px; padding:1px 6px; margin-left:2px; cursor:pointer; vertical-align:middle; }
+    .qq-unit-btn { font:inherit; font-size:10px; font-weight:800; letter-spacing:0.03em; color:var(--accent); background:rgba(99,102,241,0.12); border:1px solid var(--accent); border-radius:6px; padding:1px 6px; margin-left:2px; cursor:pointer; vertical-align:middle; }
     .qq-unit-btn:hover { background:var(--accent); color:#fff; }
     .qq-table tfoot td { font-weight:800; background:var(--surface2); border-top:2px solid var(--border); }
     .qq-sub { font-size:8px; opacity:0.7; font-weight:700; letter-spacing:0.02em; }
@@ -3245,7 +3245,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     /* Compact side-by-side pallet mode chips (short label + hover title). */
     .pallet-opts-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; align-items: center; }
     .pallet-opt-chip { margin-bottom: 0; padding: 7px 12px; white-space: nowrap; }
-    .pallet-opt-chip:has(input:checked) { border-color: var(--accent); background: rgba(232,117,26,0.10); color: var(--accent); }
+    .pallet-opt-chip:has(input:checked) { border-color: var(--accent); background: rgba(99,102,241,0.10); color: var(--accent); }
     /* Visually disable the Inner / Outer Carton sections when manual
        mode is on — operator knows they're irrelevant to the pallet
        math while the checkbox is ticked. */
@@ -3363,12 +3363,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        the section when the workbook tab is otherwise locked (Quote to Client+). */
     .section-edit-btn {
       font-family: inherit; font-size: 11px; font-weight: 700;
-      color: var(--accent); background: rgba(232,117,26,0.08);
-      border: 1px solid rgba(232,117,26,0.4); border-radius: 6px;
+      color: var(--accent); background: rgba(99,102,241,0.08);
+      border: 1px solid rgba(99,102,241,0.4); border-radius: 6px;
       padding: 3px 10px; margin-left: 10px; cursor: pointer; white-space: nowrap;
       transition: background 0.15s, border-color 0.15s;
     }
-    .section-edit-btn:hover { background: rgba(232,117,26,0.15); }
+    .section-edit-btn:hover { background: rgba(99,102,241,0.15); }
     .section-edit-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
     /* Design File uploader (Product Overview). */
     .design-file-block { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin: 20px 0 18px; }
@@ -3376,8 +3376,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .design-file-title { font-size: 14px; font-weight: 800; color: var(--text); }
     .design-file-sub { font-size: 12px; color: var(--text-muted); }
     .design-file-slot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .design-file-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 170px; height: 112px; border: 2px dashed var(--accent); border-radius: 10px; background: rgba(232,117,26,0.05); color: var(--accent); cursor: pointer; text-align: center; transition: background 0.15s; box-sizing: border-box; }
-    .design-file-drop:hover { background: rgba(232,117,26,0.12); }
+    .design-file-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 170px; height: 112px; border: 2px dashed var(--accent); border-radius: 10px; background: rgba(99,102,241,0.05); color: var(--accent); cursor: pointer; text-align: center; transition: background 0.15s; box-sizing: border-box; }
+    .design-file-drop:hover { background: rgba(99,102,241,0.12); }
     .df-icon { font-size: 26px; line-height: 1; }
     .df-text { font-size: 13px; font-weight: 700; }
     .df-hint { font-size: 10px; color: var(--text-muted); }
@@ -3392,8 +3392,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rfq-spec-thumb { position: relative; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface2); cursor: pointer; box-sizing: border-box; }
     .rfq-spec-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .rfq-spec-fname { font-size: 9px; color: var(--text-muted); max-width: 58px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
-    .rfq-spec-add { font-size: 10px; font-weight: 700; color: var(--accent); cursor: pointer; border: 1px dashed var(--accent); border-radius: 6px; padding: 3px 8px; background: rgba(232,117,26,0.05); white-space: nowrap; }
-    .rfq-spec-add:hover { background: rgba(232,117,26,0.12); }
+    .rfq-spec-add { font-size: 10px; font-weight: 700; color: var(--accent); cursor: pointer; border: 1px dashed var(--accent); border-radius: 6px; padding: 3px 8px; background: rgba(99,102,241,0.05); white-space: nowrap; }
+    .rfq-spec-add:hover { background: rgba(99,102,241,0.12); }
     .specs-box-viz {
       width: 100%;
       height: auto;
@@ -3468,13 +3468,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: all 0.12s;
     }
     .carton-rot-btn:hover { border-color: var(--accent); color: var(--accent); }
-    .carton-rot-btn.active { border-color: var(--accent); background: rgba(232,117,26,0.10); color: var(--accent); }
+    .carton-rot-btn.active { border-color: var(--accent); background: rgba(99,102,241,0.10); color: var(--accent); }
     .carton-rot-btn svg { flex: 0 0 auto; }
     /* Orientation fit tiles (how the item packs into the fixed carton). */
     .orient-tiles { display: flex; gap: 8px; flex-wrap: wrap; }
     .orient-tile { position: relative; flex: 1 1 84px; min-width: 78px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 6px 7px; cursor: pointer; background: var(--surface); text-align: center; transition: border-color 0.12s, background 0.12s; }
     .orient-tile:hover { border-color: var(--accent); }
-    .orient-tile.active { border-color: var(--accent); background: rgba(107,147,255,0.07); box-shadow: inset 0 0 0 1px var(--accent); }
+    .orient-tile.active { border-color: var(--accent); background: rgba(99,102,241,0.07); box-shadow: inset 0 0 0 1px var(--accent); }
     .orient-tile svg { width: 46px; height: 46px; display: block; margin: 0 auto; }
     .orient-tile-fit { font-size: 12px; font-weight: 800; color: var(--text); margin-top: 3px; }
     .orient-tile-waste { font-size: 10px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; }
@@ -3605,13 +3605,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       text-decoration: none;
       color: inherit;
     }
-    .reports-card:hover { border-color: var(--accent); box-shadow: 0 2px 12px rgba(232,117,26,0.10); }
+    .reports-card:hover { border-color: var(--accent); box-shadow: 0 2px 12px rgba(99,102,241,0.10); }
     .reports-card:active { transform: translateY(1px); }
     .reports-card-icon {
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      background: rgba(232,117,26,0.12);
+      background: rgba(99,102,241,0.12);
       color: var(--accent);
       display: flex;
       align-items: center;
@@ -3671,13 +3671,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rb-source-card:hover { border-color: var(--accent); }
     .rb-source-card.is-active {
       border-color: var(--accent);
-      background: rgba(232,117,26,0.08);
+      background: rgba(99,102,241,0.08);
     }
     .rb-source-icon {
       display: inline-flex; align-items: center; justify-content: center;
       width: 28px; height: 28px;
       border-radius: 7px;
-      background: rgba(232,117,26,0.12);
+      background: rgba(99,102,241,0.12);
       color: var(--accent);
       margin-bottom: 2px;
     }
@@ -3750,7 +3750,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       min-width: 0;
     }
     .reports-filter input:focus, .reports-filter select:focus {
-      border-color: var(--accent); box-shadow: 0 0 0 2px rgba(232,117,26,0.15);
+      border-color: var(--accent); box-shadow: 0 0 0 2px rgba(99,102,241,0.15);
     }
     .reports-filter-clear {
       background: none; border: 1px solid var(--border);
@@ -3765,8 +3765,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .reports-summary-bar {
       display: flex; flex-wrap: wrap; gap: 18px; align-items: center;
       padding: 10px 14px;
-      background: linear-gradient(135deg, rgba(232,117,26,0.10) 0%, rgba(232,117,26,0.03) 100%);
-      border: 1px solid rgba(232,117,26,0.25);
+      background: linear-gradient(135deg, rgba(99,102,241,0.10) 0%, rgba(99,102,241,0.03) 100%);
+      border: 1px solid rgba(99,102,241,0.25);
       border-radius: 10px;
       margin-bottom: 12px;
       font-size: 13px;
@@ -3818,7 +3818,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .reports-table tbody td.accent { color: var(--accent); font-weight: 600; }
     .reports-table tbody tr:last-child td { border-bottom: none; }
     .reports-table tbody tr.row-link { cursor: pointer; }
-    .reports-table tbody tr.row-link:hover td { background: rgba(232,117,26,0.04); }
+    .reports-table tbody tr.row-link:hover td { background: rgba(99,102,241,0.04); }
 
     .dash-table {
       width: 100%;
@@ -3927,15 +3927,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-weight: 600;
       padding: 2px 8px;
       border-radius: 10px;
-      background: rgba(107,147,255,0.15);
-      color: #6b93ff;
-      border: 1px solid rgba(107,147,255,0.3);
+      background: rgba(99,102,241,0.15);
+      color: var(--accent);
+      border: 1px solid rgba(99,102,241,0.3);
       cursor: pointer;
       width: fit-content;
       transition: background 0.15s;
       white-space: nowrap;
     }
-    .wb-order-pill:hover { background: rgba(107,147,255,0.25); }
+    .wb-order-pill:hover { background: rgba(99,102,241,0.25); }
     .wb-order-pill--closed {
       background: rgba(52,211,153,0.12);
       color: var(--success);
@@ -3968,14 +3968,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       letter-spacing: 0.06em;
       padding: 2px 8px;
       border-radius: 10px;
-      background: rgba(107,147,255,0.15);
-      color: #6b93ff;
-      border: 1px solid rgba(107,147,255,0.30);
+      background: rgba(99,102,241,0.15);
+      color: var(--accent);
+      border: 1px solid rgba(99,102,241,0.30);
       vertical-align: middle;
       margin-left: 8px;
       white-space: nowrap;
     }
-    .row-pending-review { background: rgba(107,147,255,0.04); }
+    .row-pending-review { background: rgba(99,102,241,0.04); }
 
     .dash-table .product-name {
       font-weight: 600;
@@ -4179,8 +4179,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .wb-portal-label { font-size:11px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:.3px; white-space:nowrap; }
     .wb-portal-toggle.on .wb-portal-label { color:var(--accent); }
     .status-bubble.active {
-      background: rgba(232,117,26,0.10); color: var(--accent);
-      border-color: rgba(232,117,26,0.35);
+      background: rgba(99,102,241,0.10); color: var(--accent);
+      border-color: rgba(99,102,241,0.35);
     }
 
     /* Stage-action buttons — one clean horizontal row of uniform pills. */
@@ -4196,7 +4196,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .wb-stage-btn svg { flex: 0 0 auto; }
     .wb-stage-btn:disabled { cursor: not-allowed; }
     .wb-stage-btn.active { border-color: var(--accent); color: var(--accent); }
-    .wb-stage-btn.active:hover:not(:disabled) { background: rgba(232,117,26,0.07); }
+    .wb-stage-btn.active:hover:not(:disabled) { background: rgba(99,102,241,0.07); }
     .wb-stage-btn.filled { background: var(--accent); border-color: var(--accent); color: #fff; }
     .wb-stage-btn.filled-green { background: var(--success, #10b981); border-color: var(--success, #10b981); color: #fff; }
     .status-actions-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; flex: 0 0 auto; }
@@ -4506,9 +4506,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .watcher-pill {
       display: inline-flex; align-items: center; gap: 4px;
-      background: rgba(232,117,26,0.10);
+      background: rgba(99,102,241,0.10);
       color: var(--accent);
-      border: 1px solid rgba(232,117,26,0.30);
+      border: 1px solid rgba(99,102,241,0.30);
       border-radius: 14px;
       padding: 3px 4px 3px 10px;
       font-size: 12px; font-weight: 600;
@@ -4521,7 +4521,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: background 0.15s;
       font-family: inherit;
     }
-    .watcher-pill-x:hover { background: rgba(232,117,26,0.20); }
+    .watcher-pill-x:hover { background: rgba(99,102,241,0.20); }
     .watcher-row-add {
       font-size: 12px; font-family: inherit;
       background: var(--surface); border: 1px solid var(--border);
@@ -4590,7 +4590,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pk-att-count { margin-left:auto; font-size:12px; font-weight:800; padding:1px 9px; border-radius:999px; }
     .pk-att-red   .pk-att-head { color:#ef4444; } .pk-att-red   .pk-att-count { background:rgba(239,68,68,.14);  color:#ef4444; }
     .pk-att-amber .pk-att-head { color:#d97706; } .pk-att-amber .pk-att-count { background:rgba(217,119,6,.16);  color:#d97706; }
-    .pk-att-blue  .pk-att-head { color:var(--accent); } .pk-att-blue .pk-att-count { background:rgba(107,147,255,.16); color:var(--accent); }
+    .pk-att-blue  .pk-att-head { color:var(--accent); } .pk-att-blue .pk-att-count { background:rgba(99,102,241,.16); color:var(--accent); }
     .pk-att-body { padding:6px; display:flex; flex-direction:column; gap:2px; max-height:270px; overflow:auto; }
     .pk-att-item-row { display:flex; align-items:center; gap:6px; border-radius:8px; }
     .pk-att-item-row:hover { background:var(--surface2); }
@@ -4599,7 +4599,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pk-att-main .t { font-weight:600; font-size:13px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .pk-att-main .s { font-size:11.5px; color:var(--text-muted); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .pk-att-actions { display:flex; align-items:center; gap:4px; flex:0 0 auto; padding-right:6px; }
-    .pk-att-btn { font-size:11px; font-weight:700; padding:4px 9px; border-radius:7px; border:1px solid var(--accent); background:rgba(107,147,255,.12); color:var(--accent); cursor:pointer; font-family:inherit; white-space:nowrap; }
+    .pk-att-btn { font-size:11px; font-weight:700; padding:4px 9px; border-radius:7px; border:1px solid var(--accent); background:rgba(99,102,241,.12); color:var(--accent); cursor:pointer; font-family:inherit; white-space:nowrap; }
     .pk-att-btn:hover { background:var(--accent); color:#fff; }
     .pk-att-x { font-size:12px; line-height:1; width:22px; height:22px; border-radius:6px; border:1px solid var(--border); background:transparent; color:var(--text-muted); cursor:pointer; font-family:inherit; flex:0 0 auto; }
     .pk-att-x:hover { border-color:#ef4444; color:#ef4444; }
@@ -4618,14 +4618,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .parker-chip:hover { border-color:var(--accent); }
     .parker-due { font-weight:800; }
     .parker-due.over { color:var(--danger); }
-    .parker-due.soon { color:#E8751A; }
+    .parker-due.soon { color:var(--accent); }
     /* Trello column badge — colored by how long the card's been in the column */
     .pk-col { display:inline-block; margin-left:8px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.4px; padding:2px 9px; border-radius:999px; white-space:nowrap; vertical-align:middle; }
     .pk-col-fresh { background:rgba(34,197,94,.16); color:#22c55e; border:1px solid rgba(34,197,94,.45); }
-    .pk-col-aging { background:rgba(232,117,26,.18); color:#f59e0b; border:1px solid rgba(232,117,26,.5); }
+    .pk-col-aging { background:rgba(99,102,241,.18); color:#f59e0b; border:1px solid rgba(99,102,241,.5); }
     .pk-col-stuck { background:rgba(220,38,38,.20); color:#f87171; border:1px solid rgba(220,38,38,.55); }
     /* Suggested reply / action line under an item */
-    .pk-sugg { margin-top:5px; font-size:12.5px; color:var(--text); line-height:1.45; border-left:2px solid var(--accent); padding:2px 0 2px 9px; background:rgba(232,117,26,.06); border-radius:0 4px 4px 0; }
+    .pk-sugg { margin-top:5px; font-size:12.5px; color:var(--text); line-height:1.45; border-left:2px solid var(--accent); padding:2px 0 2px 9px; background:rgba(99,102,241,.06); border-radius:0 4px 4px 0; }
     .pk-sugg-lbl { display:inline-block; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.4px; color:var(--accent); margin-right:7px; }
     .pk-sugg-actions { display:block; margin-top:7px; }
     .pk-sendbtn { display:inline-block; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.3px; color:#fff; background:var(--accent); border:none; border-radius:7px; padding:5px 14px; text-decoration:none; cursor:pointer; }
@@ -4727,9 +4727,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: #6b93ff;
-      background: rgba(107,147,255,0.10);
-      border: 1px solid rgba(107,147,255,0.35);
+      color: var(--accent);
+      background: rgba(99,102,241,0.10);
+      border: 1px solid rgba(99,102,241,0.35);
       padding: 4px 10px;
       border-radius: 999px;
     }
@@ -4822,7 +4822,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     /* Embedded quote card — visually matches the on-screen Client Quote */
     .nq-quote-card {
       margin: 22px 0 6px;
-      border: 1px solid rgba(107,147,255,0.40);
+      border: 1px solid rgba(99,102,241,0.40);
       border-radius: 12px;
       overflow: hidden;
       background: var(--surface);
@@ -4832,13 +4832,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       align-items: center;
       gap: 14px;
       padding: 12px 18px;
-      background: linear-gradient(135deg, rgba(107,147,255,0.14) 0%, rgba(107,147,255,0.05) 100%);
-      border-bottom: 1px solid rgba(107,147,255,0.30);
+      background: linear-gradient(135deg, rgba(99,102,241,0.14) 0%, rgba(99,102,241,0.05) 100%);
+      border-bottom: 1px solid rgba(99,102,241,0.30);
     }
     .nq-quote-head-title {
       font-size: 12px;
       font-weight: 800;
-      color: #6b93ff;
+      color: var(--accent);
       letter-spacing: 0.07em;
       text-transform: uppercase;
     }
@@ -4846,7 +4846,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       margin-left: auto;
       font-size: 13px;
       font-weight: 700;
-      color: #6b93ff;
+      color: var(--accent);
       font-variant-numeric: tabular-nums;
     }
     .nq-stat-row {
@@ -4877,7 +4877,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       color: var(--text);
       font-variant-numeric: tabular-nums;
     }
-    .nq-stat--total .nq-stat-value { color: #6b93ff; }
+    .nq-stat--total .nq-stat-value { color: var(--accent); }
     .nq-quote-table {
       width: 100%;
       border-collapse: collapse;
@@ -4903,7 +4903,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       color: var(--text);
     }
     .nq-quote-table td.nq-num-cell {
-      color: #6b93ff;
+      color: var(--accent);
       font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
@@ -4926,21 +4926,21 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-weight: 700;
       margin-left: 6px;
     }
-    .nq-total-cell { color: #6b93ff; font-weight: 800; }
+    .nq-total-cell { color: var(--accent); font-weight: 800; }
     .nq-fees-header td {
       font-size: 10px;
       font-weight: 800;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: #E8751A;
-      background: rgba(232,117,26,0.06);
-      border-top: 2px solid rgba(232,117,26,0.25);
-      border-bottom: 1px solid rgba(232,117,26,0.20);
+      color: var(--accent);
+      background: rgba(99,102,241,0.06);
+      border-top: 2px solid rgba(99,102,241,0.25);
+      border-bottom: 1px solid rgba(99,102,241,0.20);
       padding: 10px 14px;
     }
-    .nq-fee-row td       { background: rgba(232,117,26,0.04); }
-    .nq-fee-row .nq-num-cell { color: #E8751A; }
-    .nq-fee-row .nq-total-cell { color: #E8751A; }
+    .nq-fee-row td       { background: rgba(99,102,241,0.04); }
+    .nq-fee-row .nq-num-cell { color: var(--accent); }
+    .nq-fee-row .nq-total-cell { color: var(--accent); }
 
     .nq-approve-wrap {
       display: flex;
@@ -5232,7 +5232,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        landed total. Body rows are the breakdown. */
     .pricing-landed-card { border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
     .pricing-landed-header {
-      background: #E8751A; color: #fff;
+      background: var(--accent); color: #fff;
       padding: 16px 22px;
       display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
     }
@@ -5282,7 +5282,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .psbk-table td { padding: 8px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; color: var(--text); }
     .psbk-table tbody tr:hover { background: rgba(99,102,241,0.045); }
     .psbk-table tfoot td { border-top: 2px solid var(--border); border-bottom: none; padding-top: 9px; }
-    .psbk-tag { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #6b93ff; background: rgba(107,147,255,0.12); border: 1px solid rgba(107,147,255,0.3); border-radius: 8px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+    .psbk-tag { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.3); border-radius: 8px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
     .landed-per-stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .landed-per-math {
       font-size: 11px; color: var(--text-muted);
@@ -5308,7 +5308,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: border-color 0.15s;
     }
     .pricing-landed-sale-input:focus {
-      border-color: #E8751A; box-shadow: 0 0 0 2px rgba(232,117,26,0.18);
+      border-color: var(--accent); box-shadow: 0 0 0 2px rgba(99,102,241,0.18);
     }
     .qr-collapsed-summary {
       display: flex;
@@ -5357,8 +5357,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       align-items: center;
       gap: 16px;
       padding: 12px 18px;
-      background: linear-gradient(135deg, rgba(107,147,255,0.14) 0%, rgba(107,147,255,0.05) 100%);
-      border: 1px solid rgba(107,147,255,0.40);
+      background: linear-gradient(135deg, rgba(99,102,241,0.14) 0%, rgba(99,102,241,0.05) 100%);
+      border: 1px solid rgba(99,102,241,0.40);
       border-radius: 10px;
       flex-wrap: wrap;
     }
@@ -5383,7 +5383,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .cq-summary-title {
       font-size: 13px;
       font-weight: 800;
-      color: #6b93ff;
+      color: var(--accent);
       letter-spacing: 0.07em;
       text-transform: uppercase;
       white-space: nowrap;
@@ -5392,9 +5392,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      background: #6b93ff;
+      background: var(--accent);
       color: #fff;
-      border: 1px solid #6b93ff;
+      border: 1px solid var(--accent);
       border-radius: 6px;
       padding: 4px 10px;
       font-size: 11px;
@@ -5423,8 +5423,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       align-items: center;
       gap: 5px;
       background: transparent;
-      color: #6b93ff;
-      border: 1px solid #6b93ff;
+      color: var(--accent);
+      border: 1px solid var(--accent);
       border-radius: 6px;
       padding: 4px 10px;
       font-size: 11px;
@@ -5434,8 +5434,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       white-space: nowrap;
       transition: background 0.15s, color 0.15s;
     }
-    .cq-export-btn:hover { background: rgba(107,147,255,0.12); }
-    .cq-export-btn:active { background: rgba(107,147,255,0.22); }
+    .cq-export-btn:hover { background: rgba(99,102,241,0.12); }
+    .cq-export-btn:active { background: rgba(99,102,241,0.22); }
     .cq-export-btn svg { flex-shrink: 0; }
     .cq-summary-stats {
       display: flex;
@@ -5512,7 +5512,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       vertical-align: middle;
     }
     .pricing-quote-ref-table tbody tr:last-child td { border-bottom: none; }
-    .pricing-quote-ref-table .main-row { background: rgba(232,117,26,0.05); }
+    .pricing-quote-ref-table .main-row { background: rgba(99,102,241,0.05); }
     .pricing-quote-ref-table .variant-row td {
       background: rgba(155,163,192,0.04);
       color: var(--text-muted);
@@ -5521,7 +5521,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
     /* Collapsible parent / variant rows */
     .pricing-quote-ref-table .cq-parent-row { cursor: pointer; transition: background 0.12s; }
-    .pricing-quote-ref-table .cq-parent-row:hover { background: rgba(232,117,26,0.06); }
+    .pricing-quote-ref-table .cq-parent-row:hover { background: rgba(99,102,241,0.06); }
     .pricing-quote-ref-table .cq-parent-row.no-variants { cursor: default; }
     .pricing-quote-ref-table .cq-parent-row.no-variants:hover { background: transparent; }
     .pricing-quote-ref-table .cq-chevron {
@@ -5537,16 +5537,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-size: 12px;
     }
     /* Comparable-option picker rows (operator-only — never exported). */
-    .pricing-quote-ref-table .cq-opt-compare > td { background: rgba(107,147,255,0.05); border-top: none; font-size: 12px; cursor: pointer; }
-    .pricing-quote-ref-table .cq-opt-compare:hover > td { background: rgba(107,147,255,0.12); }
-    .pricing-quote-ref-table .cq-opt-compare.sel > td { background: rgba(232,117,26,0.09); }
+    .pricing-quote-ref-table .cq-opt-compare > td { background: rgba(99,102,241,0.05); border-top: none; font-size: 12px; cursor: pointer; }
+    .pricing-quote-ref-table .cq-opt-compare:hover > td { background: rgba(99,102,241,0.12); }
+    .pricing-quote-ref-table .cq-opt-compare.sel > td { background: rgba(99,102,241,0.09); }
     .pricing-quote-ref-table .cq-opt-compare-head > td { background: transparent; padding-top: 8px; cursor: default; }
     .cq-opt-compare-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); }
     .cq-opt-radio { text-align: center; width: 24px; }
     .rfq-opt-dot.cq-dot-sel { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
     .cq-opt-supp { color: var(--text-muted); font-size: 11px; }
     .cq-opt-onquote { color: var(--accent); font-weight: 800; font-size: 9px; text-transform: uppercase; letter-spacing: 0.4px; margin-left: 8px; }
-    .cq-opt-chip { display: inline-block; margin-left: 8px; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #6b93ff; background: rgba(107,147,255,0.10); border: 1px solid rgba(107,147,255,0.25); border-radius: 9px; padding: 1px 6px; vertical-align: middle; }
+    .cq-opt-chip { display: inline-block; margin-left: 8px; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); background: rgba(99,102,241,0.10); border: 1px solid rgba(99,102,241,0.25); border-radius: 9px; padding: 1px 6px; vertical-align: middle; }
     .pricing-no-selection {
       padding: 24px 0;
       color: var(--text-muted);
@@ -6883,10 +6883,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pl-track-pill:hover { filter: brightness(1.12); }
     .pl-track-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     /* Carrier "Track ↗" launch button in the pipeline card modal's carrier box. */
-    .pl-carrier-launch { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--accent); text-decoration: none; border: 1.5px solid #E8751A; border-radius: 8px; padding: 8px 18px; margin-left: 8px; vertical-align: middle; transition: background 0.12s; }
-    .pl-carrier-launch:hover { background: rgba(232,117,26,0.10); }
+    .pl-carrier-launch { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--accent); text-decoration: none; border: 1.5px solid var(--accent); border-radius: 8px; padding: 8px 18px; margin-left: 8px; vertical-align: middle; transition: background 0.12s; }
+    .pl-carrier-launch:hover { background: rgba(99,102,241,0.10); }
     .pl-track-pending    { background: rgba(148,163,184,0.18); color: #cbd5e1; border-color: rgba(148,163,184,0.30); }
-    .pl-track-in_transit { background: rgba(107,147,255,0.20); color: #bfdbfe; border-color: rgba(107,147,255,0.35); }
+    .pl-track-in_transit { background: rgba(99,102,241,0.20); color: #bfdbfe; border-color: rgba(99,102,241,0.35); }
     .pl-track-delivered  { background: rgba(22,163,74,0.22);  color: #86efac; border-color: rgba(22,163,74,0.38); }
     /* Samples-dashboard tracking pill — LOUD solid fills so it reads clearly on
        the white table (the translucent pipeline-card pill washed out here). */
@@ -6915,7 +6915,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .plop-label { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 8px; }
     .plop-orders { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
     .plop-order-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); font-size: 13px; }
-    .plop-lane { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--accent); background: rgba(232,117,26,0.10); border: 1px solid rgba(232,117,26,0.25); border-radius: 8px; padding: 1px 6px; margin-left: 4px; }
+    .plop-lane { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--accent); background: rgba(99,102,241,0.10); border: 1px solid rgba(99,102,241,0.25); border-radius: 8px; padding: 1px 6px; margin-left: 4px; }
     .plop-add-btn { flex: 0 0 auto; padding: 5px 12px; font-size: 12px; }
     /* Per-sample panels inside the workbook sample-notes modal. */
     .wbsn-item { border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); margin-bottom: 12px; overflow: hidden; }
@@ -7001,7 +7001,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pl-wb-grp:first-child { margin-top: 0; }
     .pl-wb-row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 8px; cursor: pointer; transition: background .12s; }
     .pl-wb-row:hover { background: rgba(255,255,255,0.05); }
-    .pl-wb-ic { width: 26px; height: 26px; border-radius: 7px; background: rgba(107,147,255,0.14); color: #93b0ff; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+    .pl-wb-ic { width: 26px; height: 26px; border-radius: 7px; background: rgba(99,102,241,0.14); color: #93b0ff; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
     .pl-wb-ic svg { width: 14px; height: 14px; }
     .pl-wb-name { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; color: #e5e7eb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pl-wb-caret { color: #64748b; font-size: 15px; flex: 0 0 auto; }
@@ -7016,7 +7016,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pl-eta-status { font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; }
     .pl-eta-sub { font-size: 9px; opacity: 0.9; font-weight: 600; }
     .pl-eta-mid.pl-track-pending { background: rgba(148,163,184,0.16); border-color: rgba(148,163,184,0.28); color: #cbd5e1; }
-    .pl-eta-mid.pl-track-in_transit { background: rgba(107,147,255,0.16); border-color: rgba(107,147,255,0.32); color: #bfdbfe; }
+    .pl-eta-mid.pl-track-in_transit { background: rgba(99,102,241,0.16); border-color: rgba(99,102,241,0.32); color: #bfdbfe; }
     .pl-eta-mid.pl-track-delivered { background: rgba(22,163,74,0.18); border-color: rgba(22,163,74,0.36); color: #86efac; }
     /* Compact Production ETA pill (order cards) — one line, near the top. */
     .pl-prodeta { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 10px; padding: 4px 11px; border-radius: 999px; background: rgba(59,130,246,0.12); border: 1px solid rgba(59,130,246,0.28); max-width: 100%; }
@@ -7056,7 +7056,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pl-etapill .pl-eta-k { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; }
     .pl-etapill .pl-eta-d { font-size: 12px; font-weight: 800; color: #e5e7eb; font-variant-numeric: tabular-nums; }
     .pl-etapill .pl-eta-bar { width: 1px; height: 13px; background: rgba(255,255,255,0.14); }
-    .pl-etapill .pl-eta-t { font-size: 11px; font-weight: 700; color: #6b93ff; }
+    .pl-etapill .pl-eta-t { font-size: 11px; font-weight: 700; color: var(--accent); }
     .pl-card-karen .pl-inline-total { color: #166534; }
     .pl-card-karen .pl-etapill { background: rgba(0,0,0,0.05); border-color: rgba(124,45,18,0.20); }
     .pl-card-karen .pl-etapill .pl-eta-d { color: #7c2d12; }
@@ -7115,7 +7115,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .plcm-wb-grp { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 12px 0 4px; }
     .plcm-wb-row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-radius: 10px; cursor: pointer; transition: background .12s; }
     .plcm-wb-row:hover { background: var(--surface2); }
-    .plcm-wb-ic { width: 34px; height: 34px; border-radius: 9px; background: rgba(107,147,255,0.14); color: #93b0ff; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+    .plcm-wb-ic { width: 34px; height: 34px; border-radius: 9px; background: rgba(99,102,241,0.14); color: #93b0ff; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
     .plcm-wb-ic svg { width: 17px; height: 17px; }
     .plcm-wb-name { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .plcm-wb-col { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 0 0 auto; min-width: 70px; }
@@ -7161,7 +7161,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     /* Column header total (customer value in that stage). */
     .crm-col-total { font-size: 10px; font-weight: 800; opacity: 0.85; margin-left: 6px; white-space: nowrap; }
     /* Column focus flash when jumped to from the nav drill-down. */
-    .crm-column.pl-focus { background: rgba(107,147,255,0.14); border-radius: 10px; }
+    .crm-column.pl-focus { background: rgba(99,102,241,0.14); border-radius: 10px; }
     /* Pipeline filter bar — compact + inline so the board stays above the
        fold. Explicit widths because the global form styling stretches
        inputs to 100%, which stacked each control onto its own row. */
@@ -7266,8 +7266,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       color: var(--text-muted); font-family: inherit; margin-right: 6px;
       vertical-align: middle; white-space: nowrap; transition: all 0.15s;
     }
-    .sample-notes-btn:hover { color: var(--accent); border-color: var(--accent); background: rgba(232,117,26,0.08); }
-    .sample-notes-btn.has-content { color: var(--accent); border-color: rgba(232,117,26,0.4); background: rgba(232,117,26,0.08); }
+    .sample-notes-btn:hover { color: var(--accent); border-color: var(--accent); background: rgba(99,102,241,0.08); }
+    .sample-notes-btn.has-content { color: var(--accent); border-color: rgba(99,102,241,0.4); background: rgba(99,102,241,0.08); }
     .sn-todos { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
     .sn-todo { display: flex; align-items: flex-start; gap: 9px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); }
     .sn-todo input[type=checkbox] { width: 16px; height: 16px; margin-top: 1px; cursor: pointer; accent-color: var(--accent); flex: 0 0 auto; }
@@ -7324,7 +7324,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .ms-sr-title { font-size: 13px; font-weight: 700; color: var(--text); flex-shrink: 0; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ms-sr-sub { font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
     .ms-sr-snip { font-size: 11px; color: var(--text-muted); margin-left: auto; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46%; }
-    .ms-sr-snip mark { background: rgba(232,117,26,0.28); color: var(--text); border-radius: 3px; padding: 0 2px; }
+    .ms-sr-snip mark { background: rgba(99,102,241,0.28); color: var(--text); border-radius: 3px; padding: 0 2px; }
     .ms-sr-empty { font-size: 13px; color: var(--text-muted); font-style: italic; text-align: center; padding: 40px 0; }
     .ms-sr-more { font-size: 11px; color: var(--text-muted); padding: 4px 10px; font-style: italic; }
     .ms-sr-count { font-size: 11px; font-weight: 800; color: var(--accent); margin-bottom: 2px; }
@@ -7334,7 +7334,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     /* Transcript-result title wraps instead of running off the right edge. */
     .ms-sr-longhead .ms-sr-title { max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
     .ms-sr-passage { font-size: 12.5px; line-height: 1.55; color: var(--text); background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; white-space: normal; }
-    .ms-sr-passage mark { background: rgba(232,117,26,0.28); color: var(--text); border-radius: 3px; padding: 0 2px; }
+    .ms-sr-passage mark { background: rgba(99,102,241,0.28); color: var(--text); border-radius: 3px; padding: 0 2px; }
     .ms-sr-live {
       font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
       color: var(--accent); margin-bottom: 6px; opacity: 0.85;
@@ -7365,7 +7365,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: background 0.15s;
     }
     .crm-column.drag-over {
-      background: rgba(107,147,255,0.10);
+      background: rgba(99,102,241,0.10);
       border-radius: 10px;
     }
     /* Column header IS the column-defining pill — fills the column
@@ -7417,9 +7417,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
          affordance unambiguous. */
     }
     .crm-column.drag-over .crm-col-body {
-      background: rgba(107,147,255,0.08);
+      background: rgba(99,102,241,0.08);
       border-radius: 10px;
-      outline: 2px dashed rgba(107,147,255,0.35);
+      outline: 2px dashed rgba(99,102,241,0.35);
       outline-offset: -2px;
     }
     /* Pipeline board scrolls horizontally (base .crm-board overflow-x:auto) and
@@ -7527,13 +7527,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
       font-size: 12px; font-weight: 500;
       padding: 4px 10px; border-radius: 20px;
-      border: 1px solid rgba(107,147,255,0.35); background: rgba(107,147,255,0.1);
+      border: 1px solid rgba(99,102,241,0.35); background: rgba(99,102,241,0.1);
       color: var(--accent); cursor: pointer;
       transition: border-color 0.12s, color 0.12s, background 0.12s;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       max-width: 100%;
     }
-    .sc-wb-pill:hover { border-color: var(--accent); background: rgba(107,147,255,0.18); }
+    .sc-wb-pill:hover { border-color: var(--accent); background: rgba(99,102,241,0.18); }
     .sc-wb-pill-arrow { font-size: 11px; opacity: 0.75; flex-shrink: 0; }
     /* Arrows removed from record-link pills site-wide (per operator preference) —
        the pills still navigate on click; the "→" affordance is just hidden. */
@@ -7579,10 +7579,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .ship-filter-btn:hover { border-color: var(--accent); color: var(--accent); }
     .ship-filter-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .ship-status-planning  { background: rgba(107,147,255,0.1); color: #6b93ff; }
+    .ship-status-planning  { background: rgba(99,102,241,0.1); color: var(--accent); }
     .ship-status-booked    { background: rgba(251,175,52,0.12); color: #f59e0b; }
     .ship-status-in_transit { background: rgba(74,222,128,0.12); color: #4ade80; }
-    .ship-status-waiting_arrival { background: rgba(232,117,26,0.12); color: #E8751A; }
+    .ship-status-waiting_arrival { background: rgba(99,102,241,0.12); color: var(--accent); }
     .ship-status-delivered  { background: rgba(52,211,153,0.12); color: #34d399; }
     .ship-status-received   { background: rgba(34,197,94,0.14);  color: #16a34a; }
     /* Inline-edit version of the status pill — same visual as
@@ -7750,7 +7750,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       color: var(--text); cursor: pointer; text-decoration: none;
       transition: border-color 0.12s, color 0.12s, background 0.12s;
     }
-    .ship-wb-link:hover { border-color: var(--accent); color: var(--accent); background: rgba(107,147,255,0.07); }
+    .ship-wb-link:hover { border-color: var(--accent); color: var(--accent); background: rgba(99,102,241,0.07); }
     .ship-wb-link-arrow { font-size: 11px; opacity: 0.5; transition: opacity 0.12s, transform 0.12s; }
     .ship-wb-link:hover .ship-wb-link-arrow { opacity: 1; transform: translateX(2px); }
     .ship-wb-client { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
@@ -7769,7 +7769,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       background: none; color: var(--text-muted); font-size: 13px; font-weight: 600;
       cursor: pointer; transition: all 0.15s; width: 100%;
     }
-    .ship-add-wb-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(107,147,255,0.05); }
+    .ship-add-wb-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(99,102,241,0.05); }
 
     /* Add Workbook Modal */
     .modal-wb-picker { max-height: 420px; overflow-y: auto; margin: 0 -6px; }
@@ -7825,12 +7825,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: background 0.12s, color 0.12s;
     }
     .nav-shipment-item:hover { background: var(--surface2); color: var(--text); }
-    .nav-shipment-item.active { background: rgba(107,147,255,0.12); color: var(--accent); font-weight: 600; }
+    .nav-shipment-item.active { background: rgba(99,102,241,0.12); color: var(--accent); font-weight: 600; }
     .nav-shipment-dot {
       width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
       background: var(--text-muted);
     }
-    .nav-shipment-dot.planning   { background: #6b93ff; }
+    .nav-shipment-dot.planning   { background: var(--accent); }
     .nav-shipment-dot.booked     { background: #f59e0b; }
     .nav-shipment-dot.in_transit { background: #4ade80; }
     .nav-shipment-dot.delivered  { background: #34d399; }
@@ -7898,7 +7898,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       gap: 8px 12px;
       padding: 10px 16px 10px;
       margin: 0 -16px -12px;
-      background: rgba(107,147,255,0.06);
+      background: rgba(99,102,241,0.06);
       border-top: 1px solid var(--border);
       border-radius: 0 0 var(--radius) var(--radius);
     }
@@ -7923,7 +7923,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        order goes over capacity (color set inline in the card
        builders). Width is generous so the bar reads as a real
        progress indicator instead of a hairline. */
-    .oc-cbm-bar      { height: 6px; margin-top: 5px; width: 100%; min-width: 80px; background: rgba(107,147,255,0.18); border-radius: 99px; overflow: hidden; }
+    .oc-cbm-bar      { height: 6px; margin-top: 5px; width: 100%; min-width: 80px; background: rgba(99,102,241,0.18); border-radius: 99px; overflow: hidden; }
     .oc-cbm-bar-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.25s ease-out; }
     .oc-left { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 130px; flex: 0 0 320px; padding-right: 16px; }
     .oc-client { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
@@ -7951,11 +7951,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .oc-wb-pill {
       display: inline-flex; align-items: center; gap: 6px;
       font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px;
-      border: 1px solid rgba(107,147,255,0.35); background: rgba(107,147,255,0.1);
+      border: 1px solid rgba(99,102,241,0.35); background: rgba(99,102,241,0.1);
       color: var(--accent); cursor: pointer; white-space: nowrap;
       transition: border-color 0.12s, background 0.12s;
     }
-    .oc-wb-pill:hover { border-color: var(--accent); background: rgba(107,147,255,0.18); }
+    .oc-wb-pill:hover { border-color: var(--accent); background: rgba(99,102,241,0.18); }
     .oc-wb-prices { font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
     .oc-grand-total { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
     .oc-grand-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); }
@@ -7973,7 +7973,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       text-transform: capitalize; letter-spacing: 0.02em;
     }
     .order-status-draft       { background: rgba(150,150,150,0.12); color: #9ca3af; }
-    .order-status-confirmed   { background: rgba(107,147,255,0.1);  color: #6b93ff; }
+    .order-status-confirmed   { background: rgba(99,102,241,0.1);  color: var(--accent); }
     .order-status-in_production { background: rgba(251,175,52,0.12); color: #f59e0b; }
     .order-status-complete    { background: rgba(52,211,153,0.12);  color: #34d399; }
 
@@ -7981,15 +7981,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .oc-change-badge {
       display: inline-flex; align-items: center; gap: 4px;
       background: #fff7ed; border: 1px solid #fed7aa;
-      color: #E8751A; font-size: 10px; font-weight: 700;
+      color: var(--accent); font-size: 10px; font-weight: 700;
       text-transform: uppercase; letter-spacing: 0.06em;
       padding: 2px 8px; border-radius: 20px; margin-top: 5px;
       white-space: nowrap;
     }
     /* Highlight the whole card when it has an open change request */
     .order-card.has-change-request {
-      border-color: rgba(232,117,26,0.45);
-      box-shadow: 0 0 0 1px rgba(232,117,26,0.18);
+      border-color: rgba(99,102,241,0.45);
+      box-shadow: 0 0 0 1px rgba(99,102,241,0.18);
     }
 
     /* Make nav-flat-link badges visible when they have content, right-aligned */
@@ -8001,9 +8001,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       background: var(--accent); color: #fff;
       border-radius: 10px; padding: 2px 6px;
     }
-    .nav-badge-pill.attention { background: #E8751A; animation: badge-pulse 2s ease-in-out infinite; }
+    .nav-badge-pill.attention { background: var(--accent); animation: badge-pulse 2s ease-in-out infinite; }
     /* Orange attention variant (legacy single-badge) */
-    .nav-badge.attention { background: #E8751A; animation: badge-pulse 2s ease-in-out infinite; }
+    .nav-badge.attention { background: var(--accent); animation: badge-pulse 2s ease-in-out infinite; }
     @keyframes badge-pulse {
       0%, 100% { opacity: 1; } 50% { opacity: 0.7; }
     }
@@ -8043,8 +8043,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       gap: 8px;
       flex-wrap: nowrap;
       padding: 6px 12px;
-      background: linear-gradient(135deg, rgba(232,117,26,0.06) 0%, rgba(232,117,26,0.02) 100%);
-      border: 1px solid rgba(232,117,26,0.20);
+      background: linear-gradient(135deg, rgba(99,102,241,0.06) 0%, rgba(99,102,241,0.02) 100%);
+      border: 1px solid rgba(99,102,241,0.20);
       border-radius: 20px;
       font-size: 12px;
       color: var(--text);
@@ -8146,7 +8146,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .order-filter-btn:hover { border-color: var(--accent); color: var(--accent); }
     .order-filter-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
     .order-filter-btn.attention-btn:hover, .order-filter-btn.attention-btn.active {
-      background: #E8751A; border-color: #E8751A; color: #fff;
+      background: var(--accent); border-color: var(--accent); color: #fff;
     }
 
     .order-total-value { font-size: 13px; font-weight: 700; color: var(--text); }
@@ -8155,38 +8155,38 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     /* Change request card in order detail */
     .cr-card {
       background: #fff;
-      border: 1px solid rgba(232,117,26,0.45);
+      border: 1px solid rgba(99,102,241,0.45);
       border-radius: var(--radius);
       margin-bottom: 16px;
       overflow: hidden;
-      box-shadow: 0 0 0 3px rgba(232,117,26,0.08);
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.08);
     }
     .cr-card-head {
       display: flex; align-items: center; gap: 10px;
       padding: 14px 20px;
-      background: rgba(232,117,26,0.07);
-      border-bottom: 1px solid rgba(232,117,26,0.18);
+      background: rgba(99,102,241,0.07);
+      border-bottom: 1px solid rgba(99,102,241,0.18);
     }
     .cr-card-head-icon {
       width: 28px; height: 28px; border-radius: 50%;
-      background: rgba(232,117,26,0.15); color: #E8751A;
+      background: rgba(99,102,241,0.15); color: var(--accent);
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
-    .cr-card-title { font-size: 14px; font-weight: 800; color: #E8751A; }
+    .cr-card-title { font-size: 14px; font-weight: 800; color: var(--accent); }
     .cr-card-meta  { font-size: 12px; color: var(--text-muted); margin-left: auto; }
     .cr-card-body  { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
     .cr-comment {
       padding: 12px 16px;
-      background: rgba(232,117,26,0.05); border-left: 3px solid #E8751A;
+      background: rgba(99,102,241,0.05); border-left: 3px solid var(--accent);
       border-radius: 4px;
     }
-    .cr-comment-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #E8751A; margin-bottom: 5px; }
+    .cr-comment-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 5px; }
     .cr-comment-text  { font-size: 13px; color: var(--text); line-height: 1.6; }
     .cr-items-label   { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 2px; }
     .cr-item {
       padding: 12px 16px;
       background: var(--surface2); border: 1px solid var(--border);
-      border-left: 3px solid #E8751A; border-radius: 6px;
+      border-left: 3px solid var(--accent); border-radius: 6px;
     }
     .cr-item-header { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
     .cr-item-product { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
@@ -8259,7 +8259,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       color: var(--text); cursor: pointer; text-decoration: none;
       transition: border-color 0.12s, color 0.12s, background 0.12s;
     }
-    .order-sheet-product-link:hover { border-color: var(--accent); color: var(--accent); background: rgba(107,147,255,0.07); }
+    .order-sheet-product-link:hover { border-color: var(--accent); color: var(--accent); background: rgba(99,102,241,0.07); }
     .order-sheet-remove {
       background: none; border: none; color: var(--text-muted); cursor: pointer;
       font-size: 16px; padding: 4px 8px; border-radius: var(--radius-sm);
@@ -8283,22 +8283,22 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .ship-order-card:last-child { margin-bottom: 0; }
     .ship-order-card:hover { box-shadow: var(--shadow); border-color: var(--accent); }
-    .ship-order-card.has-change-request { border-color: rgba(232,117,26,0.5); box-shadow: 0 0 0 1px rgba(232,117,26,0.18); }
+    .ship-order-card.has-change-request { border-color: rgba(99,102,241,0.5); box-shadow: 0 0 0 1px rgba(99,102,241,0.18); }
     /* Change-request banner inside an order card within shipment detail */
     .soc-cr-banner {
       display: flex; align-items: center; gap: 8px;
-      padding: 8px 14px; background: rgba(232,117,26,0.07);
-      border-top: 1px solid rgba(232,117,26,0.2);
-      font-size: 12px; font-weight: 600; color: #E8751A;
+      padding: 8px 14px; background: rgba(99,102,241,0.07);
+      border-top: 1px solid rgba(99,102,241,0.2);
+      font-size: 12px; font-weight: 600; color: var(--accent);
     }
     .soc-cr-banner a {
-      margin-left: auto; color: #E8751A; font-weight: 700;
+      margin-left: auto; color: var(--accent); font-weight: 700;
       text-decoration: none; white-space: nowrap;
       display: inline-flex; align-items: center; gap: 3px;
     }
     .soc-cr-banner a:hover { text-decoration: underline; }
     /* Orange border on shipment list card when any order has a change request */
-    .shipment-card.has-change-request { border-color: rgba(232,117,26,0.5); box-shadow: 0 0 0 1px rgba(232,117,26,0.15); }
+    .shipment-card.has-change-request { border-color: rgba(99,102,241,0.5); box-shadow: 0 0 0 1px rgba(99,102,241,0.15); }
     .ship-order-card-header {
       display: flex; align-items: center; justify-content: space-between;
       padding: 10px 14px 8px; border-bottom: 1px solid var(--border);
@@ -8315,11 +8315,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .soc-wb-pill {
       display: inline-flex; align-items: center; gap: 5px;
       font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 20px;
-      border: 1px solid rgba(107,147,255,0.35); background: rgba(107,147,255,0.1);
+      border: 1px solid rgba(99,102,241,0.35); background: rgba(99,102,241,0.1);
       color: var(--accent); margin: 2px 4px 2px 0; cursor: pointer;
       transition: border-color 0.12s, background 0.12s;
     }
-    .soc-wb-pill:hover { border-color: var(--accent); background: rgba(107,147,255,0.18); }
+    .soc-wb-pill:hover { border-color: var(--accent); background: rgba(99,102,241,0.18); }
     .soc-stats { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
     .soc-stat { display: flex; flex-direction: column; align-items: center; gap: 1px; }
     .soc-stat-val { font-size: 14px; font-weight: 700; color: var(--text); }
@@ -8337,7 +8337,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .split-badge {
       display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600;
       padding: 2px 8px; border-radius: 20px; margin-left: 4px;
-      background: rgba(107,147,255,0.1); border: 1px solid rgba(107,147,255,0.3); color: var(--accent);
+      background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.3); color: var(--accent);
     }
 
     /* Deposit tracking */
