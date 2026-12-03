@@ -2861,6 +2861,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     #rfq-body tr:not([data-rfq-parent]):not([data-rfq-add-for]):not([data-rfq-optrow]) .tier-col-usd,
     #rfq-body tr:not([data-rfq-parent]):not([data-rfq-add-for]):not([data-rfq-optrow]) .total-cell { padding-top: 24px; }
 
+    /* Primary (first) RFQ line — marked with a 3px indigo inset line + faint
+       tint per DESIGN.md, not a colored row fill. */
+    #rfq-body tr.rfq-primary-row > td { background: var(--wb-accent-tint); }
+    #rfq-body tr.rfq-primary-row > td:first-child { box-shadow: inset 3px 0 0 var(--wb-accent); }
+
     .rfq-img-cell { display: flex; align-items: center; justify-content: center; }
     .rfq-img-tile {
       position: relative; width: 52px; height: 52px; border-radius: 8px;
@@ -22192,7 +22197,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     // Item input without feeling cramped.
     const inputStyle = 'width:100%; border:1px solid var(--border); border-radius:8px; padding:12px 10px; font-size:13px; box-sizing:border-box;';
     if (isFirstRow) {
-      tr.style.background = 'rgba(232, 117, 26, 0.08)';
+      tr.classList.add('rfq-primary-row');
       tr.ondragover = null;
       tr.ondragleave = null;
       tr.ondrop = null;
@@ -22217,7 +22222,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <input type="text" placeholder="Enter Item" value="${defaultItem}" oninput="recalcRfqTotals()" style="${inputStyle}" />
         <div class="rfq-item-links">
           <button type="button" class="rfq-variant-toggle" id="rfq-vartoggle-${id}" data-rfq-vartoggle="${id}" style="display:none;" title="Show or hide this item's variants"></button>
-          <button type="button" class="rfq-add-variant-link" onclick="addRfqVariantRow(${id})" title="Add a variant (size, color, etc.) under this item">+ Add Variant</button>
+          <button type="button" class="rfq-add-variant-link" onclick="addRfqVariantRow(${id})" title="Add a variant (size, color, etc.) under this item">+ Add variant</button>
         </div>
       </td>
       <td><input type="text" inputmode="numeric" placeholder="0" value="${qty}" data-num-int="1"
