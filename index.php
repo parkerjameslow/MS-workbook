@@ -30182,56 +30182,76 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // server-side template for orders is more complex (multi-workbook,
   // per-variant sale-price flatten) and isn't worth duplicating
   // client-side. Same modal body slot as the rich quote preview.
-  // Build the sheet-style line-item table for the order-status preview,
-  // a faithful JS port of the server's ms_order_table_client() so the
-  // preview matches the email the client actually receives: product
-  // group headers, variant ↳ rows at Sale Per, orange fee rows with a
-  // Complimentary tag, a green value-add callout, and an Estimated
-  // Total footer. Uses the email's own light palette (rendered on a
-  // white canvas) so it reads the same in light or dark app mode.
-  function _orderPreviewTableHtml(entries) {
+  // Sheet-style order card for the status preview — a faithful JS port of
+  // the server's ms_order_card_client(): one row per line item (bold
+  // product title + muted descriptor), a "Qty × price" column and a bold
+  // Amount; fee rows carry a Complimentary tag. Totals live in
+  // _orderPreviewTotalsHtml(). Uses the email's light palette so the
+  // preview reads the same in light or dark app mode.
+  function _orderPreviewCardHtml(entries) {
     const esc = _escHtml;
     const money = n => '$' + (n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-    const qf  = n => n > 0 ? n.toLocaleString('en-US') : '—';
     const num = v => parseFloat(String(v || '').replace(/,/g, '')) || 0;
-    let rows = '', grand = 0, comp = 0;
+    let rows = '';
+    const lineRow = (titleHtml, sub, qtyPrice, amt, opts) => {
+      opts = opts || {};
+      const tc = opts.titleColor || '#1a1d2e';
+      const ts = opts.titleSize || '15px';
+      const ac = opts.amtColor || '#1a1d2e';
+      const as = opts.amtSize || '15px';
+      const subHtml = sub ? `<div style="margin-top:3px;font-size:12.5px;color:#6b7280;line-height:1.45;">${esc(sub)}</div>` : '';
+      return `<tr><td style="padding:14px 4px 14px 2px;vertical-align:top;border-top:1px solid #eef0f4;"><div style="font-size:${ts};font-weight:700;color:${tc};">${titleHtml}</div>${subHtml}</td>`
+           + `<td style="padding:14px 16px;font-size:13.5px;color:#6b7280;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">${qtyPrice}</td>`
+           + `<td style="padding:14px 2px 14px 16px;font-size:${as};font-weight:700;color:${ac};text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">${amt}</td></tr>`;
+    };
     (entries || []).forEach(e => {
       const prod = e.product || '';
       const unit = e.saleUsdPerUnit || 0;
-      if (prod) rows += `<tr style="background:#f8f9fb;"><td colspan="5" style="padding:8px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#6b7280;">${esc(prod)}</td></tr>`;
-      const multiItem = e.rfqItems.filter(it => String(it.item || '').trim() !== '').length > 1;
       e.rfqItems.forEach(it => {
-        const sku = esc(it.sku || '');
+        const itemName = String(it.item || '').trim();
         const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : [];
         if (vs.length) {
           vs.forEach(v => {
             const q = num(v.qty);
             if (q <= 0 && !v.variant) return;
             const vName = v.variant || 'Variant';
-            const nm = (multiItem && String(it.item || '').trim() !== '') ? `${String(it.item).trim()} · ${vName}` : vName;
-            const tot = q * unit; grand += tot;
-            rows += `<tr style="border-top:1px solid #f0f2f5;"><td style="padding:9px 12px 9px 34px;font-size:14px;color:#6b7280;"><span style="color:#c0c5d4;">&#8627;</span> ${esc(nm)}</td><td style="padding:10px 12px;font-size:13px;color:#6b7280;font-family:monospace;">${sku}</td><td style="padding:10px 12px;font-size:14px;color:#6b7280;text-align:center;">${qf(q)}</td><td style="padding:10px 12px;font-size:14px;color:#1a1d2e;text-align:right;">${unit > 0 ? money(unit) : '—'}</td><td style="padding:10px 12px;font-size:14px;font-weight:700;color:#1a1d2e;text-align:right;">${tot > 0 ? money(tot) : '—'}</td></tr>`;
+            const sub = itemName ? `${itemName} · ${vName}` : vName;
+            const tot = q * unit;
+            const qp = (q > 0 && unit > 0) ? `${q.toLocaleString('en-US')} × ${money(unit)}` : '—';
+            rows += lineRow(esc(prod), sub, qp, tot > 0 ? money(tot) : '—');
           });
         } else {
-          const q = num(it.qty), nm = it.item || '';
-          if (!nm && q <= 0) return;
-          const tot = q * unit; grand += tot;
-          rows += `<tr style="border-top:1px solid #f0f2f5;"><td style="padding:10px 12px;font-size:14px;color:#1a1d2e;">${esc(nm)}</td><td style="padding:10px 12px;font-size:13px;color:#6b7280;font-family:monospace;">${sku}</td><td style="padding:10px 12px;font-size:14px;color:#6b7280;text-align:center;">${qf(q)}</td><td style="padding:10px 12px;font-size:14px;color:#1a1d2e;text-align:right;">${unit > 0 ? money(unit) : '—'}</td><td style="padding:10px 12px;font-size:14px;font-weight:700;color:#1a1d2e;text-align:right;">${tot > 0 ? money(tot) : '—'}</td></tr>`;
+          const q = num(it.qty);
+          if (!itemName && q <= 0) return;
+          const tot = q * unit;
+          const qp = (q > 0 && unit > 0) ? `${q.toLocaleString('en-US')} × ${money(unit)}` : '—';
+          rows += lineRow(esc(prod), itemName, qp, tot > 0 ? money(tot) : '—');
         }
       });
       (e.fees || []).forEach(f => {
         const billed = !!f.billed, usd = num(f.usd);
-        if (billed) grand += usd; else comp += usd;
-        const descPart = f.desc ? `<span style="color:#9a3412;font-weight:400;"> — ${esc(f.desc)}</span>` : '';
-        const tag = billed ? '' : `<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;background:#dcfce7;color:#15803d;font-size:10px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;">Complimentary</span>`;
-        rows += `<tr style="border-top:1px solid #fed7aa;background:#fff7ed;"><td colspan="3" style="padding:9px 12px;font-size:13px;color:#9a3412;font-weight:600;">${esc(f.label || 'Fee')}${descPart}${tag}</td><td style="padding:9px 12px;font-size:14px;color:#6b7280;text-align:right;">—</td><td style="padding:9px 12px;font-size:14px;font-weight:700;color:${billed ? '#1a1d2e' : '#15803d'};text-align:right;">${billed ? money(usd) : '$0.00'}</td></tr>`;
+        const tag = billed ? '' : `<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;background:#dcfce7;color:#15803d;font-size:10px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;vertical-align:middle;">Complimentary</span>`;
+        rows += lineRow(`${esc(f.label || 'Fee')}${tag}`, f.desc || '', '—', billed ? money(usd) : '$0.00',
+          {titleColor:'#9a3412', titleSize:'14px', amtColor: billed ? '#1a1d2e' : '#15803d', amtSize:'14px'});
       });
     });
-    if (comp > 0) rows += `<tr style="background:#f0fdf4;border-top:1px solid #bbf7d0;"><td colspan="4" style="padding:10px 12px;font-size:13px;color:#15803d;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">&#9733; Complimentary Value Included</td><td style="padding:10px 12px;font-size:14px;font-weight:800;color:#15803d;text-align:right;">${money(comp)}</td></tr>`;
-    if (grand > 0) rows += `<tr style="background:#f8f9fb;border-top:2px solid #e5e7eb;"><td colspan="4" style="padding:10px 12px;font-size:13px;color:#6b7280;font-weight:600;text-align:right;">Estimated Total</td><td style="padding:10px 12px;font-size:15px;font-weight:800;color:#1a1d2e;text-align:right;">${money(grand)} <span style="font-size:11px;font-weight:400;color:#9ba3c0;">USD</span></td></tr>`;
-    const th = a => `<th style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#9ba3c0;text-align:${a[1]};">${a[0]}</th>`;
-    const thead = `<thead><tr style="background:#f8f9fb;">${[['Item','left'],['SKU','left'],['Qty','center'],['Unit (USD)','right'],['Total','right']].map(th).join('')}</tr></thead>`;
-    return `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin:16px 0 4px;background:#fff;">${thead}<tbody>${rows}</tbody></table>`;
+    const th = (t,a,r) => `<th style="padding:9px 16px;font-size:11px;font-weight:600;color:#9ba3c0;text-align:${a};background:#f8f9fb;${r}">${t}</th>`;
+    const thead = `<thead><tr>${th('Item','left','padding-left:12px;border-radius:8px 0 0 8px;')}${th('Qty × price','right','')}${th('Amount','right','padding-right:12px;border-radius:0 8px 8px 0;')}</tr></thead>`;
+    return `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0;margin:8px 0 0;">${thead}<tbody>${rows}</tbody></table>`;
+  }
+
+  // Totals card for the order-status preview (mirrors ms_order_totals_card).
+  function _orderPreviewTotalsHtml(t) {
+    const money = n => '$' + (n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const row = (label, val) => `<tr><td style="padding:5px 0;font-size:14px;color:#6b7280;">${label}</td><td style="padding:5px 0;font-size:14px;color:#374151;text-align:right;white-space:nowrap;">${val}</td></tr>`;
+    let rows = '';
+    rows += row('Products', String(t.products || 0));
+    rows += row('Line items', String(t.lineItems || 0));
+    rows += row('Items subtotal', money(t.itemsSubtotal));
+    if (t.feesSubtotal) rows += row('Fees subtotal', money(t.feesSubtotal));
+    if (t.comp)         rows += row('★ Complimentary value', money(t.comp));
+    const grand = `<tr><td style="padding:13px 0 0;font-size:15px;font-weight:700;color:#1a1d2e;border-top:1px solid #e5e7eb;">Grand total</td><td style="padding:13px 0 0;font-size:20px;font-weight:800;color:#1a1d2e;text-align:right;white-space:nowrap;border-top:1px solid #e5e7eb;">${money(t.grand)} <span style="font-size:12px;font-weight:400;color:#9ba3c0;">USD</span></td></tr>`;
+    return `<div style="background:#f8f9fb;border-radius:10px;padding:16px 18px;margin:18px 0 0;"><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${rows}${grand}</table></div>`;
   }
 
   function _renderOrderStatusPreviewModal(payload, label, summaryText, bodyHtml) {
@@ -30252,8 +30272,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       : `<div class="nq-body-text" style="white-space:pre-wrap; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13px; line-height:1.65;">${_escHtml(summaryText || '')}</div>`;
     host.innerHTML = `
       <div class="nq-order-summary">
-        <h2>Notify Client — ${_escHtml(label)}</h2>
-        <div style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">to ${recipientHtml}</div>
+        <h2 style="margin:0 0 2px;">${_escHtml(label)}</h2>
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:16px;">To ${recipientHtml}</div>
         ${bodyBlock}
       </div>`;
   }
@@ -30469,14 +30489,37 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         }
       };
 
-      // Rich HTML body: short intro + the sheet-style line-item table
-      // (mirrors the client email). summaryText is kept as a plain-text
-      // fallback for the renderer.
-      const introHtml =
-        `<p style="margin:0;">Hi ${_escHtml(contactName || clientEmail || 'Client')},</p>` +
-        `<p style="margin:14px 0 0;">Update on ${_escHtml(o.name)}${o.poNumber ? ` (PO: ${_escHtml(o.poNumber)})` : ''}.</p>`;
-      const bodyHtml = introHtml + _orderPreviewTableHtml(entriesWithDetail);
-      _renderOrderStatusPreviewModal(_notifyPayload, label, summaryText, bodyHtml);
+      // Rich HTML body — a 1:1 render of the client email (ms_email_wrap
+      // + the order-confirmed $c_body): status pill, greeting headline,
+      // intro sentence, Order details card, totals card, reply footer.
+      // summaryText stays as a plain-text fallback for the renderer.
+      const badgeMap = {
+        order_confirmed:     ['#ecfdf3', '#15803d', '#22c55e', 'Order confirmed'],
+        order_in_production: ['#fff7ed', '#9a3412', '#E8751A', 'Order in production'],
+        order_complete:      ['#eff6ff', '#1d4ed8', '#3b82f6', 'Order complete'],
+      };
+      const [bBg, bFg, bDot, bLabel] = badgeMap[notifType] || ['#f1f5f9', '#475569', '#94a3b8', label];
+      const statusSentence = {
+        order_confirmed: 'Your order is confirmed.',
+        order_in_production: 'Your order is now in production.',
+        order_complete: 'Your order is complete.',
+      }[notifType] || '';
+      const greet = `Hi ${contactName || clientEmail || 'Client'},`;
+      const poBit = o.poNumber ? ` (PO: ${_escHtml(o.poNumber)})` : '';
+      const introSentence = `Here's an update on <strong style="color:#1a1d2e;">${_escHtml(o.name)}</strong>${poBit}. ${statusSentence} The details are below.`;
+      const badgeHtml = `<div style="margin:0 0 16px;"><span style="display:inline-flex;align-items:center;gap:7px;background:${bBg};color:${bFg};font-size:12px;font-weight:700;padding:5px 13px;border-radius:20px;"><span style="width:7px;height:7px;border-radius:50%;background:${bDot};"></span>${bLabel}</span></div>`;
+      const totals = { products: workbookCount, lineItems: lineItemCount, itemsSubtotal: itemsTotal, feesSubtotal: feesBilledTotal, comp: feesCompTotal, grand: grandTotal };
+      const bodyHtml =
+        badgeHtml
+        + `<h1 style="margin:0 0 10px;font-size:24px;font-weight:800;color:#1a1d2e;">${_escHtml(greet)}</h1>`
+        + `<p style="margin:0 0 4px;font-size:15px;color:#374151;line-height:1.7;">${introSentence}</p>`
+        + `<div style="border-top:1px solid #eef0f4;margin:22px 0 16px;"></div>`
+        + `<div style="font-size:14px;font-weight:700;color:#1a1d2e;margin:0 0 2px;">Order details</div>`
+        + _orderPreviewCardHtml(entriesWithDetail)
+        + _orderPreviewTotalsHtml(totals)
+        + `<div style="border-top:1px solid #eef0f4;margin:24px 0 0;padding:16px 0 0;"><p style="margin:0;font-size:13.5px;color:#6b7280;">Questions about this order? Just reply to this email.</p></div>`;
+      const subjectLine = `${bLabel}: ${o.name}`;
+      _renderOrderStatusPreviewModal(_notifyPayload, subjectLine, summaryText, bodyHtml);
     }
 
     document.getElementById('modal-notify').classList.add('open');

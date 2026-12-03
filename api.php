@@ -3132,6 +3132,68 @@ function ms_order_table_client(array $items, float $rate): string {
          . $thead . '<tbody>' . $rows . '</tbody></table>';
 }
 
+// Clean client order card (2026 redesign): one row per line item — bold
+// product title + muted descriptor ('sub'), a "Qty × price" column and a
+// bold Amount. No group headers, no internal total (totals live in
+// ms_order_totals_card). Used by the order-confirmed email + its preview.
+function ms_order_card_client(array $items, float $rate): string {
+    $rows = '';
+    foreach ($items as $itm) {
+        $isFee    = !empty($itm['isFee']);
+        $title    = $isFee ? (string)($itm['item'] ?? 'Fee') : (string)($itm['product'] ?? '');
+        $sub      = (string)($itm['sub'] ?? ($isFee ? (string)($itm['feeDesc'] ?? '') : ''));
+        $qty      = (float)($itm['qty'] ?? 0);
+        $priceRmb = (float)($itm['priceRmb'] ?? 0);
+        if (!$isFee && $title === '' && $sub === '' && $qty <= 0 && $priceRmb <= 0) continue;
+        $subHtml = $sub !== '' ? '<div style="margin-top:3px;font-size:12.5px;color:#6b7280;line-height:1.45;">' . htmlspecialchars($sub) . '</div>' : '';
+        if ($isFee) {
+            $billed = !empty($itm['feeBilled']);
+            $feeUsd = (float)($itm['feeUsd'] ?? 0);
+            $tag    = $billed ? '' : '<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;background:#dcfce7;color:#15803d;font-size:10px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;vertical-align:middle;">Complimentary</span>';
+            $rows .= '<tr><td style="padding:14px 4px 14px 2px;vertical-align:top;border-top:1px solid #eef0f4;"><div style="font-size:14px;font-weight:700;color:#9a3412;">' . htmlspecialchars($title) . $tag . '</div>' . $subHtml . '</td>'
+                   . '<td style="padding:14px 16px;font-size:13px;color:#9ba3c0;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">&mdash;</td>'
+                   . '<td style="padding:14px 2px 14px 16px;font-size:14px;font-weight:700;color:' . ($billed ? '#1a1d2e' : '#15803d') . ';text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">' . ($billed ? '$' . number_format($feeUsd, 2) : '$0.00') . '</td></tr>';
+            continue;
+        }
+        $unit     = ($priceRmb > 0 && $rate > 0) ? $priceRmb / $rate : 0;
+        $tot      = ($unit > 0 && $qty > 0) ? $unit * $qty : 0;
+        $qtyPrice = ($qty > 0 && $unit > 0) ? number_format($qty) . ' &times; $' . number_format($unit, 2) : '&mdash;';
+        $amtFmt   = $tot > 0 ? '$' . number_format($tot, 2) : '&mdash;';
+        $rows .= '<tr><td style="padding:14px 4px 14px 2px;vertical-align:top;border-top:1px solid #eef0f4;"><div style="font-size:15px;font-weight:700;color:#1a1d2e;">' . htmlspecialchars($title) . '</div>' . $subHtml . '</td>'
+               . '<td style="padding:14px 16px;font-size:13.5px;color:#6b7280;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">' . $qtyPrice . '</td>'
+               . '<td style="padding:14px 2px 14px 16px;font-size:15px;font-weight:700;color:#1a1d2e;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">' . $amtFmt . '</td></tr>';
+    }
+    $thead = '<thead><tr>'
+           . '<th style="padding:9px 4px 9px 12px;font-size:11px;font-weight:600;color:#9ba3c0;text-align:left;background:#f8f9fb;border-radius:8px 0 0 8px;">Item</th>'
+           . '<th style="padding:9px 16px;font-size:11px;font-weight:600;color:#9ba3c0;text-align:right;background:#f8f9fb;">Qty &times; price</th>'
+           . '<th style="padding:9px 12px 9px 16px;font-size:11px;font-weight:600;color:#9ba3c0;text-align:right;background:#f8f9fb;border-radius:0 8px 8px 0;">Amount</th>'
+           . '</tr></thead>';
+    return '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0;margin:8px 0 0;">'
+         . $thead . '<tbody>' . $rows . '</tbody></table>';
+}
+
+// Totals summary card for the order-confirmed email / preview: Products,
+// Line items, Items subtotal (+ fees / complimentary when present), then a
+// ruled Grand total. $t keys: products, lineItems, itemsSubtotal,
+// feesSubtotal, comp, grand.
+function ms_order_totals_card(array $t): string {
+    $line = function ($label, $val) {
+        return '<tr><td style="padding:5px 0;font-size:14px;color:#6b7280;">' . $label . '</td>'
+             . '<td style="padding:5px 0;font-size:14px;color:#374151;text-align:right;white-space:nowrap;">' . $val . '</td></tr>';
+    };
+    $rows = '';
+    if (isset($t['products']))      $rows .= $line('Products', (string)(int)$t['products']);
+    if (isset($t['lineItems']))     $rows .= $line('Line items', (string)(int)$t['lineItems']);
+    if (isset($t['itemsSubtotal'])) $rows .= $line('Items subtotal', '$' . number_format((float)$t['itemsSubtotal'], 2));
+    if (!empty($t['feesSubtotal'])) $rows .= $line('Fees subtotal', '$' . number_format((float)$t['feesSubtotal'], 2));
+    if (!empty($t['comp']))         $rows .= $line('&#9733; Complimentary value', '$' . number_format((float)$t['comp'], 2));
+    $grand = '$' . number_format((float)($t['grand'] ?? 0), 2) . ' <span style="font-size:12px;font-weight:400;color:#9ba3c0;">USD</span>';
+    $grandRow = '<tr><td style="padding:13px 0 0;font-size:15px;font-weight:700;color:#1a1d2e;border-top:1px solid #e5e7eb;">Grand total</td>'
+              . '<td style="padding:13px 0 0;font-size:20px;font-weight:800;color:#1a1d2e;text-align:right;white-space:nowrap;border-top:1px solid #e5e7eb;">' . $grand . '</td></tr>';
+    return '<div style="background:#f8f9fb;border-radius:10px;padding:16px 18px;margin:18px 0 0;">'
+         . '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">' . $rows . $grandRow . '</table></div>';
+}
+
 // Full order table for internal email (Product grouping, USD + RMB columns)
 function ms_order_table_internal(array $items, float $rate): string {
     $rows = '';
@@ -8052,6 +8114,11 @@ switch ($action) {
                             $orderItems[] = [
                                 'product'   => $prod,
                                 'item'      => $label,
+                                // 'sub' = descriptor shown under the product
+                                // title in the new card: always item name +
+                                // variant when both exist ("Parchment Package
+                                // · 50 Base/50 Wall").
+                                'sub'       => (trim((string)$itemName) !== '' ? trim((string)$itemName) . ' · ' . $vName : $vName),
                                 'sku'       => $sku,
                                 'qty'       => $vq,
                                 'priceRmb'  => $saleU > 0 ? ($saleU * $rate) : $vCostRmb,
@@ -8064,6 +8131,7 @@ switch ($action) {
                         $orderItems[] = [
                             'product'   => $prod,
                             'item'      => $itemName,
+                            'sub'       => trim((string)$itemName),
                             'sku'       => $sku,
                             'qty'       => $iq,
                             'priceRmb'  => $saleU > 0 ? ($saleU * $rate) : $stripNum($rfqItem['priceRmb'] ?? 0),
@@ -8135,7 +8203,46 @@ switch ($action) {
             // Internal order table (with RMB + lead time)
             $order_tbl_internal = !empty($orderItems) ? ms_order_table_internal($orderItems, $rate) : '';
 
-            $badge = "<div style='margin-bottom:20px;'><span style='background:{$color};color:#fff;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:5px 14px;border-radius:20px;'>{$title}</span></div>";
+            // Soft status pill — tinted background, matching dot, sentence
+            // case (e.g. "● Order confirmed").
+            $badgeMap = [
+                'order_confirmed'     => ['#ecfdf3', '#15803d', '#22c55e', 'Order confirmed'],
+                'order_in_production' => ['#fff7ed', '#9a3412', '#E8751A', 'Order in production'],
+                'order_complete'      => ['#eff6ff', '#1d4ed8', '#3b82f6', 'Order complete'],
+            ];
+            [$bBg, $bFg, $bDot, $bLabel] = $badgeMap[$type] ?? ['#f1f5f9', '#475569', '#94a3b8', $title];
+            $badge = "<div style='margin:0 0 16px;'><span style='display:inline-flex;align-items:center;gap:7px;background:{$bBg};color:{$bFg};font-size:12px;font-weight:700;padding:5px 13px;border-radius:20px;'><span style='width:7px;height:7px;border-radius:50%;background:{$bDot};'></span>{$bLabel}</span></div>";
+
+            // Inline status sentence shown under the greeting headline.
+            $statusSentence = [
+                'order_confirmed'     => 'Your order is confirmed.',
+                'order_in_production' => 'Your order is now in production.',
+                'order_complete'      => 'Your order is complete.',
+            ][$type] ?? '';
+            $poBit = $po ? " (PO: " . htmlspecialchars($po) . ")" : '';
+            $intro_sentence = "Here's an update on <strong style='color:#1a1d2e;'>" . htmlspecialchars($order_name) . "</strong>{$poBit}. {$statusSentence} The details are below.";
+
+            // Totals for the summary card.
+            $t_products = count($details['entries'] ?? []);
+            $t_line = 0; $t_itemsSub = 0.0; $t_feesBilled = 0.0; $t_comp = 0.0;
+            foreach ($orderItems as $oi) {
+                if (!empty($oi['isFee'])) {
+                    if (!empty($oi['feeBilled'])) $t_feesBilled += (float)($oi['feeUsd'] ?? 0);
+                    else                          $t_comp       += (float)($oi['feeUsdFull'] ?? 0);
+                } else {
+                    $q = (float)($oi['qty'] ?? 0); $pr = (float)($oi['priceRmb'] ?? 0);
+                    if ($q > 0 && $pr > 0 && $rate > 0) $t_itemsSub += ($pr / $rate) * $q;
+                    $t_line++;
+                }
+            }
+            $totals_card = ms_order_totals_card([
+                'products'      => $t_products,
+                'lineItems'     => $t_line,
+                'itemsSubtotal' => $t_itemsSub,
+                'feesSubtotal'  => $t_feesBilled,
+                'comp'          => $t_comp,
+                'grand'         => $t_itemsSub + $t_feesBilled,
+            ]);
 
             $detail_rows = [['Order', htmlspecialchars($order_name)]];
             if ($po) $detail_rows[] = ['PO Number', htmlspecialchars($po)];
@@ -8174,15 +8281,15 @@ switch ($action) {
             $msg = $msg_map[$type] ?? '';
 
             $c_body = $badge
-                    . "<h1 style='margin:0 0 6px;font-size:26px;font-weight:800;color:#1a1d2e;'>" . htmlspecialchars($order_name) . "</h1>"
-                    . "<p style='margin:0 0 28px;font-size:15px;color:#6b7280;'>{$subtitle}</p>"
-                    . "<p style='margin:0 0 16px;font-size:15px;color:#374151;line-height:1.7;'>{$greeting}</p>"
-                    . "<p style='margin:0 0 24px;font-size:15px;color:#374151;line-height:1.7;'>{$msg}</p>"
-                    . ms_detail_table($detail_rows)
-                    . $order_tbl_client
+                    . "<h1 style='margin:0 0 10px;font-size:26px;font-weight:800;color:#1a1d2e;'>" . htmlspecialchars($greeting) . "</h1>"
+                    . "<p style='margin:0 0 4px;font-size:15px;color:#374151;line-height:1.7;'>{$intro_sentence}</p>"
+                    . "<div style='border-top:1px solid #eef0f4;margin:22px 0 16px;'></div>"
+                    . "<div style='font-size:14px;font-weight:700;color:#1a1d2e;margin:0 0 2px;'>Order details</div>"
+                    . ms_order_card_client($orderItems, $rate)
+                    . $totals_card
                     . $portal_btn
                     . $tracking_btn
-                    . "<p style='margin:24px 0 0;font-size:15px;color:#374151;'>Thank you for your business!<br><strong>Market Sculpt Team</strong></p>";
+                    . "<div style='border-top:1px solid #eef0f4;margin:24px 0 0;padding:16px 0 0;'><p style='margin:0;font-size:13.5px;color:#6b7280;'>Questions about this order? Just reply to this email.</p></div>";
 
             $i_detail = [
                 ['Client',     htmlspecialchars($clientName)],
