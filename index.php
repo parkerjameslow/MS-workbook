@@ -36464,7 +36464,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const isPdf = /\.pdf($|\?)/i.test(url);
       const preview = url
         ? (isPdf
-            ? `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:${dark ? '#e2e8f0' : '#334155'};"><span style="font-size:22px;line-height:1;">📄</span><span style="font-size:11px;font-weight:800;letter-spacing:0.04em;">PDF</span></div>`
+            ? `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:${dark ? '#e2e8f0' : '#334155'};"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg><span style="font-size:11px;font-weight:700;letter-spacing:0.04em;">PDF</span></div>`
             : `<img src="${escA(url)}" alt="${escA(s.title)}" style="max-width:100%;max-height:92px;object-fit:contain;" />`)
         : `<div style="display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;">
              <span style="width:34px;height:34px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--accent);box-shadow:0 1px 2px rgba(0,0,0,0.06);">
@@ -53717,7 +53717,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       </button>
       <span class="ms-rich-divider"></span>
       <button type="button" class="ms-rich-btn" data-cmd="heading" title="Section heading">H</button>
-      <button type="button" class="ms-rich-btn ms-rich-btn--ai" data-cmd="ai" title="Write with AI"><span aria-hidden="true" style="font-size:11px;">✨</span> Write with AI</button>
+      <button type="button" class="ms-rich-btn ms-rich-btn--ai" data-cmd="ai" title="Write with AI"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z"/></svg> Write with AI</button>
       <div class="ms-rich-ai-menu">
         <button type="button" class="ms-rich-ai-item" data-ai="improve"><span class="ai-icon">✨</span><span>Improve writing</span></button>
         <button type="button" class="ms-rich-ai-item" data-ai="shorter"><span class="ai-icon">✂️</span><span>Make shorter</span></button>
