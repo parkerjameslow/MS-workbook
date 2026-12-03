@@ -832,6 +832,18 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       color: var(--text-muted);
     }
 
+    /* Soft rounded accent chip holding a section's glyph (modern header). */
+    .sec-icon-chip {
+      width: 30px; height: 30px;
+      border-radius: 9px;
+      background: rgba(99,102,241,0.10);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-right: 10px;
+    }
+
     .section-badge {
       margin-left: auto;
       font-size: 11px;
@@ -8922,7 +8934,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   ═══════════════════════════════════════════════════════════════════════ -->
   <div class="section-card" data-section="overview">
     <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
-      <span class="sec-icon-chip" aria-hidden="true" style="width:30px;height:30px;border-radius:9px;background:rgba(59,104,240,0.10);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:10px;">
+      <span class="sec-icon-chip" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4.5v9L12 20l-8-4.5v-9L12 2z"/><path d="M12 11l8-4.5M12 11v9M12 11L4 6.5"/></svg>
       </span>
       <span class="section-title">Product Overview</span>
@@ -9122,7 +9134,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <!-- ── Card: RFQ ── -->
   <div class="section-card" data-section="rfq">
     <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
-      <span class="sec-icon-chip" aria-hidden="true" style="width:30px;height:30px;border-radius:9px;background:rgba(59,104,240,0.10);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:10px;">
+      <span class="sec-icon-chip" aria-hidden="true">
         <!-- Send / paper-plane — RFQ reads as 'outbound quote'. -->
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       </span>
@@ -9280,6 +9292,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <!-- ── Card: Tiered Pricing (Workbook tab) ── -->
   <div class="section-card" data-section="tiers">
     <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
       <span class="section-title">Tiered Pricing</span>
       <span class="section-presence-bar" data-section-bar="tiers" onclick="event.stopPropagation()"></span>
       <span class="section-summary" data-section-summary="tiers"></span>
@@ -9312,6 +9325,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <!-- ── Card: Additional Fees ── -->
   <div class="section-card" data-section="fees">
     <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span>
       <span class="section-title">Additional Fees</span>
       <span class="section-presence-bar" data-section-bar="fees" onclick="event.stopPropagation()"></span>
       <span class="section-summary" data-section-summary="fees"></span>
@@ -9384,6 +9398,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <!-- ── Card: Dimensions & Carton Specifications ── -->
   <div class="section-card" data-section="dimensions">
     <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
       <span class="section-title">Dimensions & Carton Specifications</span>
       <span class="section-presence-bar" data-section-bar="dimensions" onclick="event.stopPropagation()"></span>
       <span class="section-summary" data-section-summary="dimensions"></span>
@@ -9819,6 +9834,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <!-- ── Card: Pallet Visualization ── -->
   <div class="section-card" data-section="pallet">
     <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
       <span class="section-title">Pallet View — 40 × 48 Standard</span>
       <span class="section-summary" data-section-summary="pallet"></span>
       <span class="section-chevron">›</span>
@@ -23628,7 +23644,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         // SKU lives in its own column in front of Item (chip when set,
         // muted dash when the line has none).
         const _skuCell = item.sku
-          ? `<span style="font-family:'SF Mono','Consolas',monospace; font-size:11px; color:#E8751A; background:rgba(232,117,26,0.08); border:1px solid rgba(232,117,26,0.25); border-radius:4px; padding:1px 7px; font-weight:600;">${String(item.sku).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span>`
+          ? `<span style="font-family:'SF Mono','Consolas',monospace; font-size:11px; color:var(--accent); background:rgba(99,102,241,0.08); border:1px solid rgba(99,102,241,0.25); border-radius:4px; padding:1px 7px; font-weight:600;">${String(item.sku).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span>`
           : `<span style="color:var(--text-muted);">—</span>`;
         tr.innerHTML = `
           <td colspan="3" style="font-size:12px;padding:7px 8px 7px 16px;">
@@ -23944,7 +23960,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const profitTot   = clientTot - landedTot;
       sumTotal += clientTot;
       const skuChip = it.sku
-        ? `<span style="font-family:'SF Mono','Consolas',monospace; font-size:11px; color:#E8751A; background:rgba(232,117,26,0.08); border:1px solid rgba(232,117,26,0.25); border-radius:4px; padding:1px 7px; font-weight:600; margin-right:8px;">${esc(it.sku)}</span>`
+        ? `<span style="font-family:'SF Mono','Consolas',monospace; font-size:11px; color:var(--accent); background:rgba(99,102,241,0.08); border:1px solid rgba(99,102,241,0.25); border-radius:4px; padding:1px 7px; font-weight:600; margin-right:8px;">${esc(it.sku)}</span>`
         : '';
       return `<tr>
         <td style="padding:9px 14px; border-bottom:1px solid var(--border); font-weight:500;">${skuChip}${esc(it.label)}</td>
