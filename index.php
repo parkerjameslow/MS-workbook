@@ -380,7 +380,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: background 0.12s, color 0.12s;
     }
     .nav-flat-link:hover { background: var(--surface2); color: var(--text); }
-    .nav-flat-link.active { color: var(--accent); }
+    .nav-flat-link.active { color: #E8751A; background: rgba(232,117,26,0.10); box-shadow: inset 0 0 0 1px rgba(232,117,26,0.45); }
     /* Workbook Pipeline + Clients + Recent WB — primary nav pills: solid
        indigo accent with white text, darker indigo on hover/active so they
        read as the main nav entries. */
@@ -23978,6 +23978,26 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <td style="padding:9px 14px; border-bottom:1px solid var(--border); text-align:right; font-weight:600; color:${profitTot >= 0 ? '#16a34a' : '#dc2626'};">${profitTot < 0 ? '−' : ''}${m2(Math.abs(profitTot))}</td>
       </tr>`;
     }).join('');
+
+    // Persist the CLIENT-FACING per-item breakdown — the authoritative
+    // source for the order Accounting modal AND the client order email:
+    // freight allocated by each item's cost share, client price =
+    // landed × margin. Kits are already expanded (one row per line/
+    // variant), SKU carried through. Our cost/profit are NOT persisted.
+    try {
+      if (typeof currentClient === 'string' && currentWorkbookId != null) {
+        const _clk = `${currentClient}|${currentWorkbookId}`;
+        if (!workbookDetail[_clk]) workbookDetail[_clk] = {};
+        workbookDetail[_clk].pricingClientLines = items.map(it => {
+          const cU  = it.rmb / USD_TO_RMB;
+          const cT  = it.qty * cU;
+          const sS  = productCostTotal > 0 ? (cT / productCostTotal) : 0;
+          const lT  = cT + shippingTotal * sS;
+          const clT = lT * mult;
+          return { name: it.label || '', sku: it.sku || '', qty: it.qty || 0, clientUnit: it.qty > 0 ? clT / it.qty : 0, clientTotal: clT };
+        });
+      }
+    } catch (_) {}
     // Grand = landed base × margin; per-kit client unit = that ÷ primary qty.
     const grandClient = landedTotalBase * mult;
     const grandUnit   = (primaryQty > 0) ? grandClient / primaryQty : 0;
@@ -32511,31 +32531,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Item breakdown panel — per-line cost + allocated shipping + implied
     // margin, now that shipPerUnit and the margin are known.
     try { _renderPsBreakdown(_cqBreakdown, shipPerUnit, wbMarginPct); } catch (_) {}
-
-    // Persist a CLIENT-FACING per-line breakdown (name / sku / qty /
-    // client price per unit / client line total) onto the workbook detail
-    // so the order-level Accounting modal can show the same figures the
-    // Client Price Breakdown shows — without re-deriving the per-item
-    // margin+shipping distribution. Client price per unit already bakes in
-    // allocated shipping + margin (committed Sale Per, or landed×margin
-    // when no Sale Per is typed). Our cost/profit is deliberately omitted.
-    try {
-      if (currentClient && currentWorkbookId) {
-        const _wbKeyCL = `${currentClient}|${currentWorkbookId}`;
-        if (!workbookDetail[_wbKeyCL]) workbookDetail[_wbKeyCL] = {};
-        const _clMul  = 1 + ((parseFloat(wbMarginPct) || 0) / 100);
-        const _clShip = shipPerUnit || 0;
-        workbookDetail[_wbKeyCL].pricingClientLines = (_cqBreakdown || [])
-          .filter(r => r && ((r.qty || 0) > 0 || (r.prodUsd || 0) > 0))
-          .map(r => {
-            const committed = (r.saleUnit || 0) > 0;
-            const landed = (r.prodUsd || 0) + _clShip;
-            const unit = committed ? r.saleUnit : landed * _clMul;
-            const total = (r.lineTotal || 0) > 0 ? r.lineTotal : unit * (r.qty || 0);
-            return { name: r.name || '', sku: r.sku || '', qty: r.qty || 0, clientUnit: unit, clientTotal: total, kind: r.kind || 'line' };
-          });
-      }
-    } catch (_) {}
+    // (The client-facing per-item breakdown used by the Accounting modal +
+    // email is persisted in _paintRfqClientMargin — the authoritative
+    // source, with freight allocated by cost share and kits expanded.)
 
     // Stash the weighted-avg landed for input handlers (so Sale Per can
     // back-solve margin without re-deriving everything from the table)
@@ -58951,6 +58949,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
         <div class="oc-right-wrap">
           <div class="oc-grand-total">
+            <button onclick="event.stopPropagation(); openOrderAccountingModal('${id}')"
+              style="margin-bottom:10px; display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:8px; background:transparent; border:1px solid var(--accent); color:var(--accent); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;"
+              title="Client invoice details for accounting">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+              Accounting
+            </button>
             <span class="oc-grand-label">Total</span>
             <span class="oc-grand-usd">${usdStr}</span>
             ${agPrice > 0 ? `<span style="font-size:12px; color:var(--text-muted); font-weight:700; margin-top:1px;">¥${(agPrice * _fxRate).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}</span>` : ''}
@@ -60074,7 +60078,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const kindTag = k => k === 'kit'
       ? ' <span style="font-size:9px;font-weight:800;text-transform:uppercase;color:var(--accent);background:rgba(99,102,241,0.10);border-radius:6px;padding:1px 6px;vertical-align:middle;">Kit</span>'
       : (k === 'variants' ? ' <span style="font-size:9px;font-weight:800;text-transform:uppercase;color:var(--accent);background:rgba(99,102,241,0.10);border-radius:6px;padding:1px 6px;vertical-align:middle;">Variants</span>' : '');
-    let body = '', grand = 0, anyLines = false, anyMissing = false;
+    let sections = '', grand = 0, anyLines = false, anyMissing = false;
+    const thCssI = a => `padding:9px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);text-align:${a};`;
+    let wbIdx = 0;
+    const wbCount = entries.length;
 
     entries.forEach(e => {
       const key = `${e.clientName}|${e.workbookId}`;
@@ -60099,18 +60106,45 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         });
       }
       if (!lines.length) return;
-      if (multiWb) body += `<tr style="background:var(--surface2);"><td colspan="5" style="padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);">${esc(product)}</td></tr>`;
+      wbIdx++;
+      // Build this workbook's own rows + subtotal so each workbook reads as
+      // its own distinct section (not one merged list).
+      let rows = '', wbSub = 0, wbUnits = 0;
       lines.forEach(ln => {
         anyLines = true;
         const q = ln.qty || 0, unit = ln.clientUnit || 0, tot = ln.clientTotal || (q * unit);
-        grand += tot;
-        body += `<tr style="border-top:1px solid var(--border);">`
+        grand += tot; wbSub += tot; wbUnits += q;
+        rows += `<tr style="border-top:1px solid var(--border);">`
           + `<td style="padding:11px 12px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--text-muted);vertical-align:top;">${ln.sku ? esc(ln.sku) : '—'}</td>`
           + `<td style="padding:11px 12px;font-size:13px;color:var(--text);font-weight:600;vertical-align:top;">${esc(ln.name || '')}${kindTag(ln.kind)}</td>`
           + `<td style="padding:11px 12px;font-size:13px;color:var(--text);text-align:center;vertical-align:top;white-space:nowrap;">${q > 0 ? q.toLocaleString('en-US') : '—'}</td>`
           + `<td style="padding:11px 12px;font-size:13px;color:var(--text);text-align:right;vertical-align:top;white-space:nowrap;">${unit > 0 ? m3(unit) : '—'}</td>`
           + `<td style="padding:11px 12px;font-size:14px;font-weight:700;color:var(--text);text-align:right;vertical-align:top;white-space:nowrap;">${tot > 0 ? m2(tot) : '—'}</td></tr>`;
       });
+      // Each workbook = a self-contained bordered card with a tinted header
+      // (index badge + product name + unit count) and its own subtotal row.
+      sections += `
+        <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;background:rgba(99,102,241,0.07);border-bottom:1px solid var(--border);">
+            <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent);background:rgba(99,102,241,0.14);border-radius:999px;padding:3px 10px;white-space:nowrap;">${wbCount > 1 ? `Workbook ${wbIdx} of ${wbCount}` : 'Workbook'}</span>
+            <span style="font-size:14px;font-weight:800;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(product)}</span>
+            <span style="margin-left:auto;font-size:12px;color:var(--text-muted);white-space:nowrap;">${wbUnits > 0 ? wbUnits.toLocaleString('en-US') + ' unit' + (wbUnits === 1 ? '' : 's') : ''}</span>
+          </div>
+          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            <thead><tr style="background:var(--surface2);">
+              <th style="${thCssI('left')}">SKU</th>
+              <th style="${thCssI('left')}">Description</th>
+              <th style="${thCssI('center')}">Qty</th>
+              <th style="${thCssI('right')}">Price / item</th>
+              <th style="${thCssI('right')}">Total</th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot><tr style="border-top:2px solid var(--border);background:var(--surface2);">
+              <td colspan="4" style="padding:10px 12px;font-size:12px;font-weight:700;color:var(--text-muted);text-align:right;">Workbook subtotal</td>
+              <td style="padding:10px 12px;font-size:14px;font-weight:800;color:var(--text);text-align:right;white-space:nowrap;">${m2(wbSub)}</td>
+            </tr></tfoot>
+          </table>
+        </div>`;
     });
 
     const invNo = (o.invoiceNumber || '').trim() || ((String(o.name || '').match(/^\s*INV[:\s]+\s*(.+?)\s*$/i) || [])[1] || '—');
@@ -60149,20 +60183,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             ${infoCell('PO #', esc(o.poNumber || ''))}
             ${infoCell('Date', esc(today))}
           </div>
-          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid var(--border);border-radius:10px;overflow:hidden;">
-            <thead><tr style="background:var(--surface2);">
-              <th style="${thCss('left')}">SKU</th>
-              <th style="${thCss('left')}">Description</th>
-              <th style="${thCss('center')}">Qty</th>
-              <th style="${thCss('right')}">Price / item</th>
-              <th style="${thCss('right')}">Total</th>
-            </tr></thead>
-            <tbody>${anyLines ? body : `<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--text-muted);">No client line items found for this order.</td></tr>`}</tbody>
-            <tfoot><tr style="border-top:2px solid var(--border);background:var(--surface2);">
-              <td colspan="4" style="padding:13px 12px;font-size:13px;font-weight:700;color:var(--text);text-align:right;">Grand total</td>
-              <td style="padding:13px 12px;font-size:18px;font-weight:800;color:var(--text);text-align:right;white-space:nowrap;">${m2(grand)} <span style="font-size:11px;font-weight:400;color:var(--text-muted);">USD</span></td>
-            </tr></tfoot>
-          </table>
+          ${anyLines ? sections : `<div style="padding:28px;text-align:center;color:var(--text-muted);border:1px solid var(--border);border-radius:10px;">No client line items found for this order.</div>`}
+          ${anyLines ? `<div style="display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:14px 18px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;">
+            <span style="font-size:13px;font-weight:700;color:var(--text);">${wbCount > 1 ? 'Order grand total' : 'Grand total'}</span>
+            <span style="font-size:20px;font-weight:800;color:var(--text);white-space:nowrap;">${m2(grand)} <span style="font-size:11px;font-weight:400;color:var(--text-muted);">USD</span></span>
+          </div>` : ''}
           ${missingNote}
         </div>
       </div>`;
