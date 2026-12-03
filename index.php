@@ -31506,7 +31506,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             const _primaryQty = _scaleQty(_primaryRawQty);
             const _lineTotal = _primaryQty > 0 && _saleUnit > 0 ? _msCeil2(_primaryQty * _saleUnit) : 0;
             if (_lineTotal > 0) { _cqLineTotalSum += _lineTotal; _cqLineQtySum += _primaryQty; }
-            _cqBreakdown.push({ kind: 'kit', name: _combineG.label || ('Group ' + groupIdx), qty: _primaryQty, prodUsd: (USD_TO_RMB > 0 ? _sumRmb / USD_TO_RMB : 0), saleUnit: _saleUnit, lineTotal: _lineTotal });
+            _cqBreakdown.push({ kind: 'kit', name: _combineG.label || ('Group ' + groupIdx), sku: (_primaryIns && _primaryIns[0] ? String(_primaryIns[0].value || '') : '').trim(), qty: _primaryQty, prodUsd: (USD_TO_RMB > 0 ? _sumRmb / USD_TO_RMB : 0), saleUnit: _saleUnit, lineTotal: _lineTotal });
             const _escLabel = _escCombine(_combineG.label);
             const _memberCount = (_combineG.itemIdxs || []).length;
             // Combined line is now expandable — clicking reveals the member
@@ -31587,7 +31587,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               pTotal = 0;
             }
             if (pTotal > 0) { _cqLineTotalSum += pTotal; _cqLineQtySum += pQty; }
-            _cqBreakdown.push({ kind: 'line', name: parentName, qty: pQty, prodUsd: (pRmb > 0 && USD_TO_RMB > 0 ? pRmb / USD_TO_RMB : 0), saleUnit: pSale, lineTotal: pTotal });
+            _cqBreakdown.push({ kind: 'line', name: parentName, sku: (pInputs[0]?.value || '').trim(), qty: pQty, prodUsd: (pRmb > 0 && USD_TO_RMB > 0 ? pRmb / USD_TO_RMB : 0), saleUnit: pSale, lineTotal: pTotal });
             const pitchBadge = (_cqQtyScale !== 1 && pQty > pRawQty)
               ? ` <span style="color:#10b981; font-weight:700; font-size:10px;">(+${(pQty - pRawQty).toLocaleString('en-US')})</span>`
               : '';
@@ -31682,7 +31682,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             });
 
             if (totalSale > 0) { _cqLineTotalSum += totalSale; _cqLineQtySum += totalQty; }
-            _cqBreakdown.push({ kind: 'variants', name: parentName, qty: totalQty, prodUsd: (totalQty > 0 && USD_TO_RMB > 0 ? (_grpRmbWeighted / totalQty) / USD_TO_RMB : 0), saleUnit: (totalQty > 0 ? totalSale / totalQty : 0), lineTotal: totalSale });
+            _cqBreakdown.push({ kind: 'variants', name: parentName, sku: (pInputs[0]?.value || '').trim(), qty: totalQty, prodUsd: (totalQty > 0 && USD_TO_RMB > 0 ? (_grpRmbWeighted / totalQty) / USD_TO_RMB : 0), saleUnit: (totalQty > 0 ? totalSale / totalQty : 0), lineTotal: totalSale });
             // When Sale Per is typed, every variant shares the same
             // price so there's no range to display — force isRange
             // off regardless of any rounding-derived spread.
@@ -32511,6 +32511,31 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Item breakdown panel — per-line cost + allocated shipping + implied
     // margin, now that shipPerUnit and the margin are known.
     try { _renderPsBreakdown(_cqBreakdown, shipPerUnit, wbMarginPct); } catch (_) {}
+
+    // Persist a CLIENT-FACING per-line breakdown (name / sku / qty /
+    // client price per unit / client line total) onto the workbook detail
+    // so the order-level Accounting modal can show the same figures the
+    // Client Price Breakdown shows — without re-deriving the per-item
+    // margin+shipping distribution. Client price per unit already bakes in
+    // allocated shipping + margin (committed Sale Per, or landed×margin
+    // when no Sale Per is typed). Our cost/profit is deliberately omitted.
+    try {
+      if (currentClient && currentWorkbookId) {
+        const _wbKeyCL = `${currentClient}|${currentWorkbookId}`;
+        if (!workbookDetail[_wbKeyCL]) workbookDetail[_wbKeyCL] = {};
+        const _clMul  = 1 + ((parseFloat(wbMarginPct) || 0) / 100);
+        const _clShip = shipPerUnit || 0;
+        workbookDetail[_wbKeyCL].pricingClientLines = (_cqBreakdown || [])
+          .filter(r => r && ((r.qty || 0) > 0 || (r.prodUsd || 0) > 0))
+          .map(r => {
+            const committed = (r.saleUnit || 0) > 0;
+            const landed = (r.prodUsd || 0) + _clShip;
+            const unit = committed ? r.saleUnit : landed * _clMul;
+            const total = (r.lineTotal || 0) > 0 ? r.lineTotal : unit * (r.qty || 0);
+            return { name: r.name || '', sku: r.sku || '', qty: r.qty || 0, clientUnit: unit, clientTotal: total, kind: r.kind || 'line' };
+          });
+      }
+    } catch (_) {}
 
     // Stash the weighted-avg landed for input handlers (so Sale Per can
     // back-solve margin without re-deriving everything from the table)
@@ -43511,6 +43536,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // appliedFeesAsIs, so fee markup (override − as-is) ends up in
       // profit instead of being silently absorbed.
       pricingAppliedFeesAsIs: (existing && typeof existing.pricingAppliedFeesAsIs === 'number') ? existing.pricingAppliedFeesAsIs : 0,
+      // Cached CLIENT-FACING per-line breakdown (name/sku/qty/clientUnit/
+      // clientTotal) written by the Pricing render — powers the order
+      // Accounting modal. Preserved across saves like the other pricing
+      // caches so it survives when the Pricing tab isn't re-rendered.
+      pricingClientLines: (existing && Array.isArray(existing.pricingClientLines)) ? existing.pricingClientLines : [],
       // Cached total shipment weight (kg) and CBM — written by
       // renderContainerViz. Feed the Add Workbook to Order picker
       // so we can show per-workbook size + the grand total card
@@ -59638,6 +59668,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>
           <div class="oc-right-wrap">
             <div class="oc-grand-total">
+              <button onclick="event.stopPropagation(); openOrderAccountingModal('${id}')"
+                title="Open client invoice details for accounting — SKU, description, qty, client price per item (incl. margin + shipping) and totals"
+                style="margin-bottom:10px; display:inline-flex; align-items:center; gap:6px; background:var(--surface2); border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+                Accounting
+              </button>
               <span class="oc-grand-label">Total</span>
               <span class="oc-grand-usd">${usdStr}</span>
               ${agPrice > 0 ? `<span style="font-size:12px; color:var(--text-muted); font-weight:700; margin-top:1px;">¥${(agPrice * _fxRate).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}</span>` : ''}
@@ -60015,6 +60051,126 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     win.document.close();
     win.focus();
     setTimeout(() => { try { win.print(); } catch (_) {} }, 250);
+  }
+
+  // ── Accounting modal ─────────────────────────────────────────────────
+  // Client invoice sheet for accounting (Kylie): per-line SKU, description,
+  // qty, CLIENT price per item (already includes allocated shipping +
+  // margin — the same figure the workbook's Client Price Breakdown shows),
+  // and the line total (qty × price). Our cost / margin / profit are
+  // deliberately excluded. Reads the cached pricingClientLines written by
+  // the Pricing render; falls back to the order's average unit price for
+  // any workbook whose breakdown hasn't been cached yet.
+  function openOrderAccountingModal(orderId) {
+    const o = orderData[orderId];
+    if (!o) return;
+    const esc = _escHtml;
+    const m2 = n => '$' + (n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const m3 = n => '$' + (n || 0).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3});
+    const num = v => parseFloat(String(v || '').replace(/,/g, '')) || 0;
+    const clientDet = clientDetails[o.clientName] || {};
+    const entries = o.entries || [];
+    const multiWb = entries.length > 1;
+    const kindTag = k => k === 'kit'
+      ? ' <span style="font-size:9px;font-weight:800;text-transform:uppercase;color:var(--accent);background:rgba(99,102,241,0.10);border-radius:6px;padding:1px 6px;vertical-align:middle;">Kit</span>'
+      : (k === 'variants' ? ' <span style="font-size:9px;font-weight:800;text-transform:uppercase;color:var(--accent);background:rgba(99,102,241,0.10);border-radius:6px;padding:1px 6px;vertical-align:middle;">Variants</span>' : '');
+    let body = '', grand = 0, anyLines = false, anyMissing = false;
+
+    entries.forEach(e => {
+      const key = `${e.clientName}|${e.workbookId}`;
+      const detail = workbookDetail[key] || {};
+      const product = detail.product || `Workbook #${e.workbookId}`;
+      let lines = Array.isArray(detail.pricingClientLines) ? detail.pricingClientLines.slice() : [];
+      if (!lines.length) {
+        // Fallback: flat per-line from rfqItems × the workbook's average
+        // client unit (quote − fees ÷ total qty) when the per-item
+        // breakdown hasn't been cached since this feature shipped.
+        anyMissing = true;
+        const rfqItems = (detail.rfqItems || []).filter(i => i.item || i.qty || i.priceRmb);
+        const vq = it => { const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : []; return vs.length ? vs.reduce((s, v) => s + num(v.qty), 0) : num(it.qty); };
+        const wbQty = rfqItems.reduce((s, it) => s + vq(it), 0);
+        const wbQuote = parseFloat(detail.pricingClientQuoteTotal) || 0;
+        const wbFees = parseFloat(detail.pricingAppliedFeesAsIs) || 0;
+        const unit = (wbQuote > 0 && wbQty > 0) ? ((wbQuote - wbFees) / wbQty) : (parseFloat(detail.pricingSalePer) || 0);
+        rfqItems.forEach(it => {
+          const q = vq(it);
+          if (!String(it.item || '').trim() && q <= 0) return;
+          lines.push({ name: String(it.item || '').trim() || 'Item', sku: it.sku || '', qty: q, clientUnit: unit, clientTotal: q * unit, kind: 'line' });
+        });
+      }
+      if (!lines.length) return;
+      if (multiWb) body += `<tr style="background:var(--surface2);"><td colspan="5" style="padding:9px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);">${esc(product)}</td></tr>`;
+      lines.forEach(ln => {
+        anyLines = true;
+        const q = ln.qty || 0, unit = ln.clientUnit || 0, tot = ln.clientTotal || (q * unit);
+        grand += tot;
+        body += `<tr style="border-top:1px solid var(--border);">`
+          + `<td style="padding:11px 12px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--text-muted);vertical-align:top;">${ln.sku ? esc(ln.sku) : '—'}</td>`
+          + `<td style="padding:11px 12px;font-size:13px;color:var(--text);font-weight:600;vertical-align:top;">${esc(ln.name || '')}${kindTag(ln.kind)}</td>`
+          + `<td style="padding:11px 12px;font-size:13px;color:var(--text);text-align:center;vertical-align:top;white-space:nowrap;">${q > 0 ? q.toLocaleString('en-US') : '—'}</td>`
+          + `<td style="padding:11px 12px;font-size:13px;color:var(--text);text-align:right;vertical-align:top;white-space:nowrap;">${unit > 0 ? m3(unit) : '—'}</td>`
+          + `<td style="padding:11px 12px;font-size:14px;font-weight:700;color:var(--text);text-align:right;vertical-align:top;white-space:nowrap;">${tot > 0 ? m2(tot) : '—'}</td></tr>`;
+      });
+    });
+
+    const invNo = (o.invoiceNumber || '').trim() || ((String(o.name || '').match(/^\s*INV[:\s]+\s*(.+?)\s*$/i) || [])[1] || '—');
+    const today = new Date().toLocaleDateString('en-US', {year: 'numeric', month: 'long', day: 'numeric'});
+    const infoCell = (lbl, val) => `<div><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:2px;">${lbl}</div><div style="font-size:13px;color:var(--text);font-weight:600;word-break:break-word;">${val || '—'}</div></div>`;
+    const missingNote = anyMissing ? `<div style="margin:12px 0 0;font-size:12px;color:var(--text-muted);background:var(--surface2);border:1px dashed var(--border);border-radius:8px;padding:9px 12px;">Some lines use the order's average unit price. For the exact per-item price, open that workbook's Pricing tab once to cache its breakdown.</div>` : '';
+    const thCss = a => `padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);text-align:${a};`;
+
+    let ov = document.getElementById('modal-order-accounting');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'modal-order-accounting';
+      ov.className = 'modal-overlay';
+      ov.setAttribute('onclick', "if(event.target===this)closeOrderAccountingModal()");
+      ov.style.zIndex = '1200';
+      document.body.appendChild(ov);
+    }
+    ov.innerHTML = `
+      <div class="modal" style="width:880px;max-width:96vw;max-height:92vh;display:flex;flex-direction:column;padding:0;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 24px 14px;border-bottom:1px solid var(--border);">
+          <div>
+            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--accent);">Accounting</div>
+            <h3 style="margin:4px 0 2px;font-size:18px;font-weight:800;color:var(--text);">Client invoice details</h3>
+            <div style="font-size:12px;color:var(--text-muted);">Client-facing pricing only — price per item already includes margin + shipping. Our cost is not shown.</div>
+          </div>
+          <button onclick="closeOrderAccountingModal()" title="Close" style="background:none;border:none;cursor:pointer;color:var(--text-muted);padding:4px;line-height:0;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div style="padding:18px 24px 24px;overflow-y:auto;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 20px;padding:14px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;margin-bottom:16px;">
+            ${infoCell('Client', esc(o.clientName))}
+            ${infoCell('Contact', esc(clientDet.primary_contact || ''))}
+            ${infoCell('Email', esc(clientDet.email || ''))}
+            ${infoCell('Invoice #', esc(invNo))}
+            ${infoCell('PO #', esc(o.poNumber || ''))}
+            ${infoCell('Date', esc(today))}
+          </div>
+          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+            <thead><tr style="background:var(--surface2);">
+              <th style="${thCss('left')}">SKU</th>
+              <th style="${thCss('left')}">Description</th>
+              <th style="${thCss('center')}">Qty</th>
+              <th style="${thCss('right')}">Price / item</th>
+              <th style="${thCss('right')}">Total</th>
+            </tr></thead>
+            <tbody>${anyLines ? body : `<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--text-muted);">No client line items found for this order.</td></tr>`}</tbody>
+            <tfoot><tr style="border-top:2px solid var(--border);background:var(--surface2);">
+              <td colspan="4" style="padding:13px 12px;font-size:13px;font-weight:700;color:var(--text);text-align:right;">Grand total</td>
+              <td style="padding:13px 12px;font-size:18px;font-weight:800;color:var(--text);text-align:right;white-space:nowrap;">${m2(grand)} <span style="font-size:11px;font-weight:400;color:var(--text-muted);">USD</span></td>
+            </tr></tfoot>
+          </table>
+          ${missingNote}
+        </div>
+      </div>`;
+    ov.classList.add('open');
+  }
+  function closeOrderAccountingModal() {
+    const ov = document.getElementById('modal-order-accounting');
+    if (ov) ov.classList.remove('open');
   }
 
   function renderOrderDetail(id) {
