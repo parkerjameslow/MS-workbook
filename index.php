@@ -30227,6 +30227,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     (entries || []).forEach(e => {
       const prod = e.product || '';
       const unit = e.saleUsdPerUnit || 0;
+      const cLines = Array.isArray(e.clientLines) ? e.clientLines : [];
+      if (cLines.length) {
+        // Per-item client prices (Client Price Breakdown) — each line at
+        // its OWN unit price, not a flat workbook average.
+        cLines.forEach(ln => {
+          const q = num(ln.qty), u = num(ln.clientUnit);
+          const tot = (ln.clientTotal != null) ? num(ln.clientTotal) : (q * u);
+          const name = String(ln.name || '').trim();
+          const sub = (name && name !== prod) ? name : '';
+          const qp = (q > 0 && u > 0) ? `${q.toLocaleString('en-US')} × ${money(u)}` : '—';
+          rows += lineRow(esc(prod), sub, qp, tot > 0 ? money(tot) : '—');
+        });
+      } else {
       e.rfqItems.forEach(it => {
         const itemName = String(it.item || '').trim();
         const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : [];
@@ -30248,6 +30261,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           rows += lineRow(esc(prod), itemName, qp, tot > 0 ? money(tot) : '—');
         }
       });
+      }
       (e.fees || []).forEach(f => {
         const billed = !!f.billed, usd = num(f.usd);
         const tag = billed ? '' : `<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;background:#dcfce7;color:#15803d;font-size:10px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;vertical-align:middle;">Complimentary</span>`;
@@ -30386,11 +30400,25 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               billed: (typeof _orderFeeIsBilled === 'function') ? _orderFeeIsBilled(o, e.workbookId, f.id) : true,
             }))
           : [];
+        // Authoritative per-item client prices from the Client Price
+        // Breakdown (kits expanded, cost-share freight + margin baked
+        // into clientUnit). When present, the email + preview render one
+        // row per line at its OWN price instead of a flat (quote−fees)/qty
+        // unit (which made every line of a multi-line/kit workbook show
+        // the same wrong average). Empty → fall back to saleUsdPerUnit.
+        const clientLines = Array.isArray(detail.pricingClientLines)
+          ? detail.pricingClientLines.map(l => ({
+              name: l.name || '', sku: l.sku || '',
+              qty: l.qty || 0, clientUnit: l.clientUnit || 0,
+              clientTotal: (l.clientTotal != null) ? l.clientTotal : ((l.qty || 0) * (l.clientUnit || 0)),
+            }))
+          : [];
         return {
           clientName: e.clientName,
           workbookId: e.workbookId,
           product:    detail.product || `Workbook #${e.workbookId}`,
           saleUsdPerUnit,
+          clientLines,
           rfqItems,
           fees
         };
@@ -30417,15 +30445,24 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       let feeCount = 0, feeCompCount = 0;
       let itemsTotal = 0, feesBilledTotal = 0, feesCompTotal = 0;
       entriesWithDetail.forEach(e => {
-        // Count visible line item rows the client will see: each
-        // variant counts as one row; a parent without variants
-        // counts as one row.
-        e.rfqItems.forEach(it => {
-          const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : [];
-          lineItemCount += vs.length || 1;
-        });
-        const wbQty = e.rfqItems.reduce((s, it) => s + _vQtyE(it), 0);
-        itemsTotal += (e.saleUsdPerUnit > 0 && wbQty > 0) ? (e.saleUsdPerUnit * wbQty) : 0;
+        // Count visible line item rows + items subtotal. Prefer the
+        // Client Price Breakdown lines (per-item prices) when present;
+        // else fall back to rfqItems × the flat saleUsdPerUnit.
+        const cLines = Array.isArray(e.clientLines) ? e.clientLines : [];
+        if (cLines.length) {
+          lineItemCount += cLines.length;
+          cLines.forEach(ln => {
+            const t = (ln.clientTotal != null) ? (parseFloat(ln.clientTotal) || 0) : ((parseFloat(ln.qty) || 0) * (parseFloat(ln.clientUnit) || 0));
+            itemsTotal += t;
+          });
+        } else {
+          e.rfqItems.forEach(it => {
+            const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : [];
+            lineItemCount += vs.length || 1;
+          });
+          const wbQty = e.rfqItems.reduce((s, it) => s + _vQtyE(it), 0);
+          itemsTotal += (e.saleUsdPerUnit > 0 && wbQty > 0) ? (e.saleUsdPerUnit * wbQty) : 0;
+        }
         (e.fees || []).forEach(f => {
           feeCount++;
           const usd = parseFloat(f.usd) || 0;
@@ -30456,6 +30493,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const unit = e.saleUsdPerUnit || 0;
         lines.push('');
         lines.push(`  ${e.product}`);
+        const cLines = Array.isArray(e.clientLines) ? e.clientLines : [];
+        if (cLines.length) {
+          cLines.forEach(ln => {
+            const q = parseFloat(ln.qty) || 0, u = parseFloat(ln.clientUnit) || 0;
+            const t = (ln.clientTotal != null) ? (parseFloat(ln.clientTotal) || 0) : (q * u);
+            lines.push(`    ${ln.name || 'Item'}: ${fmtQty(q)} × ${fmt$(u)} = ${fmt$(t)}`);
+          });
+        } else {
         // >1 named RFQ item → prefix variant labels with the parent
         // item name ("Item · Variant"), matching the server.
         const namedCount = e.rfqItems.filter(it => String(it.item || '').trim() !== '').length;
@@ -30475,6 +30520,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             lines.push(`    ${it.item || 'Item'}: ${fmtQty(q)} × ${fmt$(unit)} = ${fmt$(q*unit)}`);
           }
         });
+        }
         (e.fees || []).forEach(f => {
           const usd = parseFloat(f.usd) || 0;
           const desc = f.desc ? ` — ${f.desc}` : '';

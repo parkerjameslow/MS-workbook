@@ -8074,10 +8074,21 @@ switch ($action) {
             // Falls back to the raw RFQ priceRmb (cost) when Sale
             // Per hasn't been typed yet.
             $orderItems = [];
+            // Parallel client-facing line list for the order-confirmed
+            // EMAIL card + its totals. Prefers each entry's per-item
+            // Client Price Breakdown ('clientLines') so every line shows
+            // its OWN price (margin + allocated shipping baked in) rather
+            // than a flat (quote−fees)/qty average. $orderItems itself
+            // stays flat for the portal snapshot + internal table.
+            $clientCardItems = [];
             $stripNum = function ($v) { return (float)str_replace(',', '', (string)$v); };
             foreach (($details['entries'] ?? []) as $entry) {
                 $prod  = $entry['product'] ?? '';
                 $saleU = (float)($entry['saleUsdPerUnit'] ?? 0);
+                $clientLines = array_filter(
+                    is_array($entry['clientLines'] ?? null) ? $entry['clientLines'] : [],
+                    function ($l) { return is_array($l); }
+                );
                 // Count distinct named RFQ items in this workbook. When
                 // there's >1, variant labels need to be prefixed with
                 // their parent item name ("Large Bag · Blue") so the
@@ -8111,7 +8122,7 @@ switch ($action) {
                             $label = ($multiItem && trim((string)$itemName) !== '')
                                 ? (trim((string)$itemName) . ' · ' . $vName)
                                 : $vName;
-                            $orderItems[] = [
+                            $row = [
                                 'product'   => $prod,
                                 'item'      => $label,
                                 // 'sub' = descriptor shown under the product
@@ -8125,10 +8136,12 @@ switch ($action) {
                                 'leadTime'  => (string)($v['leadTime'] ?? $lead),
                                 'isVariant' => true,
                             ];
+                            $orderItems[] = $row;
+                            if (empty($clientLines)) $clientCardItems[] = $row;
                         }
                     } else {
                         $iq = $stripNum($rfqItem['qty'] ?? 0);
-                        $orderItems[] = [
+                        $row = [
                             'product'   => $prod,
                             'item'      => $itemName,
                             'sub'       => trim((string)$itemName),
@@ -8136,6 +8149,29 @@ switch ($action) {
                             'qty'       => $iq,
                             'priceRmb'  => $saleU > 0 ? ($saleU * $rate) : $stripNum($rfqItem['priceRmb'] ?? 0),
                             'leadTime'  => $lead,
+                            'isVariant' => false,
+                        ];
+                        $orderItems[] = $row;
+                        if (empty($clientLines)) $clientCardItems[] = $row;
+                    }
+                }
+                // Client-card rows from the per-item Client Price
+                // Breakdown (one row per line at its own price). Only
+                // when present — otherwise the flat rows pushed above
+                // already populated $clientCardItems.
+                if (!empty($clientLines)) {
+                    foreach ($clientLines as $ln) {
+                        $lq   = $stripNum($ln['qty'] ?? 0);
+                        $lu   = (float)($ln['clientUnit'] ?? 0);
+                        $name = trim((string)($ln['name'] ?? ''));
+                        $clientCardItems[] = [
+                            'product'   => $prod,
+                            'item'      => $name !== '' ? $name : $prod,
+                            'sub'       => ($name !== '' && $name !== $prod) ? $name : '',
+                            'sku'       => (string)($ln['sku'] ?? ''),
+                            'qty'       => $lq,
+                            'priceRmb'  => $lu > 0 ? ($lu * $rate) : 0,
+                            'leadTime'  => '',
                             'isVariant' => false,
                         ];
                     }
@@ -8149,7 +8185,7 @@ switch ($action) {
                 // Complimentary tag so the client sees the value-add.
                 foreach (($entry['fees'] ?? []) as $f) {
                     $billed = !empty($f['billed']);
-                    $orderItems[] = [
+                    $feeRow = [
                         'product'    => $prod,
                         'item'       => (string)($f['label'] ?? 'Fee'),
                         'feeDesc'    => (string)($f['desc']  ?? ''),
@@ -8163,8 +8199,14 @@ switch ($action) {
                         'feeUsd'     => $billed ? (float)($f['usd'] ?? 0) : 0,
                         'feeUsdFull' => (float)($f['usd'] ?? 0),
                     ];
+                    $orderItems[]     = $feeRow;
+                    $clientCardItems[] = $feeRow;
                 }
             }
+            // Email client card + its totals render from the per-item
+            // list; if no breakdown ever populated it, fall back to the
+            // flat $orderItems so the email is never empty.
+            if (empty($clientCardItems)) $clientCardItems = $orderItems;
 
             // Generate portal token for order_confirmed
             $appUrl = $details['app_url'] ?? '';
@@ -8225,7 +8267,7 @@ switch ($action) {
             // Totals for the summary card.
             $t_products = count($details['entries'] ?? []);
             $t_line = 0; $t_itemsSub = 0.0; $t_feesBilled = 0.0; $t_comp = 0.0;
-            foreach ($orderItems as $oi) {
+            foreach ($clientCardItems as $oi) {
                 if (!empty($oi['isFee'])) {
                     if (!empty($oi['feeBilled'])) $t_feesBilled += (float)($oi['feeUsd'] ?? 0);
                     else                          $t_comp       += (float)($oi['feeUsdFull'] ?? 0);
@@ -8285,7 +8327,7 @@ switch ($action) {
                     . "<p style='margin:0 0 4px;font-size:15px;color:#374151;line-height:1.7;'>{$intro_sentence}</p>"
                     . "<div style='border-top:1px solid #eef0f4;margin:22px 0 16px;'></div>"
                     . "<div style='font-size:14px;font-weight:700;color:#1a1d2e;margin:0 0 2px;'>Order details</div>"
-                    . ms_order_card_client($orderItems, $rate)
+                    . ms_order_card_client($clientCardItems, $rate)
                     . $totals_card
                     . $portal_btn
                     . $tracking_btn
