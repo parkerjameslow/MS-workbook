@@ -2494,27 +2494,29 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .tier-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: 14px;
     }
 
+    /* Sentence-case, muted column headers per DESIGN.md (no ALL-CAPS). */
     .tier-table th {
       text-align: left;
-      padding: 10px 14px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      background: var(--surface2);
-      border-bottom: 1px solid var(--border);
-      color: var(--text-muted);
+      padding: 12px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      text-transform: none;
+      letter-spacing: 0;
+      background: var(--wb-subtle);
+      border-bottom: 1px solid var(--wb-border-soft);
+      color: var(--wb-muted);
     }
 
     .tier-table td {
-      padding: 10px 14px;
-      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--wb-divider);
       vertical-align: middle;
     }
 
+    .tier-table tbody tr:hover { background: var(--wb-row-hover); }
     .tier-table tr:last-child td { border-bottom: none; }
 
     /* ── Tier selector bar (single row) ── */
@@ -9170,7 +9172,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <button type="button" class="btn btn-ghost" style="margin-left:auto; font-size:12px; flex-shrink:0; white-space:nowrap;" onclick="openManageRfqGroupsModal()">Manage kits</button>
       </div>
 
-      <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
+      <div style="overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--wb-border-soft); border-radius:var(--wb-r-lg);">
       <table class="tier-table" id="rfq-table" style="min-width:900px; border-collapse:collapse;">
         <colgroup>
           <col style="width:58px;">
@@ -9187,16 +9189,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </colgroup>
         <thead>
           <tr>
-            <th style="text-align:center;" title="Mark a line item as a sample request">SAMPLE</th>
+            <th style="text-align:center;" title="Mark a line item as a sample request">Sample</th>
             <th>#</th>
-            <th style="text-align:center;" title="Attach Product Images, Design File &amp; Art Files to each line">SPECS</th>
+            <th style="text-align:center;" title="Attach Product Images, Design File &amp; Art Files to each line">Specs</th>
             <th>SKU</th>
-            <th>ITEM</th>
-            <th>QTY</th>
-            <th>UNIT PRICE (RMB)</th>
-            <th style="text-align:right;">UNIT PRICE (USD)</th>
-            <th style="text-align:right;">TOTAL (USD)</th>
-            <th>LEAD TIME</th>
+            <th>Item</th>
+            <th>Qty</th>
+            <th>Unit (RMB)</th>
+            <th style="text-align:right;">Unit (USD)</th>
+            <th style="text-align:right;">Total (USD)</th>
+            <th>Lead time</th>
             <th></th>
           </tr>
         </thead>
@@ -9206,27 +9208,27 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             <td colspan="11" style="padding:8px 14px 12px; border-bottom:none;">
               <button type="button" class="rfq-add-line-btn" onclick="addRfqRow()">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                Add Line Item
+                Add line item
               </button>
             </td>
           </tr>
-          <tr style="background:var(--surface2);">
-            <th colspan="3" style="padding:10px 14px 10px 16px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); text-align:left;">SKU</th>
-            <th colspan="2" style="padding:10px 14px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); text-align:left;">Item</th>
-            <th style="padding:10px 14px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); text-align:right;">QTY</th>
-            <th style="padding:10px 14px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); text-align:right;">UNIT PRICE (RMB)</th>
-            <th style="padding:10px 14px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); text-align:right;">UNIT PRICE (USD)</th>
-            <th style="padding:10px 14px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); text-align:right;">TOTAL (USD)</th>
-            <th style="padding:10px 14px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); text-align:right;">LEAD TIME</th>
-            <th style="border-bottom:1px solid var(--border);"></th>
+          <tr style="background:var(--wb-subtle);">
+            <th colspan="3" style="padding:11px 14px 11px 16px; font-size:12px; font-weight:500; color:var(--wb-muted); border-bottom:1px solid var(--wb-border-soft); text-align:left;">SKU</th>
+            <th colspan="2" style="padding:11px 14px; font-size:12px; font-weight:500; color:var(--wb-muted); border-bottom:1px solid var(--wb-border-soft); text-align:left;">Item</th>
+            <th style="padding:11px 14px; font-size:12px; font-weight:500; color:var(--wb-muted); border-bottom:1px solid var(--wb-border-soft); text-align:right;">Qty</th>
+            <th style="padding:11px 14px; font-size:12px; font-weight:500; color:var(--wb-muted); border-bottom:1px solid var(--wb-border-soft); text-align:right;">Unit (RMB)</th>
+            <th style="padding:11px 14px; font-size:12px; font-weight:500; color:var(--wb-muted); border-bottom:1px solid var(--wb-border-soft); text-align:right;">Unit (USD)</th>
+            <th style="padding:11px 14px; font-size:12px; font-weight:500; color:var(--wb-muted); border-bottom:1px solid var(--wb-border-soft); text-align:right;">Total (USD)</th>
+            <th style="padding:11px 14px; font-size:12px; font-weight:500; color:var(--wb-muted); border-bottom:1px solid var(--wb-border-soft); text-align:right;">Lead time</th>
+            <th style="border-bottom:1px solid var(--wb-border-soft);"></th>
           </tr>
-          <tr id="rfq-totals" style="border-top:2px solid var(--border); font-weight:700; background:rgba(59,104,240,0.07);">
-            <td id="rfq-totals-label" colspan="5" style="font-weight:700; color:#374151; padding-left:16px;">TOTALS</td>
-            <td id="rfq-total-qty" style="color:#374151; font-weight:700; text-align:right;">—</td>
-            <td id="rfq-total-rmb" style="color:#374151; font-weight:700; text-align:right;">—</td>
-            <td id="rfq-total-usd-sum" style="color:#374151; font-weight:700; text-align:right;">—</td>
-            <td id="rfq-total-usd" style="color:#374151; font-weight:700; text-align:right;">—</td>
-            <td id="rfq-max-lead" style="color:#374151; font-weight:700; text-align:right;">—</td>
+          <tr id="rfq-totals" style="border-top:2px solid var(--wb-border); font-weight:600; background:var(--wb-subtle);">
+            <td id="rfq-totals-label" colspan="5" style="font-weight:600; color:var(--wb-text); padding-left:16px;">Totals</td>
+            <td id="rfq-total-qty" class="wb-num" style="color:var(--wb-text); font-weight:600; text-align:right;">—</td>
+            <td id="rfq-total-rmb" class="wb-num" style="color:var(--wb-text); font-weight:600; text-align:right;">—</td>
+            <td id="rfq-total-usd-sum" class="wb-num" style="color:var(--wb-text); font-weight:600; text-align:right;">—</td>
+            <td id="rfq-total-usd" class="wb-num" style="color:var(--wb-success); font-weight:700; text-align:right;">—</td>
+            <td id="rfq-max-lead" class="wb-num" style="color:var(--wb-text); font-weight:600; text-align:right;">—</td>
             <td></td>
           </tr>
         </tfoot>
@@ -9282,6 +9284,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">
         Karen fills in the Unit Price for each quantity tier. Total is calculated automatically.
       </p>
+      <div style="border:1px solid var(--wb-border-soft); border-radius:var(--wb-r-lg); overflow:hidden;">
       <table class="tier-table" id="wb-tier-table">
         <thead>
           <tr>
@@ -9296,7 +9299,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <tbody id="wb-tier-body">
         </tbody>
       </table>
-      <button class="btn btn-add" style="margin-top:10px;" onclick="addWbTierRow()">+ Add Pricing Tier</button>
+      </div>
+      <button class="btn btn-add" style="margin-top:10px;" onclick="addWbTierRow()">+ Add pricing tier</button>
     </div>
   </div>
 
