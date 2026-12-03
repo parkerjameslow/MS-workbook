@@ -30339,13 +30339,54 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       });
       const grandTotal = itemsTotal + feesBilledTotal;
       const workbookCount = entriesWithDetail.length;
-      const fmt$ = n => '$' + n.toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3});
+      // 2 decimals — matches the real client email table
+      // (ms_order_table_client uses number_format(..,2)), so this
+      // preview reads "exactly as your client sees it".
+      const fmt$ = n => '$' + n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      const fmtQty = n => n > 0 ? n.toLocaleString('en-US') : '—';
 
       const lines = [];
       lines.push(`Hi ${contactName || clientEmail || 'Client'},`);
       lines.push('');
       lines.push(`Update on ${o.name}${o.poNumber ? ` (PO: ${o.poNumber})` : ''}.`);
       lines.push('');
+
+      // Itemized breakdown — mirrors the line-item table the client
+      // actually receives (ms_order_table_client): one group per
+      // product, each RFQ line / variant at the Sale Per unit price,
+      // then any applied fee rows (Complimentary shown as a tag).
+      if (entriesWithDetail.length) lines.push('ORDER DETAILS');
+      entriesWithDetail.forEach(e => {
+        const unit = e.saleUsdPerUnit || 0;
+        lines.push('');
+        lines.push(`  ${e.product}`);
+        // >1 named RFQ item → prefix variant labels with the parent
+        // item name ("Item · Variant"), matching the server.
+        const namedCount = e.rfqItems.filter(it => String(it.item || '').trim() !== '').length;
+        const multiItem = namedCount > 1;
+        e.rfqItems.forEach(it => {
+          const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : [];
+          if (vs.length) {
+            vs.forEach(v => {
+              const q = parseFloat(String(v.qty||'').replace(/,/g,'')) || 0;
+              if (q <= 0 && !v.variant) return;
+              const vName = v.variant || 'Variant';
+              const nm = (multiItem && String(it.item||'').trim() !== '') ? `${String(it.item).trim()} · ${vName}` : vName;
+              lines.push(`    ↳ ${nm}: ${fmtQty(q)} × ${fmt$(unit)} = ${fmt$(q*unit)}`);
+            });
+          } else {
+            const q = parseFloat(String(it.qty||'').replace(/,/g,'')) || 0;
+            lines.push(`    ${it.item || 'Item'}: ${fmtQty(q)} × ${fmt$(unit)} = ${fmt$(q*unit)}`);
+          }
+        });
+        (e.fees || []).forEach(f => {
+          const usd = parseFloat(f.usd) || 0;
+          const desc = f.desc ? ` — ${f.desc}` : '';
+          lines.push(`    ${f.label || 'Fee'}${desc}: ${f.billed ? fmt$(usd) : 'Complimentary'}`);
+        });
+      });
+      lines.push('');
+
       lines.push('ORDER SUMMARY');
       lines.push(`  Products:    ${workbookCount}`);
       lines.push(`  Line items:  ${lineItemCount}`);
