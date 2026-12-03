@@ -30182,7 +30182,59 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // server-side template for orders is more complex (multi-workbook,
   // per-variant sale-price flatten) and isn't worth duplicating
   // client-side. Same modal body slot as the rich quote preview.
-  function _renderOrderStatusPreviewModal(payload, label, summaryText) {
+  // Build the sheet-style line-item table for the order-status preview,
+  // a faithful JS port of the server's ms_order_table_client() so the
+  // preview matches the email the client actually receives: product
+  // group headers, variant ↳ rows at Sale Per, orange fee rows with a
+  // Complimentary tag, a green value-add callout, and an Estimated
+  // Total footer. Uses the email's own light palette (rendered on a
+  // white canvas) so it reads the same in light or dark app mode.
+  function _orderPreviewTableHtml(entries) {
+    const esc = _escHtml;
+    const money = n => '$' + (n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const qf  = n => n > 0 ? n.toLocaleString('en-US') : '—';
+    const num = v => parseFloat(String(v || '').replace(/,/g, '')) || 0;
+    let rows = '', grand = 0, comp = 0;
+    (entries || []).forEach(e => {
+      const prod = e.product || '';
+      const unit = e.saleUsdPerUnit || 0;
+      if (prod) rows += `<tr style="background:#f8f9fb;"><td colspan="5" style="padding:8px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#6b7280;">${esc(prod)}</td></tr>`;
+      const multiItem = e.rfqItems.filter(it => String(it.item || '').trim() !== '').length > 1;
+      e.rfqItems.forEach(it => {
+        const sku = esc(it.sku || '');
+        const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : [];
+        if (vs.length) {
+          vs.forEach(v => {
+            const q = num(v.qty);
+            if (q <= 0 && !v.variant) return;
+            const vName = v.variant || 'Variant';
+            const nm = (multiItem && String(it.item || '').trim() !== '') ? `${String(it.item).trim()} · ${vName}` : vName;
+            const tot = q * unit; grand += tot;
+            rows += `<tr style="border-top:1px solid #f0f2f5;"><td style="padding:9px 12px 9px 34px;font-size:14px;color:#6b7280;"><span style="color:#c0c5d4;">&#8627;</span> ${esc(nm)}</td><td style="padding:10px 12px;font-size:13px;color:#6b7280;font-family:monospace;">${sku}</td><td style="padding:10px 12px;font-size:14px;color:#6b7280;text-align:center;">${qf(q)}</td><td style="padding:10px 12px;font-size:14px;color:#1a1d2e;text-align:right;">${unit > 0 ? money(unit) : '—'}</td><td style="padding:10px 12px;font-size:14px;font-weight:700;color:#1a1d2e;text-align:right;">${tot > 0 ? money(tot) : '—'}</td></tr>`;
+          });
+        } else {
+          const q = num(it.qty), nm = it.item || '';
+          if (!nm && q <= 0) return;
+          const tot = q * unit; grand += tot;
+          rows += `<tr style="border-top:1px solid #f0f2f5;"><td style="padding:10px 12px;font-size:14px;color:#1a1d2e;">${esc(nm)}</td><td style="padding:10px 12px;font-size:13px;color:#6b7280;font-family:monospace;">${sku}</td><td style="padding:10px 12px;font-size:14px;color:#6b7280;text-align:center;">${qf(q)}</td><td style="padding:10px 12px;font-size:14px;color:#1a1d2e;text-align:right;">${unit > 0 ? money(unit) : '—'}</td><td style="padding:10px 12px;font-size:14px;font-weight:700;color:#1a1d2e;text-align:right;">${tot > 0 ? money(tot) : '—'}</td></tr>`;
+        }
+      });
+      (e.fees || []).forEach(f => {
+        const billed = !!f.billed, usd = num(f.usd);
+        if (billed) grand += usd; else comp += usd;
+        const descPart = f.desc ? `<span style="color:#9a3412;font-weight:400;"> — ${esc(f.desc)}</span>` : '';
+        const tag = billed ? '' : `<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;background:#dcfce7;color:#15803d;font-size:10px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;">Complimentary</span>`;
+        rows += `<tr style="border-top:1px solid #fed7aa;background:#fff7ed;"><td colspan="3" style="padding:9px 12px;font-size:13px;color:#9a3412;font-weight:600;">${esc(f.label || 'Fee')}${descPart}${tag}</td><td style="padding:9px 12px;font-size:14px;color:#6b7280;text-align:right;">—</td><td style="padding:9px 12px;font-size:14px;font-weight:700;color:${billed ? '#1a1d2e' : '#15803d'};text-align:right;">${billed ? money(usd) : '$0.00'}</td></tr>`;
+      });
+    });
+    if (comp > 0) rows += `<tr style="background:#f0fdf4;border-top:1px solid #bbf7d0;"><td colspan="4" style="padding:10px 12px;font-size:13px;color:#15803d;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">&#9733; Complimentary Value Included</td><td style="padding:10px 12px;font-size:14px;font-weight:800;color:#15803d;text-align:right;">${money(comp)}</td></tr>`;
+    if (grand > 0) rows += `<tr style="background:#f8f9fb;border-top:2px solid #e5e7eb;"><td colspan="4" style="padding:10px 12px;font-size:13px;color:#6b7280;font-weight:600;text-align:right;">Estimated Total</td><td style="padding:10px 12px;font-size:15px;font-weight:800;color:#1a1d2e;text-align:right;">${money(grand)} <span style="font-size:11px;font-weight:400;color:#9ba3c0;">USD</span></td></tr>`;
+    const th = a => `<th style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#9ba3c0;text-align:${a[1]};">${a[0]}</th>`;
+    const thead = `<thead><tr style="background:#f8f9fb;">${[['Item','left'],['SKU','left'],['Qty','center'],['Unit (USD)','right'],['Total','right']].map(th).join('')}</tr></thead>`;
+    return `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin:16px 0 4px;background:#fff;">${thead}<tbody>${rows}</tbody></table>`;
+  }
+
+  function _renderOrderStatusPreviewModal(payload, label, summaryText, bodyHtml) {
     const host = document.getElementById('notify-modal-body');
     if (!host) return;
     const clientEmail = _escHtml(payload.client_email || '');
@@ -30190,15 +30242,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const recipientHtml = clientEmail
       ? `<strong>${contact || 'Client'}</strong> <span class="nq-email-addr">&lt;${clientEmail}&gt;</span>`
       : `<span style="color:#fb7185;">⚠️ No client email on file — internal only.</span>`;
-    // white-space: pre-wrap preserves the line breaks + leading
-    // indentation in the multi-line summary so the breakdown renders
-    // as a clean column. font-family: monospace gives the columns
-    // tabular alignment so dollar amounts line up.
+    // Preferred: render the rich HTML body (intro text + sheet-style
+    // line-item table) on a white "email canvas" so the preview looks
+    // exactly like the email the client receives, in light or dark app
+    // mode. Fallback: the plain monospace summary (pre-wrap preserves
+    // the leading indentation / column alignment).
+    const bodyBlock = bodyHtml
+      ? `<div style="background:#fff; color:#374151; border:1px solid var(--border); border-radius:10px; padding:20px 22px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size:14px; line-height:1.7;">${bodyHtml}</div>`
+      : `<div class="nq-body-text" style="white-space:pre-wrap; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13px; line-height:1.65;">${_escHtml(summaryText || '')}</div>`;
     host.innerHTML = `
       <div class="nq-order-summary">
         <h2>Notify Client — ${_escHtml(label)}</h2>
         <div style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">to ${recipientHtml}</div>
-        <div class="nq-body-text" style="white-space:pre-wrap; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13px; line-height:1.65;">${_escHtml(summaryText || '')}</div>
+        ${bodyBlock}
       </div>`;
   }
 
@@ -30413,7 +30469,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         }
       };
 
-      _renderOrderStatusPreviewModal(_notifyPayload, label, summaryText);
+      // Rich HTML body: short intro + the sheet-style line-item table
+      // (mirrors the client email). summaryText is kept as a plain-text
+      // fallback for the renderer.
+      const introHtml =
+        `<p style="margin:0;">Hi ${_escHtml(contactName || clientEmail || 'Client')},</p>` +
+        `<p style="margin:14px 0 0;">Update on ${_escHtml(o.name)}${o.poNumber ? ` (PO: ${_escHtml(o.poNumber)})` : ''}.</p>`;
+      const bodyHtml = introHtml + _orderPreviewTableHtml(entriesWithDetail);
+      _renderOrderStatusPreviewModal(_notifyPayload, label, summaryText, bodyHtml);
     }
 
     document.getElementById('modal-notify').classList.add('open');
