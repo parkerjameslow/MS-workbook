@@ -9053,45 +9053,36 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <!-- ── Card: RFQ ── -->
   <div class="section-card" data-section="rfq">
     <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
-      <span class="section-title" style="display:inline-flex; align-items:center; gap:8px;">
-        <!-- Send / paper-plane icon — same shape as the 'Send to Client'
-             button on the Client Quote so the RFQ section visually reads
-             as 'outbound quote'. currentColor follows the section-title
-             text color, so it stays consistent across themes. -->
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">
-          <line x1="22" y1="2" x2="11" y2="13"/>
-          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-        </svg>
-        RFQ
+      <span class="sec-icon-chip" aria-hidden="true" style="width:30px;height:30px;border-radius:9px;background:rgba(59,104,240,0.10);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:10px;">
+        <!-- Send / paper-plane — RFQ reads as 'outbound quote'. -->
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       </span>
+      <span class="section-title">RFQ</span>
       <div id="rfq-presence-bar" onclick="event.stopPropagation()" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:12px;"></div>
       <span class="section-summary" data-section-summary="rfq"></span>
       <span class="section-chevron">›</span>
     </div>
     <div class="section-body">
-      <div class="subsection-title" style="margin-top:0;">Quote Details</div>
-      <p style="color:var(--text-muted); font-size:13px; margin-bottom:12px;">Add line items for each product/component in this quote.</p>
-
-      <!-- Bulk-action bar — appears when 1+ RFQ rows checked. Combine
-           rolls the selected items into a single Client-Quote line
-           with summed unit price. The RFQ table stays unchanged
-           visually; the rollup only affects the Client Quote / PDF /
-           Notify-Client email. -->
-      <!-- Create Kit — bundle several line items into ONE kit that counts &
-           prices by the number of kits (not the sum of items). Always visible. -->
-      <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary" style="font-size:12px; display:inline-flex; align-items:center; gap:6px;" onclick="openKitModal()" title="Bundle several line items into one Kit — counted and priced by the number of kits, not the sum of items.">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-          Create Kit
-        </button>
-        <button type="button" class="btn btn-ghost" style="font-size:12px; display:inline-flex; align-items:center; gap:6px;" onclick="openAddToKitModal()" title="Add more line items into an existing kit, after it's been created.">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Add to Kit
-        </button>
-        <span style="font-size:11px; color:var(--text-muted);">Bundle items (mailer + patch + stickers…) into one kit — the qty counts as <strong>kits</strong>, not each item.</span>
+      <!-- Quote Details header row: title + helper on the left, kit actions
+           on the right (Add to kit ghost · Create kit primary). -->
+      <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:14px;">
+        <div style="min-width:0;">
+          <div class="subsection-title" style="margin:0 0 2px;">Quote details</div>
+          <p style="color:var(--text-muted); font-size:13px; margin:0;">Add a line item for each product or component in this quote.</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" style="font-size:12px; display:inline-flex; align-items:center; gap:6px;" onclick="openAddToKitModal()" title="Add more line items into an existing kit, after it's been created.">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Add to kit
+          </button>
+          <button type="button" class="btn btn-primary" style="font-size:12px; display:inline-flex; align-items:center; gap:6px;" onclick="openKitModal()" title="Bundle several line items into one Kit — counted and priced by the number of kits, not the sum of items.">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            Create kit
+          </button>
+        </div>
       </div>
 
-      <div id="rfq-bulk-bar" style="display:none; align-items:center; gap:12px; padding:8px 12px; background:rgba(232,117,26,0.08); border:1px solid rgba(232,117,26,0.25); border-radius:8px; margin-bottom:10px;">
+      <div id="rfq-bulk-bar" style="display:none; align-items:center; gap:12px; padding:8px 12px; background:rgba(59,104,240,0.08); border:1px solid rgba(59,104,240,0.25); border-radius:10px; margin-bottom:10px;">
         <strong style="font-size:13px; color:var(--accent);"><span id="rfq-bulk-count">0 items</span> selected</strong>
         <button type="button" class="btn btn-ghost" style="font-size:12px;" onclick="deselectAllRfqRows()">Deselect all</button>
         <span style="margin-left:auto; display:flex; gap:8px;">
@@ -9105,16 +9096,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
       <!-- Combined Groups summary — visible whenever the workbook has
            1+ groups defined. Click "Manage" to see / delete them. -->
-      <div id="rfq-groups-bar" style="display:none; align-items:center; gap:10px; padding:7px 12px; background:rgba(107,147,255,0.07); border:1px solid rgba(107,147,255,0.25); border-radius:8px; margin-bottom:10px; font-size:12px;">
-        <span style="font-weight:700; color:#6b93ff; letter-spacing:0.03em; text-transform:uppercase; font-size:11px;">
-          <span id="rfq-groups-count">0</span> kit<span id="rfq-groups-plural">s</span>
+      <div id="rfq-groups-bar" style="display:none; align-items:center; gap:12px; padding:11px 14px; background:rgba(59,104,240,0.06); border:1px solid rgba(59,104,240,0.22); border-radius:12px; margin-bottom:12px; font-size:12.5px;">
+        <span style="display:inline-flex; align-items:center; font-weight:700; color:var(--accent); background:rgba(59,104,240,0.12); border-radius:999px; padding:3px 11px; font-size:11.5px; white-space:nowrap; flex-shrink:0;">
+          <span id="rfq-groups-count">0</span>&nbsp;kit<span id="rfq-groups-plural">s</span>
         </span>
-        <span style="color:var(--text-muted);">Each kit is counted &amp; priced by its kit quantity — not the sum of its items.</span>
+        <span style="color:var(--text-muted); min-width:0;">Kits bundle items (mailer + patch + stickers…) and are priced by <strong style="color:var(--text);">kit quantity</strong>, not the sum of their items.</span>
         <!-- Lines left outside a group are priced as their own full-price
              units and ADD to the order qty — the silent doubling that made
              a 500-unit kit quote as 1,000. -->
         <span id="rfq-ungrouped-warn" style="display:none; align-items:center; gap:6px; padding:2px 9px; border-radius:99px; background:rgba(234,179,8,0.16); color:#a16207; font-weight:700; font-size:11px;"></span>
-        <button type="button" class="btn btn-ghost" style="margin-left:auto; font-size:12px;" onclick="openManageRfqGroupsModal()">Manage</button>
+        <button type="button" class="btn btn-ghost" style="margin-left:auto; font-size:12px; flex-shrink:0; white-space:nowrap;" onclick="openManageRfqGroupsModal()">Manage kits</button>
       </div>
 
       <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
@@ -9167,7 +9158,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             <th style="padding:10px 14px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); border-bottom:1px solid var(--border); text-align:right;">LEAD TIME</th>
             <th style="border-bottom:1px solid var(--border);"></th>
           </tr>
-          <tr id="rfq-totals" style="border-top:2px solid var(--border); font-weight:700; background:rgba(232, 117, 26, 0.08);">
+          <tr id="rfq-totals" style="border-top:2px solid var(--border); font-weight:700; background:rgba(59,104,240,0.07);">
             <td id="rfq-totals-label" colspan="5" style="font-weight:700; color:#374151; padding-left:16px;">TOTALS</td>
             <td id="rfq-total-qty" style="color:#374151; font-weight:700; text-align:right;">—</td>
             <td id="rfq-total-rmb" style="color:#374151; font-weight:700; text-align:right;">—</td>
