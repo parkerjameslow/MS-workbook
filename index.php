@@ -7366,18 +7366,34 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     #view-pipeline .pl-card { flex: 0 0 auto; max-width: 100%; box-sizing: border-box; overflow: hidden; }
     #view-pipeline .pl-card .pl-prod-eta { flex-wrap: wrap; white-space: normal !important; max-width: 100%; }
 
-    /* No vertical PAGE scroll on the pipeline — DESKTOP ONLY. The board gets a
-       capped height and each column body scrolls inside it, so the toolbar +
-       column headers stay put. The board stays a normal block scroll container
-       (NOT a nested flex item) so overflow-x still scrolls horizontally. On
-       mobile this cap is skipped entirely: 100vh there includes the browser
-       chrome and the header is taller, so a fixed cap left a gray gap and cut
-       the columns short — mobile keeps the original natural-flow behavior. */
-    @media (min-width: 769px) {
-      #view-pipeline.active { max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow: hidden; }
-      #view-pipeline .crm-board { height: calc(100vh - 140px); height: calc(100dvh - 140px); min-height: 0; overflow-y: hidden; }
-      #view-pipeline .crm-column { height: 100%; min-height: 0; max-height: none; }
+    /* No vertical PAGE scroll on the pipeline. Instead of guessing the header +
+       toolbar heights with vh math (calc(100vh - 140px) etc.), fill the screen
+       with a FLEX CHAIN rooted at the content column: header is fixed, the view
+       + its container + the board grow to fill, each column body scrolls inside.
+       The old pixel math left a gray gap (or cut columns short) whenever those
+       heights differed from the guess — e.g. on the Surface Duo / foldables
+       where the header wraps taller and 100vh ≠ the visible area. :has() scopes
+       this to WHILE the board is showing, so every other view keeps page scroll;
+       if :has() is ever unsupported, the pipeline falls back to natural flow
+       (base .crm-board min-height:70dvh), which still works. Covers all widths. */
+    .app-content:has(> #view-pipeline.active) {
+      height: 100vh; height: 100dvh;
+      display: flex; flex-direction: column; overflow: hidden;
     }
+    .app-content:has(> #view-pipeline.active) > .app-header { flex: 0 0 auto; }
+    .app-content:has(> #view-pipeline.active) > #view-pipeline.active {
+      flex: 1 1 auto; min-height: 0;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .app-content:has(> #view-pipeline.active) > #view-pipeline.active > .container {
+      flex: 1 1 auto; min-height: 0;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .app-content:has(> #view-pipeline.active) .crm-board {
+      flex: 1 1 auto; min-height: 0;
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
     /* Dark/charcoal cards — sit "in front of" the watermark with a
        deep slate background, light text, and a soft outer shadow so
        they feel floating rather than docked. */
