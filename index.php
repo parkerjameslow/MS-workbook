@@ -58995,12 +58995,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
         <div class="oc-right-wrap">
           <div class="oc-grand-total">
-            <button onclick="event.stopPropagation(); openOrderAccountingModal('${id}')"
-              style="margin-bottom:10px; display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:8px; background:transparent; border:1px solid var(--accent); color:var(--accent); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;"
-              title="Client invoice details for accounting">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-              Accounting
-            </button>
+            ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
             <span class="oc-grand-label">Total</span>
             <span class="oc-grand-usd">${usdStr}</span>
             ${agPrice > 0 ? `<span style="font-size:12px; color:var(--text-muted); font-weight:700; margin-top:1px;">¥${(agPrice * _fxRate).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}</span>` : ''}
@@ -59718,12 +59713,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>
           <div class="oc-right-wrap">
             <div class="oc-grand-total">
-              <button onclick="event.stopPropagation(); openOrderAccountingModal('${id}')"
-                title="Open client invoice details for accounting — SKU, description, qty, client price per item (incl. margin + shipping) and totals"
-                style="margin-bottom:10px; display:inline-flex; align-items:center; gap:6px; background:var(--surface2); border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 12px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
-                Accounting
-              </button>
+              ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
               <span class="oc-grand-label">Total</span>
               <span class="oc-grand-usd">${usdStr}</span>
               ${agPrice > 0 ? `<span style="font-size:12px; color:var(--text-muted); font-weight:700; margin-top:1px;">¥${(agPrice * _fxRate).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}</span>` : ''}
@@ -60111,6 +60101,21 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // deliberately excluded. Reads the cached pricingClientLines written by
   // the Pricing render; falls back to the order's average unit price for
   // any workbook whose breakdown hasn't been cached yet.
+  // Accounting button for the order + production cards. Turns green with a
+  // check icon once a finalized invoice has been uploaded for the order.
+  function _orderAccountingBtn(id, hasInv) {
+    const fileIcon  = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>`;
+    const checkIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+    const col   = hasInv ? '#16a34a' : 'var(--accent)';
+    const bg    = hasInv ? 'rgba(22,163,74,0.10)' : 'var(--surface2)';
+    const title = hasInv ? 'Finalized invoice uploaded — click to view, replace, or review details' : 'Open client invoice details for accounting';
+    return `<button onclick="event.stopPropagation(); openOrderAccountingModal('${id}')"
+        title="${title}"
+        style="margin-bottom:10px; display:inline-flex; align-items:center; gap:6px; background:${bg}; border:1px solid ${col}; color:${col}; border-radius:8px; padding:6px 12px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;">
+        ${hasInv ? checkIcon : fileIcon}
+        Accounting
+      </button>`;
+  }
   function openOrderAccountingModal(orderId) {
     const o = orderData[orderId];
     if (!o) return;
@@ -60199,6 +60204,34 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const missingNote = anyMissing ? `<div style="margin:12px 0 0;font-size:12px;color:var(--text-muted);background:var(--surface2);border:1px dashed var(--border);border-radius:8px;padding:9px 12px;">Some lines use the order's average unit price. For the exact per-item price, open that workbook's Pricing tab once to cache its breakdown.</div>` : '';
     const thCss = a => `padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);text-align:${a};`;
 
+    // Finalized-invoice upload area for accounting (Kylie). When an invoice
+    // has been uploaded, show a green "uploaded" card with a View + Replace;
+    // otherwise a dropzone-style Choose-file prompt.
+    const inv = (o.accountingInvoice && o.accountingInvoice.url) ? o.accountingInvoice : null;
+    const invName = inv ? (inv.originalName || inv.filename || 'invoice') : '';
+    const invDate = (inv && inv.uploadedAt) ? new Date(inv.uploadedAt).toLocaleDateString('en-US', {year:'numeric', month:'short', day:'numeric'}) : '';
+    const invoiceSection = inv
+      ? `<div style="margin-top:22px;border:1px solid rgba(22,163,74,0.40);background:rgba(22,163,74,0.06);border-radius:12px;padding:14px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span style="flex-shrink:0;width:36px;height:36px;border-radius:9px;background:rgba(22,163,74,0.14);display:inline-flex;align-items:center;justify-content:center;color:#16a34a;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </span>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#15803d;">Finalized invoice uploaded</div>
+            <div style="font-size:13px;color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(invName)}${invDate ? ` <span style="color:var(--text-muted);font-weight:500;">· ${esc(invDate)}</span>` : ''}</div>
+          </div>
+          <a href="${esc(inv.url)}" target="_blank" rel="noopener" style="flex-shrink:0;padding:7px 14px;border-radius:8px;background:#16a34a;color:#fff;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;">View</a>
+          <button onclick="pickOrderInvoice('${orderId}')" style="flex-shrink:0;padding:7px 12px;border-radius:8px;background:transparent;border:1px solid var(--border);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;">Replace</button>
+        </div>`
+      : `<div style="margin-top:22px;border:1.5px dashed var(--border);border-radius:12px;padding:22px 16px;text-align:center;">
+          <div style="width:40px;height:40px;border-radius:10px;background:rgba(99,102,241,0.10);display:inline-flex;align-items:center;justify-content:center;color:var(--accent);margin-bottom:10px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          </div>
+          <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:3px;">Upload the finalized invoice</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;max-width:460px;margin-left:auto;margin-right:auto;">Once accounting creates the client invoice, upload it here (PDF, image, or doc). The Accounting button will show a green check.</div>
+          <button onclick="pickOrderInvoice('${orderId}')" style="padding:9px 18px;border-radius:8px;background:var(--accent);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;">Choose file…</button>
+          <div id="order-invoice-upload-status" style="margin-top:10px;font-size:12px;color:var(--text-muted);"></div>
+        </div>`;
+
     let ov = document.getElementById('modal-order-accounting');
     if (!ov) {
       ov = document.createElement('div');
@@ -60235,6 +60268,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <span style="font-size:20px;font-weight:800;color:var(--text);white-space:nowrap;">${m2(grand)} <span style="font-size:11px;font-weight:400;color:var(--text-muted);">USD</span></span>
           </div>` : ''}
           ${missingNote}
+          ${invoiceSection}
         </div>
       </div>`;
     ov.classList.add('open');
@@ -60242,6 +60276,51 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function closeOrderAccountingModal() {
     const ov = document.getElementById('modal-order-accounting');
     if (ov) ov.classList.remove('open');
+  }
+
+  // Finalized-invoice file picker + upload for the Accounting modal.
+  function pickOrderInvoice(orderId) {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.heif,.doc,.docx,.xls,.xlsx,.csv,.txt,.rtf,application/pdf,image/*';
+    inp.addEventListener('change', (e) => {
+      const f = (e.target.files || [])[0];
+      if (f) uploadOrderInvoice(orderId, f);
+    });
+    inp.click();
+  }
+  async function uploadOrderInvoice(orderId, file) {
+    const o = orderData[orderId];
+    if (!o) return;
+    const statusEl = document.getElementById('order-invoice-upload-status');
+    if (statusEl) { statusEl.style.color = 'var(--text-muted)'; statusEl.textContent = `Uploading ${file.name}…`; }
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('order_id', String(orderId));
+    try {
+      const res = await fetch('api.php?action=upload_order_invoice', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data && data.success) {
+        o.accountingInvoice = {
+          url: data.url, filename: data.filename,
+          originalName: data.originalName || file.name,
+          uploadedAt: new Date().toISOString(),
+        };
+        saveOrders();
+        // Refresh whichever order list is open so the Accounting button
+        // picks up its green check, then re-render the modal to the
+        // uploaded state.
+        try { if (typeof renderFulfillmentList === 'function' && location.hash.indexOf('#/fulfillment') === 0) renderFulfillmentList(); } catch (_) {}
+        try { if (typeof renderOrdersList === 'function' && location.hash.indexOf('#/orders') === 0) renderOrdersList(); } catch (_) {}
+        openOrderAccountingModal(orderId);
+        if (typeof showToast === 'function') showToast('Finalized invoice uploaded');
+      } else {
+        if (statusEl) { statusEl.style.color = 'var(--danger, #dc2626)'; statusEl.textContent = (data && data.error) ? data.error : 'Upload failed.'; }
+      }
+    } catch (err) {
+      console.warn('upload_order_invoice:', err);
+      if (statusEl) { statusEl.style.color = 'var(--danger, #dc2626)'; statusEl.textContent = 'Upload failed — see console.'; }
+    }
   }
 
   function renderOrderDetail(id) {

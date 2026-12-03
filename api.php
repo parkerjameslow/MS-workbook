@@ -7050,6 +7050,41 @@ switch ($action) {
         }
         break;
 
+    case 'upload_order_invoice':
+        // Finalized client invoice uploaded by accounting (Kylie) from the
+        // order Accounting modal. Stored per-order under uploads/invoices/.
+        // The frontend records the returned url on the order so the
+        // Accounting button can show a green check once one exists.
+        if (empty($_FILES['file']) || !isset($_POST['order_id']) || $_POST['order_id'] === '') {
+            echo json_encode(['success' => false, 'error' => 'file and order_id required']);
+            break;
+        }
+        $orderId = preg_replace('/[^A-Za-z0-9_\-]/', '', (string)$_POST['order_id']);
+        if ($orderId === '') { echo json_encode(['success' => false, 'error' => 'bad order_id']); break; }
+        $file = $_FILES['file'];
+        $origName = isset($file['name']) ? $file['name'] : '';
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        $allowed = ['pdf','png','jpg','jpeg','webp','gif','heic','heif','doc','docx','xls','xlsx','csv','txt','rtf'];
+        if (!in_array($ext, $allowed)) {
+            echo json_encode(['success' => false, 'error' => "Unsupported file type: .{$ext}"]);
+            break;
+        }
+        if ($file['size'] > 100 * 1024 * 1024) {
+            echo json_encode(['success' => false, 'error' => 'File too large (max 100MB)']);
+            break;
+        }
+        $uploadDir = __DIR__ . '/uploads/invoices/' . $orderId . '/';
+        if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+        $filename = uniqid() . '_' . time() . '.' . $ext;
+        $filepath = $uploadDir . $filename;
+        if (move_uploaded_file($file['tmp_name'], $filepath)) {
+            $url = 'uploads/invoices/' . $orderId . '/' . $filename;
+            echo json_encode(['success' => true, 'url' => $url, 'filename' => $filename, 'originalName' => $origName]);
+        } else {
+            echo json_encode(['success' => false, 'error' => 'Upload failed']);
+        }
+        break;
+
     case 'upload_art_chunk': {
         // One piece of a chunked art upload. The host caps a single request
         // body at ~256MB (LiteSpeed), so the frontend slices big files into
