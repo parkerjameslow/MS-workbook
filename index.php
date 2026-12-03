@@ -113,6 +113,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       }
     })();
   </script>
+  <!-- Workbook UI design standard (DESIGN.md). Loaded BEFORE the inline
+       <style> so the app's theme blocks below can map its --wb-* tokens to
+       the live light/dark palette (they're light-only in the file itself). -->
+  <link rel="stylesheet" href="workbook-ui.css?v=<?= (int)$_msBuildId ?>">
   <style>
     /* ── Reset & Variables ───────────────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -141,8 +145,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       --border:      #3a3f5c;
       --text:        #f0f1f5;
       --text-muted:  #9ba3c0;
-      --accent:      #6b93ff;
-      --accent-glow: rgba(107,147,255,0.18);
+      --accent:      #818CF8;
+      --accent-glow: rgba(129,140,248,0.18);
       --karen-label: #a0bdff;
       --filled-bg:    rgba(52,211,153,0.14);
       --filled-border:rgba(52,211,153,0.40);
@@ -157,6 +161,35 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       --sidebar-btn: #E8751A;
       --header-title: #E8751A;
       --product-name-color: #E8751A;
+
+      /* ── Design-standard tokens (DESIGN.md) mapped to the DARK palette so
+           workbook-ui.css .wb-* components follow the theme. Neutrals alias
+           the app's live tokens; accent/semantic get dark-appropriate tints. */
+      --wb-bg: var(--bg);
+      --wb-surface: var(--surface);
+      --wb-subtle: var(--surface2);
+      --wb-sidebar: var(--surface2);
+      --wb-hover: var(--surface2);
+      --wb-row-hover: var(--surface2);
+      --wb-border: var(--border);
+      --wb-border-soft: var(--border);
+      --wb-divider: var(--border);
+      --wb-text: var(--text);
+      --wb-text-2: var(--text);
+      --wb-muted: var(--text-muted);
+      --wb-faint: var(--text-muted);
+      --wb-accent: var(--accent);
+      --wb-accent-hover: #a5b4fc;
+      --wb-accent-soft: rgba(129,140,248,0.16);
+      --wb-accent-soft-hover: rgba(129,140,248,0.26);
+      --wb-accent-tint: rgba(129,140,248,0.09);
+      --wb-focus: var(--accent);
+      --wb-focus-ring: 0 0 0 3px rgba(129,140,248,0.22);
+      --wb-success: #4ade80;  --wb-success-bg: rgba(34,197,94,0.16);   --wb-success-dot: #22c55e;
+      --wb-warning: #fbbf24;  --wb-warning-text: #fbbf24; --wb-warning-bg: rgba(217,119,6,0.20);  --wb-warning-dot: #d97706;
+      --wb-waiting: #d8b4fe;  --wb-waiting-bg: rgba(126,34,206,0.26);  --wb-waiting-dot: #a855f7;
+      --wb-danger:  #fb7185;  --wb-danger-bg: rgba(220,38,38,0.20);    --wb-danger-dot: #ef4444;
+      --wb-shadow-card: 0 1px 2px rgba(0,0,0,0.3);
     }
 
     [data-theme="light"] {
@@ -166,8 +199,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       --border:      #d0d6e8;
       --text:        #1a1d2e;
       --text-muted:  #6b7494;
-      --accent:      #3b68f0;
-      --accent-glow: rgba(59,104,240,0.1);
+      --accent:      #4F46E5;
+      --accent-glow: rgba(79,70,229,0.10);
       --karen-label: #3a6ae0;
       --filled-bg:    rgba(40,180,90,0.07);
       --filled-border:rgba(40,170,85,0.25);
@@ -178,12 +211,41 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       --sidebar-btn: #4A4A4A;
       --header-title: #4A4A4A;
       --product-name-color: #4A4A4A;
+
+      /* ── Design-standard tokens (DESIGN.md) for the LIGHT palette. Neutrals
+           alias the app's live light tokens; accent/semantic use the standard's
+           light values. */
+      --wb-bg: var(--bg);
+      --wb-surface: var(--surface);
+      --wb-subtle: var(--surface2);
+      --wb-sidebar: var(--surface2);
+      --wb-hover: #F3F4F6;
+      --wb-row-hover: #F5F6F8;
+      --wb-border: var(--border);
+      --wb-border-soft: #EEF0F3;
+      --wb-divider: #F0F1F3;
+      --wb-text: var(--text);
+      --wb-text-2: var(--text-2, #374151);
+      --wb-muted: var(--text-muted);
+      --wb-faint: #9CA3AF;
+      --wb-accent: var(--accent);
+      --wb-accent-hover: #4338CA;
+      --wb-accent-soft: #EEF2FF;
+      --wb-accent-soft-hover: #E0E7FF;
+      --wb-accent-tint: #F5F7FF;
+      --wb-focus: #A5B4FC;
+      --wb-focus-ring: 0 0 0 3px rgba(99,102,241,0.15);
+      --wb-success: #15803D;  --wb-success-bg: #DCFCE7;  --wb-success-dot: #16A34A;
+      --wb-warning: #92400E;  --wb-warning-text: #B45309; --wb-warning-bg: #FEF3C7; --wb-warning-dot: #D97706;
+      --wb-waiting: #6B21A8;  --wb-waiting-bg: #F3E8FF;  --wb-waiting-dot: #7E22CE;
+      --wb-danger:  #B91C1C;  --wb-danger-bg: #FEE2E2;   --wb-danger-dot: #DC2626;
+      --wb-shadow-card: 0 1px 2px rgba(17,24,39,0.04);
     }
 
     body {
       background: var(--bg);
       color: var(--text);
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
       font-size: 14px;
       line-height: 1.6;
       min-height: 100vh;
