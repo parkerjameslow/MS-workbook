@@ -15458,22 +15458,58 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   // uploads/clients/{id}/ via the upload_client_logo endpoint, which
   // writes clients.logo_url so every avatar surface (sidebar, search,
   // card) picks up the new image on the next render.
-  async function uploadClientLogoFor(clientName, file) {
+  // Normalize the server's logo_variants (JSON string or object) into a
+  // stable 4-key object. The legacy single logo_url seeds the primary slot
+  // so clients that already have one logo show it in the Primary position.
+  const _CLIENT_LOGO_SLOTS = ['primary','primaryBw','secondary','secondaryBw'];
+  function _parseClientLogoVariants(raw, legacyUrl) {
+    let v = {};
+    if (raw && typeof raw === 'string') { try { const d = JSON.parse(raw); if (d && typeof d === 'object') v = d; } catch (_) {} }
+    else if (raw && typeof raw === 'object') { v = raw; }
+    const out = { primary:'', primaryBw:'', secondary:'', secondaryBw:'' };
+    _CLIENT_LOGO_SLOTS.forEach(k => { if (v[k]) out[k] = v[k]; });
+    if (!out.primary && legacyUrl) out.primary = legacyUrl;
+    return out;
+  }
+
+  // Apply a {variants} payload from the server onto local state, and refresh
+  // the UI. The PRIMARY slot drives the avatar, so a primary change does a
+  // full card re-render (avatar + sidebar); other slots just repaint the
+  // logo card in place so the dark-preview toggle state is preserved.
+  function _applyClientLogoResult(clientName, slot, data) {
+    if (!clientDetails[clientName]) clientDetails[clientName] = {};
+    const cdl = clientDetails[clientName];
+    const base = { primary:'', primaryBw:'', secondary:'', secondaryBw:'' };
+    if (data && data.variants && typeof data.variants === 'object') {
+      cdl.logo_variants = Object.assign(base, data.variants);
+    } else {
+      cdl.logo_variants = Object.assign(base, cdl.logo_variants || {});
+      cdl.logo_variants[slot] = (data && data.url) ? data.url : '';
+    }
+    cdl.logo_url = cdl.logo_variants.primary || '';
+    if (slot === 'primary') {
+      if (typeof renderClientDetailCard === 'function') renderClientDetailCard(clientName);
+      if (typeof rebuildSidebar === 'function') rebuildSidebar();
+    } else {
+      _renderClientLogoSpot(clientName);
+    }
+  }
+
+  async function uploadClientLogoFor(clientName, file, slot) {
     if (!file) return;
+    slot = _CLIENT_LOGO_SLOTS.includes(slot) ? slot : 'primary';
     const cd = clientDetails[clientName] || {};
     const cid = cd.id || dbClientMap[clientName];
     if (!cid) { alert('Client not loaded yet — try again in a moment.'); return; }
     const fd = new FormData();
     fd.append('file', file);
     fd.append('client_id', cid);
+    fd.append('slot', slot);
     try {
       const res = await fetch('api.php?action=upload_client_logo', { method: 'POST', body: fd });
       const data = await res.json();
       if (data.success) {
-        if (!clientDetails[clientName]) clientDetails[clientName] = {};
-        clientDetails[clientName].logo_url = data.url;
-        if (typeof renderClientDetailCard === 'function') renderClientDetailCard(clientName);
-        if (typeof rebuildSidebar === 'function') rebuildSidebar();
+        _applyClientLogoResult(clientName, slot, data);
       } else {
         alert(`Logo upload failed: ${data.error || 'unknown error'}`);
       }
@@ -15483,30 +15519,31 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
   }
 
-  function pickClientLogo(clientName) {
+  function pickClientLogo(clientName, slot) {
     // Build a one-off file picker so we don't need a hidden <input> in
-    // the DOM at all times — the avatar overlay button calls this.
+    // the DOM at all times — the avatar overlay + each logo tile call this.
+    slot = _CLIENT_LOGO_SLOTS.includes(slot) ? slot : 'primary';
     const inp = document.createElement('input');
     inp.type = 'file';
-    inp.accept = '.jpg,.jpeg,.png,.gif,.webp,.svg,image/*';
+    inp.accept = '.jpg,.jpeg,.png,.gif,.webp,.svg,.pdf,image/*';
     inp.addEventListener('change', (e) => {
       const f = (e.target.files || [])[0];
-      if (f) uploadClientLogoFor(clientName, f);
+      if (f) uploadClientLogoFor(clientName, f, slot);
     });
     inp.click();
   }
 
-  async function removeClientLogoFor(clientName) {
+  async function removeClientLogoFor(clientName, slot) {
+    slot = _CLIENT_LOGO_SLOTS.includes(slot) ? slot : 'primary';
     const cd = clientDetails[clientName] || {};
     const cid = cd.id || dbClientMap[clientName];
     if (!cid) return;
-    if (!confirm(`Remove ${clientName}'s logo?`)) return;
+    const _lbl = { primary:'primary logo', primaryBw:'primary B/W logo', secondary:'secondary logo', secondaryBw:'secondary B/W logo' }[slot] || 'logo';
+    if (!confirm(`Remove ${clientName}'s ${_lbl}?`)) return;
     try {
-      const res = await apiCall('delete_client_logo', { client_id: cid });
+      const res = await apiCall('delete_client_logo', { client_id: cid, slot });
       if (res && res.success) {
-        if (clientDetails[clientName]) clientDetails[clientName].logo_url = '';
-        if (typeof renderClientDetailCard === 'function') renderClientDetailCard(clientName);
-        if (typeof rebuildSidebar === 'function') rebuildSidebar();
+        _applyClientLogoResult(clientName, slot, res);
       }
     } catch (err) { console.warn('delete_client_logo:', err); }
   }
@@ -26967,7 +27004,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         // Per-client logo URL — set via the edit-pencil overlay on
         // the client detail card avatar. Preferred over the legacy
         // per-workbook clientLogo by getClientLogo().
-        logo_url:            c.logo_url || ''
+        logo_url:            c.logo_url || '',
+        // Four brand-logo variants (primary / primary B/W / secondary /
+        // secondary B/W). Parsed from the server's logo_variants JSON; the
+        // legacy single logo_url seeds the primary slot for back-compat.
+        logo_variants:       _parseClientLogoVariants(c.logo_variants, c.logo_url)
       };
     });
 
@@ -36383,31 +36424,85 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // section on the client detail page. Reuses the existing per-client logo
   // (clients.logo_url) + its upload/remove endpoints, so this image and the
   // avatar everywhere stay the same picture.
+  // "Preview on dark" toggle state for the client logo card — client-side
+  // only, module-scoped so it survives a lightweight spot re-render.
+  let _clientLogoPreviewDark = false;
+  // Repaint just the logo card (preserves the dark-preview toggle) without a
+  // full client-card re-render. The stable wrapper is #client-image-wrap.
+  function _renderClientLogoSpot(clientName) {
+    const el = document.getElementById('client-image-wrap');
+    if (el && typeof _clientImageSpotHtml === 'function') el.innerHTML = _clientImageSpotHtml(clientName, clientDetails[clientName] || {});
+  }
+  function _toggleClientLogoPreview(clientName) {
+    _clientLogoPreviewDark = !_clientLogoPreviewDark;
+    _renderClientLogoSpot(clientName);
+  }
+
+  // Client brand logos — four variants (primary / primary B/W / secondary /
+  // secondary B/W). Each tile is its own upload target and reuses the
+  // per-client logo endpoints (slot-aware). The PRIMARY slot still drives
+  // every avatar via clients.logo_url, so this card and the avatar stay in
+  // sync. A "Preview on dark" toggle swaps the transparent-checkerboard
+  // backing for a dark one so B/W-on-dark can be checked.
   function _clientImageSpotHtml(clientName, d) {
     d = d || clientDetails[clientName] || {};
-    const url = d.logo_url || '';
     const encN = encodeURIComponent(clientName);
     const escA = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    if (url) {
-      return `<div class="section-card" style="margin-bottom:14px; padding:16px 18px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
-          <span class="section-title">Logo / Image</span>
-          <span style="display:flex; gap:8px;">
-            <button type="button" onclick="pickClientLogo(decodeURIComponent('${encN}'))" style="padding:5px 11px; border-radius:7px; background:transparent; color:var(--accent); border:1px solid var(--accent); font-size:11px; font-weight:700; cursor:pointer; font-family:inherit;">Change</button>
-            <button type="button" onclick="removeClientLogoFor(decodeURIComponent('${encN}'))" style="padding:5px 11px; border-radius:7px; background:transparent; color:var(--text-muted); border:1px solid var(--border); font-size:11px; font-weight:700; cursor:pointer; font-family:inherit;">Remove</button>
-          </span>
-        </div>
-        <div style="display:flex; justify-content:center; padding:12px; background:var(--surface2); border:1px solid var(--border); border-radius:10px;">
-          <img src="${escA(url)}" alt="${escA(clientName)} logo" style="max-width:100%; max-height:170px; object-fit:contain; border-radius:6px;" />
+    const v = d.logo_variants || { primary: d.logo_url || '', primaryBw:'', secondary:'', secondaryBw:'' };
+    const SLOTS = [
+      { key:'primary',     title:'Primary logo',    sub:'Full colour',                 up:'Upload primary' },
+      { key:'primaryBw',   title:'Primary · B/W',   sub:'One colour, black and white', up:'Upload B/W primary' },
+      { key:'secondary',   title:'Secondary logo',  sub:'Full colour',                 up:'Upload secondary' },
+      { key:'secondaryBw', title:'Secondary · B/W', sub:'One colour, black and white', up:'Upload B/W secondary' },
+    ];
+    const have = SLOTS.filter(s => v[s.key]).length;
+    const dark = !!_clientLogoPreviewDark;
+    // Transparent-checkerboard (light) vs solid dark backing for the preview.
+    const checker = 'background-color:#ffffff; background-image:linear-gradient(45deg,#e6e8ee 25%,transparent 25%),linear-gradient(-45deg,#e6e8ee 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e6e8ee 75%),linear-gradient(-45deg,transparent 75%,#e6e8ee 75%); background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0;';
+    const tileBg = dark ? 'background:#0f172a;' : checker;
+
+    const tiles = SLOTS.map(s => {
+      const url = v[s.key] || '';
+      const isPdf = /\.pdf($|\?)/i.test(url);
+      const preview = url
+        ? (isPdf
+            ? `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;color:${dark ? '#e2e8f0' : '#334155'};"><span style="font-size:22px;line-height:1;">📄</span><span style="font-size:11px;font-weight:800;letter-spacing:0.04em;">PDF</span></div>`
+            : `<img src="${escA(url)}" alt="${escA(s.title)}" style="max-width:100%;max-height:92px;object-fit:contain;" />`)
+        : `<div style="display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;">
+             <span style="width:34px;height:34px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--accent);box-shadow:0 1px 2px rgba(0,0,0,0.06);">
+               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M5 12l7-7 7 7"/></svg>
+             </span>
+             <span style="font-size:12px;font-weight:700;color:var(--text);">${escA(s.up)}</span>
+             <span style="font-size:10.5px;color:var(--text-muted);">SVG, PNG or PDF</span>
+           </div>`;
+      const pill = url
+        ? `<button type="button" onclick="event.stopPropagation(); removeClientLogoFor(decodeURIComponent('${encN}'),'${s.key}')" title="Remove this logo" style="font-size:10px;font-weight:700;color:var(--danger);background:transparent;border:1px solid var(--border);border-radius:999px;padding:2px 9px;cursor:pointer;font-family:inherit;white-space:nowrap;">Remove</button>`
+        : `<span style="font-size:10px;font-weight:700;color:var(--text-muted);background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:3px 9px;white-space:nowrap;">Missing</span>`;
+      return `<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;background:var(--surface);">
+        <div onclick="pickClientLogo(decodeURIComponent('${encN}'),'${s.key}')" title="${url ? 'Click to replace' : 'Click to upload'}" style="${tileBg}min-height:122px;display:flex;align-items:center;justify-content:center;padding:14px;cursor:pointer;border-bottom:1px solid var(--border);">${preview}</div>
+        <div style="padding:9px 11px;display:flex;align-items:center;gap:8px;">
+          <div style="min-width:0;flex:1 1 auto;">
+            <div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escA(s.title)}</div>
+            <div style="font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escA(s.sub)}</div>
+          </div>
+          ${pill}
         </div>
       </div>`;
-    }
+    }).join('');
+
     return `<div class="section-card" style="margin-bottom:14px; padding:16px 18px;">
-      <div style="margin-bottom:10px;"><span class="section-title">Logo / Image</span></div>
-      <button type="button" onclick="pickClientLogo(decodeURIComponent('${encN}'))" title="Upload a logo or image for this client" style="width:100%; padding:26px 16px; border-radius:10px; background:var(--surface2); border:1.5px dashed var(--border); color:var(--text-muted); font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; display:flex; flex-direction:column; align-items:center; gap:6px;">
-        <span style="font-size:24px; line-height:1;">＋</span>
-        <span>Upload a logo / image</span>
-      </button>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:4px;">
+        <span class="section-title">Logo / Image</span>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-size:12px;color:var(--text-muted);white-space:nowrap;">
+          <input type="checkbox" ${dark ? 'checked' : ''} onchange="_toggleClientLogoPreview(decodeURIComponent('${encN}'))" style="position:absolute;opacity:0;width:0;height:0;" />
+          <span style="position:relative;width:34px;height:19px;border-radius:999px;background:${dark ? 'var(--accent)' : 'var(--border)'};transition:background .15s;display:inline-block;flex-shrink:0;">
+            <span style="position:absolute;top:2px;left:${dark ? '17px' : '2px'};width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,0.3);"></span>
+          </span>
+          Preview on dark
+        </label>
+      </div>
+      <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:12px;">${have} of 4 uploaded · primary, secondary &amp; B/W versions</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">${tiles}</div>
     </div>`;
   }
 

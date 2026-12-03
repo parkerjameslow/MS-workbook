@@ -179,6 +179,12 @@ try {
 try {
     $pdo->exec("ALTER TABLE clients ADD COLUMN logo_url VARCHAR(500) DEFAULT NULL");
 } catch (PDOException $e) { /* column already exists */ }
+// Four brand-logo variants (primary / primary B/W / secondary / secondary B/W)
+// stored as a JSON blob {primary, primaryBw, secondary, secondaryBw}. logo_url
+// above continues to mirror the PRIMARY so every avatar surface is untouched.
+try {
+    $pdo->exec("ALTER TABLE clients ADD COLUMN logo_variants TEXT DEFAULT NULL");
+} catch (PDOException $e) { /* column already exists */ }
 try {
     $pdo->exec("ALTER TABLE clients ADD COLUMN email VARCHAR(255) DEFAULT NULL");
 } catch (PDOException $e) { /* column already exists */ }
@@ -6815,50 +6821,77 @@ switch ($action) {
         break;
 
     case 'upload_client_logo':
-        // Per-client logo upload — saves under uploads/clients/{id}/
-        // and writes the URL onto clients.logo_url so every avatar
-        // surface (sidebar, search, card) picks it up via the same
-        // getClientLogo() helper.
+        // Per-client brand logo upload. Four variants are supported via the
+        // `slot` field: primary | primaryBw | secondary | secondaryBw. Each
+        // slot's URL is kept in the clients.logo_variants JSON blob; the
+        // PRIMARY slot is also mirrored onto clients.logo_url so every avatar
+        // surface (sidebar, search, card) keeps picking it up via the same
+        // getClientLogo() helper — nothing about the avatar changes.
         if (empty($_FILES['file']) || empty($_POST['client_id'])) {
             echo json_encode(['success' => false, 'error' => 'file and client_id required']);
             break;
         }
-        $cid = intval($_POST['client_id']);
+        $cid  = intval($_POST['client_id']);
+        $slot = $_POST['slot'] ?? 'primary';
+        $validSlots = ['primary','primaryBw','secondary','secondaryBw'];
+        if (!in_array($slot, $validSlots, true)) $slot = 'primary';
         $file = $_FILES['file'];
         $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $allowed = ['jpg','jpeg','png','gif','webp','svg'];
+        $allowed = ['jpg','jpeg','png','gif','webp','svg','pdf'];
         if (!in_array($ext, $allowed)) {
-            echo json_encode(['success' => false, 'error' => 'Logo must be an image (jpg, png, gif, webp, svg)']);
+            echo json_encode(['success' => false, 'error' => 'Logo must be SVG, PNG, JPG, GIF, WEBP or PDF']);
             break;
         }
-        if ($file['size'] > 5 * 1024 * 1024) {
-            echo json_encode(['success' => false, 'error' => 'Logo too large (max 5MB)']);
+        if ($file['size'] > 10 * 1024 * 1024) {
+            echo json_encode(['success' => false, 'error' => 'Logo too large (max 10MB)']);
             break;
         }
         $uploadDir = __DIR__ . '/uploads/clients/' . $cid . '/';
         if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
-        $filename = 'logo_' . uniqid() . '_' . time() . '.' . $ext;
+        $filename = 'logo_' . $slot . '_' . uniqid() . '_' . time() . '.' . $ext;
         $filepath = $uploadDir . $filename;
-        if (move_uploaded_file($file['tmp_name'], $filepath)) {
-            $url = 'uploads/clients/' . $cid . '/' . $filename;
-            // Delete the OLD logo file if there was one — avoids stranded
-            // images piling up in uploads/clients/{id}/ over time.
-            try {
-                $old = $pdo->prepare("SELECT logo_url FROM clients WHERE id = ?");
-                $old->execute([$cid]);
-                $prev = $old->fetchColumn();
-                if ($prev) {
-                    $prevPath = __DIR__ . '/' . $prev;
-                    if (file_exists($prevPath) && strpos(realpath($prevPath), realpath(__DIR__ . '/uploads/clients/')) === 0) {
-                        @unlink($prevPath);
-                    }
-                }
-            } catch (PDOException $e) { /* logo_url column not there yet; skip */ }
-            $pdo->prepare("UPDATE clients SET logo_url = ? WHERE id = ?")->execute([$url, $cid]);
-            echo json_encode(['success' => true, 'url' => $url]);
-        } else {
+        if (!move_uploaded_file($file['tmp_name'], $filepath)) {
             echo json_encode(['success' => false, 'error' => 'Upload failed']);
+            break;
         }
+        $url = 'uploads/clients/' . $cid . '/' . $filename;
+        // Load the current state so we merge into (not clobber) the other
+        // slots, and can delete the file that previously held THIS slot.
+        $curLogoUrl = null; $variants = [];
+        try {
+            $cur = $pdo->prepare("SELECT logo_url, logo_variants FROM clients WHERE id = ?");
+            $cur->execute([$cid]);
+            $crow = $cur->fetch();
+            if ($crow) {
+                $curLogoUrl = $crow['logo_url'] ?? null;
+                if (!empty($crow['logo_variants'])) {
+                    $dec = json_decode($crow['logo_variants'], true);
+                    if (is_array($dec)) $variants = $dec;
+                }
+            }
+        } catch (PDOException $e) {
+            // logo_variants column missing (pre-migration) — fall back below.
+            try { $o = $pdo->prepare("SELECT logo_url FROM clients WHERE id = ?"); $o->execute([$cid]); $curLogoUrl = $o->fetchColumn() ?: null; } catch (PDOException $e2) {}
+        }
+        // Seed the primary slot from the legacy single logo so uploading a
+        // secondary/B&W never drops an existing primary.
+        if (empty($variants['primary']) && $curLogoUrl) $variants['primary'] = $curLogoUrl;
+        // Remove the file that previously occupied this slot (avoid orphans).
+        $base = realpath(__DIR__ . '/uploads/clients/');
+        if (!empty($variants[$slot])) {
+            $oldPath = __DIR__ . '/' . $variants[$slot];
+            $rp = file_exists($oldPath) ? realpath($oldPath) : false;
+            if ($rp && $base && strpos($rp, $base) === 0) @unlink($oldPath);
+        }
+        $variants[$slot] = $url;
+        $logoUrl = !empty($variants['primary']) ? $variants['primary'] : $curLogoUrl;
+        try {
+            $pdo->prepare("UPDATE clients SET logo_url = ?, logo_variants = ? WHERE id = ?")
+                ->execute([$logoUrl, json_encode($variants), $cid]);
+        } catch (PDOException $e) {
+            $pdo->prepare("UPDATE clients SET logo_url = ? WHERE id = ?")->execute([$logoUrl, $cid]);
+        }
+        echo json_encode(['success' => true, 'url' => $url, 'slot' => $slot, 'variants' => $variants]);
         break;
 
     case 'delete_client_logo':
@@ -6866,18 +6899,41 @@ switch ($action) {
             echo json_encode(['success' => false, 'error' => 'client_id required']);
             break;
         }
-        $cid = intval($input['client_id']);
-        $stmt = $pdo->prepare("SELECT logo_url FROM clients WHERE id = ?");
-        $stmt->execute([$cid]);
-        $prev = $stmt->fetchColumn();
-        if ($prev) {
-            $prevPath = __DIR__ . '/' . $prev;
-            if (file_exists($prevPath) && strpos(realpath($prevPath), realpath(__DIR__ . '/uploads/clients/')) === 0) {
-                @unlink($prevPath);
+        $cid  = intval($input['client_id']);
+        $slot = $input['slot'] ?? 'primary';
+        $validSlots = ['primary','primaryBw','secondary','secondaryBw'];
+        if (!in_array($slot, $validSlots, true)) $slot = 'primary';
+        $curLogoUrl = null; $variants = [];
+        try {
+            $cur = $pdo->prepare("SELECT logo_url, logo_variants FROM clients WHERE id = ?");
+            $cur->execute([$cid]);
+            $crow = $cur->fetch();
+            if ($crow) {
+                $curLogoUrl = $crow['logo_url'] ?? null;
+                if (!empty($crow['logo_variants'])) {
+                    $dec = json_decode($crow['logo_variants'], true);
+                    if (is_array($dec)) $variants = $dec;
+                }
             }
+        } catch (PDOException $e) {
+            try { $o = $pdo->prepare("SELECT logo_url FROM clients WHERE id = ?"); $o->execute([$cid]); $curLogoUrl = $o->fetchColumn() ?: null; } catch (PDOException $e2) {}
         }
-        $pdo->prepare("UPDATE clients SET logo_url = NULL WHERE id = ?")->execute([$cid]);
-        echo json_encode(['success' => true]);
+        if (empty($variants['primary']) && $curLogoUrl) $variants['primary'] = $curLogoUrl;
+        $base = realpath(__DIR__ . '/uploads/clients/');
+        if (!empty($variants[$slot])) {
+            $oldPath = __DIR__ . '/' . $variants[$slot];
+            $rp = file_exists($oldPath) ? realpath($oldPath) : false;
+            if ($rp && $base && strpos($rp, $base) === 0) @unlink($oldPath);
+        }
+        unset($variants[$slot]);
+        $logoUrl = !empty($variants['primary']) ? $variants['primary'] : null;
+        try {
+            $pdo->prepare("UPDATE clients SET logo_url = ?, logo_variants = ? WHERE id = ?")
+                ->execute([$logoUrl, json_encode($variants), $cid]);
+        } catch (PDOException $e) {
+            $pdo->prepare("UPDATE clients SET logo_url = ? WHERE id = ?")->execute([$logoUrl, $cid]);
+        }
+        echo json_encode(['success' => true, 'slot' => $slot, 'variants' => $variants]);
         break;
 
     case 'upload_art_file':
