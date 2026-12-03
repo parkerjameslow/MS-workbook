@@ -10294,6 +10294,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <!-- ── Card: Delivered Cost Summary ── -->
   <div class="section-card" data-section="pricing-summary">
     <div class="section-header" style="display:flex; align-items:center; gap:8px;">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
       <span class="section-title">Delivered Cost Summary</span>
       <span class="section-presence-bar" data-section-bar="pricing-summary" onclick="event.stopPropagation()"></span>
     </div>
@@ -10629,6 +10630,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <div id="wb-tab-quote" class="wb-tab-content" style="display:none!important">
   <div class="section-card" data-section="quote">
     <div class="section-header" style="display:flex; justify-content:space-between; align-items:center;">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
       <span class="section-title">Quote for Client</span>
       <span class="section-presence-bar" data-section-bar="quote" onclick="event.stopPropagation()" style="margin-left:auto; margin-right:8px;"></span>
       <button class="email-quote-btn" onclick="emailQuote()" title="Email Quote">
@@ -10689,6 +10691,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <div id="wb-tab-art" class="wb-tab-content">
   <div class="section-card" data-section="art">
     <div class="section-header" style="display:flex; align-items:center; gap:8px;">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></span>
       <span class="section-title">Art</span>
       <span class="section-presence-bar" data-section-bar="art" onclick="event.stopPropagation()"></span>
       <button type="button" id="art-send-update-btn" class="btn btn-primary" onclick="event.stopPropagation(); openArtUpdatePreview()" disabled
@@ -10759,6 +10762,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        (dashed, muted, disabled controls) so it never reads as functional. -->
   <div class="section-card" data-section="qc" style="border-style:dashed; opacity:0.92;">
     <div class="section-header" style="display:flex; align-items:center; gap:8px;">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span>
       <span class="section-title">Quality Control</span>
       <span style="font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:#6b93ff; background:rgba(107,147,255,0.12); border:1px solid rgba(107,147,255,0.30); border-radius:99px; padding:2px 8px;">Coming soon</span>
     </div>
@@ -10804,6 +10808,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <div id="wb-tab-invoice" class="wb-tab-content" style="display:none!important">
   <div class="section-card" data-section="invoice">
     <div class="section-header" style="display:flex; align-items:center; gap:8px;">
+      <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="10" y2="13"/></svg></span>
       <span class="section-title">Office Invoice</span>
       <span class="section-presence-bar" data-section-bar="invoice" onclick="event.stopPropagation()"></span>
     </div>
@@ -11843,7 +11848,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
          freight), and one or more tracking numbers with their carrier. -->
     <div class="section-card" style="margin-top:16px; margin-bottom:0;">
       <div class="section-header" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-        <span class="section-title">Shipping &amp; Tracking</span>
+        <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>
+      <span class="section-title">Shipping &amp; Tracking</span>
         <span style="display:inline-flex; gap:8px;">
           <button type="button" id="ship-refresh-track-btn" onclick="refreshShipmentDetailTracking(this)" title="Fetch the latest status + ETA from the carrier for this shipment's tracking number"
             style="padding:5px 12px; border-radius:8px; background:rgba(16,185,129,0.10); color:#16a34a; border:1px solid rgba(16,185,129,0.5); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit;">↻ Refresh tracking</button>
@@ -11945,7 +11951,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <div class="section-card" style="margin:16px 0 0;" id="ship-container-viz-card">
       <div class="section-header" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
         <div style="display:flex; align-items:center; gap:8px;">
-          <span class="section-title">Container View</span>
+          <span class="sec-icon-chip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span>
+      <span class="section-title">Container View</span>
           <span id="ship-cv-cbm-summary" style="font-size:12px; color:var(--text-muted);"></span>
         </div>
         <!-- Toggle: 2D CBM segments (default) or carton-packing views.
