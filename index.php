@@ -10846,6 +10846,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <button class="btn btn-ghost" style="font-size:12px;" onclick="deselectAllSamples()">Deselect all</button>
       <span style="margin-left:auto; display:flex; gap:8px;">
         <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="openSamplesToRfqPrompt()">→ Move to RFQ</button>
+        <button class="btn btn-ghost" style="font-size:12px; border-color:rgba(162,28,175,0.45); color:#a21caf;" onclick="openSamplesToWaitingPrompt()">→ Waiting for Client</button>
         <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="openSamplesToOrdersPrompt()">→ Move to Orders</button>
         <button class="btn btn-primary" style="font-size:12px;" onclick="openCreateSampleShipmentModal()">+ Create Shipment</button>
       </span>
@@ -13568,6 +13569,19 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <div class="modal-actions" style="margin-top:16px; flex-shrink:0; gap:10px;">
       <button type="button" class="btn btn-ghost" onclick="closeSamplesToOrdersModal()">Cancel</button>
       <button type="button" class="btn btn-primary" onclick="_doSamplesToOrders()">→ Move to Orders</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Bulk "Move to Waiting for Client" from Samples ─────────────────── -->
+<div class="modal-overlay" id="samples-waiting-modal" onclick="if(event.target===this)closeSamplesToWaitingModal()" style="z-index:1200;">
+  <div class="modal" style="max-width:460px; display:flex; flex-direction:column; overflow:hidden; max-height:calc(100vh - 40px);">
+    <div class="modal-title" style="flex-shrink:0;">Move <span id="samples-waiting-modal-count">0</span> workbook(s) to Waiting for Client</div>
+    <p style="color:var(--text-muted); font-size:13px; margin:-8px 0 12px; flex-shrink:0;">The workbook(s) move out of Samples into the <strong>Waiting for Client</strong> stage, where you send the client their quote and track their approval. This stages them only — no email is sent until you hit <strong>Preview &amp; send</strong> on the Waiting for Client dashboard. They stay in the client view as usual.</p>
+    <ul id="samples-waiting-modal-list" style="list-style:none; padding:0; margin:0; overflow-y:auto; flex:1 1 auto; font-size:13px;"></ul>
+    <div class="modal-actions" style="margin-top:16px; flex-shrink:0; gap:10px;">
+      <button type="button" class="btn btn-ghost" onclick="closeSamplesToWaitingModal()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="_doSamplesToWaitingClient()">→ Waiting for Client</button>
     </div>
   </div>
 </div>
@@ -40923,6 +40937,55 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     try { rebuildOrdersNav(); } catch (_) {}
     try { if (typeof rebuildSidebar === 'function') rebuildSidebar(); } catch (_) {}
     showToast(`Moved ${n} workbook${n === 1 ? '' : 's'} to Orders`, (res && res.success) ? 'success' : 'warn');
+  }
+
+  // ── Move to Waiting for Client from Samples ───────────────────────
+  // Stages the workbook(s) into the Waiting-for-Client area, leaving the
+  // Samples stage. This is a stage move only — the client quote email is
+  // sent later from the Waiting for Client dashboard's "Preview & send".
+  // Uses set_pipeline_stage per workbook (not bulk_workbook_action) so the
+  // full stage-exclusivity treatment applies: sample flags are cleared,
+  // waitingForClient is set, and flow lands on quoteClient (sent, not approved).
+  function openSamplesToWaitingPrompt() {
+    if (!_samplesSelected.size) return;
+    const wbs = _selectedSampleWorkbooks();
+    if (!wbs.length) return;
+    document.getElementById('samples-waiting-modal-count').textContent = String(wbs.length);
+    const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    document.getElementById('samples-waiting-modal-list').innerHTML = wbs.map(w =>
+      `<li style="padding:5px 0; border-bottom:1px solid var(--border);">${esc(w.name || 'Untitled')}</li>`).join('');
+    document.getElementById('samples-waiting-modal').classList.add('open');
+  }
+  function closeSamplesToWaitingModal() {
+    const m = document.getElementById('samples-waiting-modal'); if (m) m.classList.remove('open');
+  }
+  async function _doSamplesToWaitingClient() {
+    const wbs = _selectedSampleWorkbooks();
+    if (!wbs.length) { closeSamplesToWaitingModal(); return; }
+    const modal = document.getElementById('samples-waiting-modal');
+    const btns = modal ? Array.from(modal.querySelectorAll('.btn')) : [];
+    btns.forEach(b => b.disabled = true);
+    let ok = 0, failed = 0;
+    for (const w of wbs) {
+      const [clientName, workbookId] = String(w.key).split('|');
+      try {
+        const res = await apiCall('set_pipeline_stage', { workbook_id: w.dbId, stage: 'waitingClient', changed_by: getCurrentUser() });
+        if (res && res.success) ok++; else failed++;
+      } catch (_) { failed++; }
+    }
+    btns.forEach(b => b.disabled = false);
+    closeSamplesToWaitingModal();
+    deselectAllSamples();
+    // Server is the source of truth for stage exclusivity — reload so the
+    // Samples list drops them and the Waiting dashboard/nav pick them up.
+    try { await loadFromDatabase(); } catch (_) {}
+    try { renderSamplesDashboard(); } catch (_) {}
+    try { if (typeof rebuildWaitingClientNav === 'function') rebuildWaitingClientNav(); } catch (_) {}
+    try { if (typeof rebuildSamplesNav === 'function') rebuildSamplesNav(); } catch (_) {}
+    try { if (typeof rebuildSidebar === 'function') rebuildSidebar(); } catch (_) {}
+    if (failed && !ok) showToast(`Couldn't move to Waiting for Client (${failed} failed)`, 'error');
+    else if (failed) showToast(`Moved ${ok} to Waiting for Client · ${failed} failed`, 'warn');
+    else showToast(`Moved ${ok} workbook${ok === 1 ? '' : 's'} to Waiting for Client`, 'success');
   }
 
   function updateSamplesBulkActionBar() {
