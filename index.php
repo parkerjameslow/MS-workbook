@@ -381,9 +381,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .nav-flat-link:hover { background: var(--surface2); color: var(--text); }
     .nav-flat-link.active { color: var(--accent); }
-    /* Workbook Pipeline + Clients + Recent WB — Market Sculpt orange pills,
-       dark text (stay orange on hover/active so they read as primary nav
-       entries). */
+    /* Workbook Pipeline + Clients + Recent WB — primary nav pills: solid
+       indigo accent with white text, darker indigo on hover/active so they
+       read as the main nav entries. */
     #nav-all-workbooks,
     #nav-all-workbooks:hover,
     #nav-all-workbooks.active,
@@ -395,15 +395,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     #nav-recent-link.active,
     #nav-calendar-link,
     #nav-calendar-link:hover,
-    #nav-calendar-link.active { background: var(--accent); color: #1a1d2e; }
+    #nav-calendar-link.active { background: #4F46E5; color: #fff; }
     #nav-all-workbooks span,
     #nav-clients-link span,
     #nav-recent-link span,
-    #nav-calendar-link span { color: #1a1d2e; }
+    #nav-calendar-link span { color: #fff; }
     #nav-all-workbooks:hover,
     #nav-clients-link:hover,
     #nav-recent-link:hover,
-    #nav-calendar-link:hover { background: #d4661a; }
+    #nav-calendar-link:hover { background: #4338CA; }
     /* Stacked variant — main label row on top, smaller mixed-case
        sub-label underneath. Used by nav items that want a permanent
        hint about what lives inside (e.g. Inventory → "SKUs & Variants"). */
