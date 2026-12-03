@@ -58814,11 +58814,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // matched to whichever pill state color is active — done with
     // an explicit color: on the caret span since position:absolute
     // can sometimes lose inheritance through the layered z-stack.
+    // Own caret as a background-image (color-matched to the pill state),
+    // positioned near the right edge with enough padding so the label never
+    // runs under it. Overrides the global gray chevron, which is tuned for
+    // full-size selects and collided with this compact pill's longer labels.
+    const _caretUrl = `url(data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='${encodeURIComponent(fg)}'%20stroke-width='2.6'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpolyline%20points='6%209%2012%2015%2018%209'/%3E%3C/svg%3E)`;
     return `<span style="position:relative; display:inline-flex; margin-top:6px; align-self:flex-start;">
       <select onclick="event.stopPropagation();"
               onchange="event.stopPropagation(); onOrderCardShipToChange('${o.id}', this.value)"
               title="Pick where this order ships to"
-              style="appearance:none; -webkit-appearance:none; -moz-appearance:none; box-sizing:border-box; height:22px; line-height:20px; padding:0 24px 0 10px; border-radius:11px; background-color:${bg}; color:${fg}; border:1px solid ${bd}; font-size:11px; font-weight:600; white-space:nowrap; cursor:pointer; font-family:inherit; vertical-align:middle;">
+              style="appearance:none; -webkit-appearance:none; -moz-appearance:none; box-sizing:border-box; height:22px; line-height:20px; padding:0 26px 0 10px; border-radius:11px; background-color:${bg}; background-image:${_caretUrl}; background-repeat:no-repeat; background-position:right 8px center; background-size:11px; color:${fg}; border:1px solid ${bd}; font-size:11px; font-weight:600; white-space:nowrap; cursor:pointer; font-family:inherit; vertical-align:middle;">
         ${opt('',             'Ship to…')}
         ${opt('pyvot',        'Ship to: Pyvot')}
         ${opt('marketsculpt', 'Ship to: MarketSculpt')}
