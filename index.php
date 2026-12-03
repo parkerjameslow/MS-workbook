@@ -380,7 +380,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       transition: background 0.12s, color 0.12s;
     }
     .nav-flat-link:hover { background: var(--surface2); color: var(--text); }
-    .nav-flat-link.active { color: #E8751A; background: rgba(232,117,26,0.10); box-shadow: inset 0 0 0 1px rgba(232,117,26,0.45); }
+    .nav-flat-link.active { color: var(--text); box-shadow: inset 0 0 0 1.5px #E8751A; }
     /* Workbook Pipeline + Clients + Recent WB — primary nav pills: solid
        indigo accent with white text, darker indigo on hover/active so they
        read as the main nav entries. */
