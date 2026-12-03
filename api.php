@@ -6932,6 +6932,119 @@ switch ($action) {
         }
         break;
 
+    case 'upload_art_chunk': {
+        // One piece of a chunked art upload. The host caps a single request
+        // body at ~256MB (LiteSpeed), so the frontend slices big files into
+        // ~32MB chunks and sends them here; finalize_art_upload reassembles.
+        // Each part is staged under uploads/.chunks/{uploadId}/{index}.part.
+        $uploadId = (string)($_POST['upload_id'] ?? '');
+        $wbId     = intval($_POST['workbook_id'] ?? 0);
+        $index    = intval($_POST['chunk_index'] ?? -1);
+        $total    = intval($_POST['total_chunks'] ?? 0);
+        if (!preg_match('/^[A-Za-z0-9_-]{8,64}$/', $uploadId) || $wbId <= 0 || $total <= 0 || $index < 0 || $index >= $total) {
+            echo json_encode(['success' => false, 'error' => 'Bad chunk parameters']);
+            break;
+        }
+        if (empty($_FILES['chunk']) || !is_uploaded_file($_FILES['chunk']['tmp_name'])) {
+            echo json_encode(['success' => false, 'error' => 'No chunk received']);
+            break;
+        }
+        // Each chunk is tiny by design; reject anything near the host wall.
+        if (($_FILES['chunk']['size'] ?? 0) > 64 * 1024 * 1024) {
+            echo json_encode(['success' => false, 'error' => 'Chunk too large']);
+            break;
+        }
+        $chunkDir = __DIR__ . '/uploads/.chunks/' . $uploadId . '/';
+        if (!is_dir($chunkDir) && !@mkdir($chunkDir, 0755, true) && !is_dir($chunkDir)) {
+            echo json_encode(['success' => false, 'error' => 'Cannot stage chunk']);
+            break;
+        }
+        if (!move_uploaded_file($_FILES['chunk']['tmp_name'], $chunkDir . $index . '.part')) {
+            echo json_encode(['success' => false, 'error' => 'Chunk write failed']);
+            break;
+        }
+        echo json_encode(['success' => true, 'received' => $index]);
+        break;
+    }
+
+    case 'finalize_art_upload': {
+        // Reassemble the staged chunks into one file, validate type/size,
+        // and move it into uploads/{wbId}/ — returning the same shape as
+        // upload_art_file so the frontend path is identical.
+        $uploadId = (string)($_POST['upload_id'] ?? '');
+        $wbId     = intval($_POST['workbook_id'] ?? 0);
+        $total    = intval($_POST['total_chunks'] ?? 0);
+        $origName = (string)($_POST['filename'] ?? '');
+        if (!preg_match('/^[A-Za-z0-9_-]{8,64}$/', $uploadId) || $wbId <= 0 || $total <= 0) {
+            echo json_encode(['success' => false, 'error' => 'Bad finalize parameters']);
+            break;
+        }
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        $allowed = [
+            'jpg','jpeg','png','gif','webp','svg','bmp','tiff','tif','heic','heif','avif',
+            'ai','psd','eps','indd','sketch','xd','fig',
+            'pdf','doc','docx','txt','rtf','csv','xlsx','xls','ppt','pptx',
+            'dwg','dxf','step','stp','iges','igs','stl','obj','3mf','sat','ipt','iam','prt','sldprt','sldasm','dgn','x_t','x_b',
+            'mp4','mov','webm','avi','mkv','m4v','qt','mpg','mpeg','wmv','flv','3gp',
+            'zip','rar','7z','tar','gz',
+        ];
+        if (!in_array($ext, $allowed)) {
+            echo json_encode(['success' => false, 'error' => "Unsupported file type: .{$ext}"]);
+            break;
+        }
+        $chunkBase = __DIR__ . '/uploads/.chunks/';
+        $chunkDir  = $chunkBase . $uploadId . '/';
+        // Best-effort sweep of abandoned upload dirs (>24h old) so half-done
+        // uploads don't accumulate on disk.
+        if (is_dir($chunkBase)) {
+            foreach (glob($chunkBase . '*', GLOB_ONLYDIR) ?: [] as $d) {
+                if (@filemtime($d) < time() - 86400) {
+                    foreach (glob($d . '/*') ?: [] as $pf) @unlink($pf);
+                    @rmdir($d);
+                }
+            }
+        }
+        // All parts must be present.
+        $missing = -1;
+        for ($i = 0; $i < $total; $i++) { if (!is_file($chunkDir . $i . '.part')) { $missing = $i; break; } }
+        if ($missing >= 0) {
+            echo json_encode(['success' => false, 'error' => "Missing chunk {$missing} — please retry the upload"]);
+            break;
+        }
+        $uploadDir = __DIR__ . '/uploads/' . $wbId . '/';
+        if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+        $filename = uniqid() . '_' . time() . '.' . $ext;
+        $filepath = $uploadDir . $filename;
+        $out = fopen($filepath, 'wb');
+        if ($out === false) {
+            echo json_encode(['success' => false, 'error' => 'Cannot open target file']);
+            break;
+        }
+        $assembled = 0; $ok = true; $tooBig = false;
+        $cap = 600 * 1024 * 1024; // matches .user.ini headroom
+        for ($i = 0; $i < $total && $ok; $i++) {
+            $in = fopen($chunkDir . $i . '.part', 'rb');
+            if ($in === false) { $ok = false; break; }
+            while (!feof($in)) {
+                $buf = fread($in, 1048576);
+                if ($buf === false) { $ok = false; break; }
+                $assembled += strlen($buf);
+                if ($assembled > $cap) { $tooBig = true; $ok = false; break; }
+                fwrite($out, $buf);
+            }
+            fclose($in);
+        }
+        fclose($out);
+        // Clean up the staged chunks regardless of outcome.
+        foreach (glob($chunkDir . '*') ?: [] as $pf) @unlink($pf);
+        @rmdir($chunkDir);
+        if ($tooBig) { @unlink($filepath); echo json_encode(['success' => false, 'error' => 'File too large (max 600MB)']); break; }
+        if (!$ok)    { @unlink($filepath); echo json_encode(['success' => false, 'error' => 'Reassembly failed — please retry']); break; }
+        $url = 'uploads/' . $wbId . '/' . $filename;
+        echo json_encode(['success' => true, 'url' => $url, 'filename' => $filename, 'originalName' => $origName]);
+        break;
+    }
+
     case 'send_client_quote':
         // Email a Client Quote (quick PO) to the prospect. Builds a branded
         // HTML quote from the posted fields and sends via the shared SMTP

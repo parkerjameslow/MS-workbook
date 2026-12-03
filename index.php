@@ -15510,6 +15510,60 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     });
   }
 
+  // Big files can't go up in one request — the host caps a single POST body
+  // at ~256MB (LiteSpeed). Files over the threshold are sliced into ~32MB
+  // chunks, sent one at a time, and reassembled server-side; smaller files
+  // keep the single-shot path. Same resolved shape either way.
+  const _ART_CHUNK_THRESHOLD = 200 * 1024 * 1024; // 200MB — comfortably under the 256MB wall
+  const _ART_CHUNK_SIZE      = 32 * 1024 * 1024;  // 32MB per chunk
+  function _uploadArtFileSmart(file, dbId, onProgress) {
+    if (file && file.size > _ART_CHUNK_THRESHOLD) return _uploadArtFileChunked(file, dbId, onProgress);
+    return _uploadArtFileXhr(file, dbId, onProgress);
+  }
+  function _postChunkXhr(url, fd, onUpProgress) {
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      if (onUpProgress) xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) onUpProgress(ev.loaded, ev.total); };
+      xhr.onload = () => { let d = null; try { d = JSON.parse(xhr.responseText); } catch (_) {} resolve(d || { success: false, error: 'Bad server response (HTTP ' + xhr.status + ')' }); };
+      xhr.onerror = () => resolve({ success: false, error: 'Network error' });
+      xhr.send(fd);
+    });
+  }
+  async function _uploadArtFileChunked(file, dbId, onProgress) {
+    const total = Math.max(1, Math.ceil(file.size / _ART_CHUNK_SIZE));
+    const uploadId = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    for (let i = 0; i < total; i++) {
+      const start = i * _ART_CHUNK_SIZE;
+      const blob = file.slice(start, Math.min(start + _ART_CHUNK_SIZE, file.size));
+      let res = null;
+      for (let attempt = 0; attempt < 2; attempt++) { // one retry per chunk on a transient failure
+        const fd = new FormData();
+        fd.append('chunk', blob, 'c');
+        fd.append('upload_id', uploadId);
+        fd.append('workbook_id', dbId);
+        fd.append('chunk_index', String(i));
+        fd.append('total_chunks', String(total));
+        res = await _postChunkXhr('api.php?action=upload_art_chunk', fd, (loaded) => {
+          if (onProgress) {
+            const done = (i + Math.min(1, loaded / (blob.size || 1))) / total;
+            onProgress(Math.min(99, Math.round(done * 100))); // reserve 100 for the finalize step
+          }
+        });
+        if (res && res.success) break;
+      }
+      if (!res || !res.success) return { success: false, error: (res && res.error) || ('Upload failed on piece ' + (i + 1) + ' of ' + total) };
+    }
+    const ffd = new FormData();
+    ffd.append('upload_id', uploadId);
+    ffd.append('workbook_id', dbId);
+    ffd.append('total_chunks', String(total));
+    ffd.append('filename', file.name || 'file');
+    const fin = await _postChunkXhr('api.php?action=finalize_art_upload', ffd, null);
+    if (onProgress && fin && fin.success) onProgress(100);
+    return fin || { success: false, error: 'Finalize failed' };
+  }
+
   // ── Design File (Product Overview) ───────────────────────────────────
   // One prominent per-workbook design/spec file (AI/PDF/PSD/image…), stored
   // as detail.designFile. Reuses upload_art_file (accepts any file) and the
@@ -15548,7 +15602,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const dbId = dbWorkbookMap[`${currentClient}|${currentWorkbookId}`] || currentWorkbookId;
       const slot = document.getElementById('design-file-slot');
       if (slot) slot.innerHTML = `<div class="design-file-drop"><div class="df-text">Uploading…</div></div>`;
-      const data = await _uploadArtFileXhr(f, dbId);
+      const data = await _uploadArtFileSmart(f, dbId);
       if (data && data.success && data.url) {
         const old = _designFile;
         _designFile = data.url;
@@ -15602,7 +15656,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const up = { id: ++_artUploadSeq, name: file.name, pct: 0 };
       _artUploads.push(up);
       _renderBothGalleries();
-      const data = await _uploadArtFileXhr(file, dbId, (pct) => { up.pct = pct; _renderArtUploadProgress(); });
+      const data = await _uploadArtFileSmart(file, dbId, (pct) => { up.pct = pct; _renderArtUploadProgress(); });
       const i = _artUploads.indexOf(up);
       if (i >= 0) _artUploads.splice(i, 1);
       if (data && data.success) {
@@ -22497,7 +22551,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       if (!files.length) return;
       const dbId = dbWorkbookMap[`${currentClient}|${currentWorkbookId}`] || currentWorkbookId;
       for (const f of files) {
-        const data = await _uploadArtFileXhr(f, dbId);
+        const data = await _uploadArtFileSmart(f, dbId);
         if (data && data.success && data.url) {
           const cur = getRfqRowSpecs(id); cur.push({ url: data.url, name: data.originalName || f.name || '' }); setRfqRowSpecs(id, cur);
         } else if (typeof showToast === 'function') {
@@ -22817,7 +22871,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const id = _rfqPickerTargetId;
       const dbId = dbWorkbookMap[`${currentClient}|${currentWorkbookId}`] || currentWorkbookId;
       for (const f of files) {
-        const data = await _uploadArtFileXhr(f, dbId);
+        const data = await _uploadArtFileSmart(f, dbId);
         if (data && data.success && data.url) {
           if (!Array.isArray(_artImages)) _artImages = [];
           if (!_artImages.some(i => i && i.url === data.url)) _artImages.push({ url: data.url });
