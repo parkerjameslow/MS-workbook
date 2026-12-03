@@ -58824,7 +58824,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         ${opt('marketsculpt', 'Ship to: MarketSculpt')}
         ${opt('customer',     `Ship to: ${customerLabel}`)}
       </select>
-      <span aria-hidden="true" style="position:absolute; right:9px; top:50%; transform:translateY(-50%); pointer-events:none; font-size:9px; color:${fg}; line-height:1;">▾</span>
     </span>`;
   }
 
@@ -60134,9 +60133,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         Accounting
       </button>`;
   }
+  let _acctInvoiceOrderId = null; // current order for the Accounting modal's drag-drop
   function openOrderAccountingModal(orderId) {
     const o = orderData[orderId];
     if (!o) return;
+    _acctInvoiceOrderId = orderId;
     const esc = _escHtml;
     const m2 = n => '$' + (n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const m3 = n => '$' + (n || 0).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3});
@@ -60271,7 +60272,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <span style="color:var(--border);">|</span>
           <button onclick="pickOrderInvoice('${orderId}')" style="background:none;border:none;padding:0;color:var(--text-muted);font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;">Replace</button>
         </div>`
-      : `<button onclick="pickOrderInvoice('${orderId}')" title="Upload the finalized client invoice (PDF, image, or doc)" style="display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--accent);border-radius:9px;padding:6px 11px;color:var(--accent);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;cursor:pointer;font-family:inherit;white-space:nowrap;">
+      : `<button onclick="pickOrderInvoice('${orderId}')" title="Upload the finalized client invoice (PDF, image, or doc) — or drag a file onto this window" style="display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--accent);border-radius:9px;padding:6px 11px;color:var(--accent);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;cursor:pointer;font-family:inherit;white-space:nowrap;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
           Upload invoice
         </button>`;
@@ -60286,7 +60287,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       document.body.appendChild(ov);
     }
     ov.innerHTML = `
-      <div class="modal" style="width:880px;max-width:96vw;max-height:92vh;display:flex;flex-direction:column;padding:0;">
+      <div class="modal" style="width:880px;max-width:96vw;max-height:92vh;display:flex;flex-direction:column;padding:0;position:relative;">
+        <div id="acct-drop-overlay" style="display:none;position:absolute;inset:0;z-index:5;background:rgba(99,102,241,0.10);border:2.5px dashed var(--accent);border-radius:14px;align-items:center;justify-content:center;flex-direction:column;gap:12px;pointer-events:none;">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          <div style="font-size:16px;font-weight:800;color:var(--accent);">Drop to upload invoice</div>
+        </div>
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 24px 14px;border-bottom:1px solid var(--border);">
           <div>
             <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--accent);">Accounting</div>
@@ -60318,6 +60323,26 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
       </div>`;
     ov.classList.add('open');
+    // Drag-and-drop: dropping a file anywhere on the modal uploads it as
+    // the finalized invoice. Elements are rebuilt each open, so listeners
+    // are always fresh (no stacking). A depth counter avoids flicker as
+    // the drag passes over child elements.
+    try {
+      const modalEl = ov.querySelector('.modal');
+      const dropOv  = ov.querySelector('#acct-drop-overlay');
+      if (modalEl && dropOv) {
+        let _dd = 0;
+        const hasFiles = (e) => { const dt = e.dataTransfer; return dt && Array.from(dt.types || []).indexOf('Files') !== -1; };
+        modalEl.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); _dd++; dropOv.style.display = 'flex'; });
+        modalEl.addEventListener('dragover',  (e) => { if (!hasFiles(e)) return; e.preventDefault(); try { e.dataTransfer.dropEffect = 'copy'; } catch (_) {} });
+        modalEl.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; _dd--; if (_dd <= 0) { _dd = 0; dropOv.style.display = 'none'; } });
+        modalEl.addEventListener('drop', (e) => {
+          e.preventDefault(); _dd = 0; dropOv.style.display = 'none';
+          const f = (e.dataTransfer && e.dataTransfer.files || [])[0];
+          if (f) uploadOrderInvoice(_acctInvoiceOrderId, f);
+        });
+      }
+    } catch (_) {}
   }
   function closeOrderAccountingModal() {
     const ov = document.getElementById('modal-order-accounting');
