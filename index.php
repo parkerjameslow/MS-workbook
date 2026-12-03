@@ -1134,14 +1134,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .ms-rich-btn:hover { background: var(--surface); color: var(--text); }
     .ms-rich-btn:active { transform: translateY(1px); }
     .ms-rich-btn--ai {
-      background: linear-gradient(135deg, rgba(232,117,26,0.16), rgba(107,147,255,0.16));
-      border-color: rgba(232,117,26,0.30);
+      background: rgba(59,104,240,0.10);
+      border-color: rgba(59,104,240,0.28);
       color: var(--accent);
       margin-left: auto;
       padding: 4px 12px;
       font-weight: 700;
+      border-radius: 7px;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     }
-    .ms-rich-btn--ai:hover { filter: brightness(1.06); background: linear-gradient(135deg, rgba(232,117,26,0.24), rgba(107,147,255,0.24)); }
+    .ms-rich-btn--ai:hover { background: rgba(59,104,240,0.18); }
     .ms-rich-divider {
       width: 1px;
       height: 16px;
@@ -8851,10 +8853,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   ═══════════════════════════════════════════════════════════════════════ -->
   <div class="section-card" data-section="overview">
     <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
+      <span class="sec-icon-chip" aria-hidden="true" style="width:30px;height:30px;border-radius:9px;background:rgba(59,104,240,0.10);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:10px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4.5v9L12 20l-8-4.5v-9L12 2z"/><path d="M12 11l8-4.5M12 11v9M12 11L4 6.5"/></svg>
+      </span>
       <span class="section-title">Product Overview</span>
       <span class="section-presence-bar" data-section-bar="overview" onclick="event.stopPropagation()"></span>
       <span class="section-summary" data-section-summary="overview"></span>
-      <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
+      <div style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+        <span id="overview-save-pill" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--success); pointer-events:none; white-space:nowrap;"><span style="width:7px; height:7px; border-radius:50%; background:currentColor;"></span>Saved</span>
         <button onclick="event.stopPropagation(); promoteWorkbookToInventory();" id="btn-promote-sku"
           style="background:none; border:1px solid var(--border); border-radius:8px; color:var(--text-muted); font-size:12px; font-weight:600; padding:5px 10px; cursor:pointer; font-family:inherit; display:flex; align-items:center; gap:5px; white-space:nowrap; transition:border-color 0.15s, color 0.15s;"
           onmouseover="this.style.borderColor='var(--accent)'; this.style.color='var(--accent)';"
@@ -8868,72 +8874,60 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     </div>
     <div class="section-body">
 
-      <!-- Basic info grid. Left column stacks Product Name → Client Name →
-           Product Description; the Technical Specifications box fills the
-           right and stretches (align-items:stretch) to the full height of
-           those three combined. The rich-text editor wraps #product-desc in
-           place (initRichEditors), so it works wherever the textarea lives. -->
-      <div class="form-grid form-grid-2" style="align-items:stretch; gap:22px;">
-        <!-- Left column -->
-        <div style="min-width:0; display:flex; flex-direction:column; gap:18px;">
-          <div class="field" style="margin:0;">
-            <label>Product Name</label>
-            <input type="text" placeholder="e.g. Custom Tote Bag" id="product-name" />
-          </div>
-          <div class="field" style="margin:0;">
-            <label>Client Name</label>
-            <!-- Dropdown of all clients. Changing the selection MOVES this
-                 workbook to the selected client (after a confirmation
-                 prompt). Populated by populateClientNameSelect() on
-                 workbook open and after the client list is rebuilt. -->
-            <div class="select-wrapper">
-              <select id="client-name" onchange="onWorkbookClientChange(this)">
-                <option value="">Select a client…</option>
-              </select>
-            </div>
-          </div>
-          <div class="field" style="margin:0; display:flex; flex-direction:column; flex:1 1 auto;">
-            <label>Product Description</label>
-            <textarea placeholder="Describe the product — intended use, key features, special requirements…" id="product-desc" data-rich="1"></textarea>
+      <!-- Basic info — a clean 2×2 grid (Name / Category · Client / Material)
+           with the Product Description full-width beneath it. The rich-text
+           editor wraps #product-desc in place (initRichEditors), so it works
+           wherever the textarea lives. All field ids are preserved so
+           collectWorkbookDetail / fillWorkbook / autosave are untouched. -->
+      <div class="form-grid form-grid-2" style="gap:18px 22px; align-items:start;">
+        <div class="field" style="margin:0;">
+          <label>Product name</label>
+          <input type="text" placeholder="e.g. Custom Tote Bag" id="product-name" />
+        </div>
+        <div class="field" style="margin:0;">
+          <label>Product category</label>
+          <div class="select-wrapper">
+            <select id="product-category" onchange="updateSubcategories()">
+              <option value="">Select category...</option>
+              <option value="packaging">Packaging</option>
+              <option value="apparel">Apparel</option>
+              <option value="furniture">Furniture</option>
+              <option value="electronics">Electronics</option>
+              <option value="promotional">Promotional Products</option>
+              <option value="food-beverage">Food & Beverage</option>
+              <option value="toys">Toys & Games</option>
+              <option value="beauty">Beauty & Personal Care</option>
+              <option value="home-garden">Home & Garden</option>
+              <option value="sports">Sports & Outdoors</option>
+              <option value="stationery">Stationery & Office</option>
+              <option value="other">Other</option>
+            </select>
           </div>
         </div>
-        <!-- Right column — Technical Specifications, full height of the left stack.
-             gap:5px matches the .field label→input gap so the box top lines up
-             with the Product Name input top. -->
-        <div style="min-width:0; display:flex; flex-direction:column; gap:5px;">
-          <label>Technical Specifications</label>
-          <div style="border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); padding:18px; display:flex; flex-direction:column; gap:18px; flex:1 1 auto;">
-            <div class="field" style="margin:0;">
-              <label>Product Category</label>
-              <div class="select-wrapper">
-                <select id="product-category" onchange="updateSubcategories()">
-                  <option value="">Select category...</option>
-                  <option value="packaging">Packaging</option>
-                  <option value="apparel">Apparel</option>
-                  <option value="furniture">Furniture</option>
-                  <option value="electronics">Electronics</option>
-                  <option value="promotional">Promotional Products</option>
-                  <option value="food-beverage">Food & Beverage</option>
-                  <option value="toys">Toys & Games</option>
-                  <option value="beauty">Beauty & Personal Care</option>
-                  <option value="home-garden">Home & Garden</option>
-                  <option value="sports">Sports & Outdoors</option>
-                  <option value="stationery">Stationery & Office</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-            </div>
-            <div class="field" style="margin:0;">
-              <label>Material</label>
-              <!-- Manual, free-text material. Replaces the old category-driven
-                   dropdown + "Other…" + secondary machinery. Feeds
-                   detail.productMaterial AND (for legacy readers / CSV
-                   export / history) detail.productSubcategory on save. -->
-              <input type="text" id="product-material-manual" placeholder="e.g. Microfiber, 304 Stainless Steel…"
-                     oninput="_onManualMaterial()" style="width:100%; box-sizing:border-box;" />
-            </div>
+        <div class="field" style="margin:0;">
+          <label>Client</label>
+          <!-- Dropdown of all clients. Changing the selection MOVES this
+               workbook to the selected client (after a confirmation prompt).
+               Populated by populateClientNameSelect() on workbook open. -->
+          <div class="select-wrapper">
+            <select id="client-name" onchange="onWorkbookClientChange(this)">
+              <option value="">Select a client…</option>
+            </select>
           </div>
         </div>
+        <div class="field" style="margin:0;">
+          <label>Material</label>
+          <!-- Manual, free-text material. Feeds detail.productMaterial AND
+               (for legacy readers / CSV export / history) productSubcategory. -->
+          <input type="text" id="product-material-manual" placeholder="e.g. Microfiber, 304 Stainless Steel…"
+                 oninput="_onManualMaterial()" style="width:100%; box-sizing:border-box;" />
+        </div>
+      </div>
+
+      <!-- Product description — full width below the grid. -->
+      <div class="field" style="margin:18px 0 0;">
+        <label>Product description</label>
+        <textarea placeholder="Describe the product — intended use, key features, special requirements…" id="product-desc" data-rich="1"></textarea>
       </div>
 
       <!-- Legacy Technical Specifications fields — kept in the DOM but hidden
@@ -8982,10 +8976,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <!-- Product media (Images + Design File + Videos) — collapsible box,
            closed by default. The collapsed header shows live counts. -->
       <div id="media-collapse" style="margin-top:22px; border:1px solid var(--border); border-radius:var(--radius-sm); overflow:hidden;">
-      <div onclick="toggleMediaCollapse()" style="display:flex; align-items:center; gap:10px; padding:12px 14px; cursor:pointer; background:var(--surface2); user-select:none;">
-        <span style="font-size:13px; font-weight:700; color:var(--text);">Product Images, Design File &amp; Videos</span>
-        <span id="media-collapse-summary" style="font-size:11px; color:var(--text-muted);"></span>
-        <span id="media-collapse-chev" style="margin-left:auto; font-size:13px; color:var(--text-muted); transition:transform 0.15s; display:inline-block;">▸</span>
+      <div onclick="toggleMediaCollapse()" style="display:flex; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; background:var(--surface2); user-select:none;">
+        <span aria-hidden="true" style="width:34px; height:34px; border-radius:10px; background:rgba(59,104,240,0.10); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/></svg>
+        </span>
+        <span style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+          <span style="font-size:13.5px; font-weight:700; color:var(--text);">Product images, design file &amp; videos</span>
+          <span id="media-collapse-summary" style="font-size:11.5px; color:var(--text-muted);"></span>
+        </span>
+        <span id="media-collapse-chev" style="margin-left:auto; font-size:15px; color:var(--text-muted); transition:transform 0.15s; display:inline-block;">›</span>
       </div>
       <div id="media-collapse-body" style="display:none; padding:14px; border-top:1px solid var(--border);">
 
@@ -36437,6 +36436,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _clientLogoPreviewDark = !_clientLogoPreviewDark;
     _renderClientLogoSpot(clientName);
   }
+  // View an already-uploaded client logo: images open in the shared lightbox,
+  // PDFs open in a new tab (same-origin asset, user-initiated).
+  function _viewClientLogo(url) {
+    if (!url) return;
+    if (/\.pdf($|\?)/i.test(url)) { window.open(url, '_blank', 'noopener'); return; }
+    if (typeof openLightbox === 'function') openLightbox(url);
+    else window.open(url, '_blank', 'noopener');
+  }
 
   // Client brand logos — four variants (primary / primary B/W / secondary /
   // secondary B/W). Each tile is its own upload target and reuses the
@@ -36475,17 +36482,26 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
              <span style="font-size:12px;font-weight:700;color:var(--text);">${escA(s.up)}</span>
              <span style="font-size:10.5px;color:var(--text-muted);">SVG, PNG or PDF</span>
            </div>`;
-      const pill = url
-        ? `<button type="button" onclick="event.stopPropagation(); removeClientLogoFor(decodeURIComponent('${encN}'),'${s.key}')" title="Remove this logo" style="font-size:10px;font-weight:700;color:var(--danger);background:transparent;border:1px solid var(--border);border-radius:999px;padding:2px 9px;cursor:pointer;font-family:inherit;white-space:nowrap;">Remove</button>`
+      const encUrl = encodeURIComponent(url);
+      // Filled tiles open a viewer on click and expose Replace + Remove;
+      // empty tiles upload on click and show a Missing pill.
+      const actions = url
+        ? `<span style="display:flex;gap:6px;flex-shrink:0;">
+             <button type="button" onclick="event.stopPropagation(); pickClientLogo(decodeURIComponent('${encN}'),'${s.key}')" title="Replace this logo" style="font-size:10px;font-weight:700;color:var(--accent);background:transparent;border:1px solid var(--border);border-radius:999px;padding:2px 9px;cursor:pointer;font-family:inherit;white-space:nowrap;">Replace</button>
+             <button type="button" onclick="event.stopPropagation(); removeClientLogoFor(decodeURIComponent('${encN}'),'${s.key}')" title="Remove this logo" style="font-size:10px;font-weight:700;color:var(--danger);background:transparent;border:1px solid var(--border);border-radius:999px;padding:2px 9px;cursor:pointer;font-family:inherit;white-space:nowrap;">Remove</button>
+           </span>`
         : `<span style="font-size:10px;font-weight:700;color:var(--text-muted);background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:3px 9px;white-space:nowrap;">Missing</span>`;
+      const tileClick = url
+        ? `onclick="_viewClientLogo(decodeURIComponent('${encUrl}'))" title="Click to view"`
+        : `onclick="pickClientLogo(decodeURIComponent('${encN}'),'${s.key}')" title="Click to upload"`;
       return `<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;background:var(--surface);">
-        <div onclick="pickClientLogo(decodeURIComponent('${encN}'),'${s.key}')" title="${url ? 'Click to replace' : 'Click to upload'}" style="${tileBg}min-height:122px;display:flex;align-items:center;justify-content:center;padding:14px;cursor:pointer;border-bottom:1px solid var(--border);">${preview}</div>
+        <div ${tileClick} style="${tileBg}min-height:122px;display:flex;align-items:center;justify-content:center;padding:14px;cursor:${url ? 'zoom-in' : 'pointer'};border-bottom:1px solid var(--border);">${preview}</div>
         <div style="padding:9px 11px;display:flex;align-items:center;gap:8px;">
           <div style="min-width:0;flex:1 1 auto;">
             <div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escA(s.title)}</div>
             <div style="font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escA(s.sub)}</div>
           </div>
-          ${pill}
+          ${actions}
         </div>
       </div>`;
     }).join('');
@@ -39938,6 +39954,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   }
 
   function showSaveStatus(state) {
+    // Section-level "Saved" pill in the Product Overview header — mirrors the
+    // real autosave state so it's never a misleading static badge.
+    const pill = document.getElementById('overview-save-pill');
+    if (pill) {
+      const label = state === 'saving' ? 'Saving…' : state === 'error' ? 'Save failed' : 'Saved';
+      const color = state === 'error' ? 'var(--danger)' : state === 'saving' ? 'var(--text-muted)' : 'var(--success)';
+      pill.style.color = color;
+      // Text node is the last child; keep the leading dot span intact.
+      pill.lastChild && pill.lastChild.nodeType === 3 ? (pill.lastChild.textContent = label) : (pill.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:currentColor;"></span>' + label);
+    }
     const el = document.getElementById('save-status');
     if (!el) return;
     el.textContent = state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved ✓' : 'Save failed';
@@ -53700,7 +53726,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       </button>
       <span class="ms-rich-divider"></span>
       <button type="button" class="ms-rich-btn" data-cmd="heading" title="Section heading">H</button>
-      <button type="button" class="ms-rich-btn ms-rich-btn--ai" data-cmd="ai" title="AI text actions">AI</button>
+      <button type="button" class="ms-rich-btn ms-rich-btn--ai" data-cmd="ai" title="Write with AI"><span aria-hidden="true" style="font-size:11px;">✨</span> Write with AI</button>
       <div class="ms-rich-ai-menu">
         <button type="button" class="ms-rich-ai-item" data-ai="improve"><span class="ai-icon">✨</span><span>Improve writing</span></button>
         <button type="button" class="ms-rich-ai-item" data-ai="shorter"><span class="ai-icon">✂️</span><span>Make shorter</span></button>
