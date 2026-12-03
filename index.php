@@ -31572,7 +31572,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             const _primaryQty = _scaleQty(_primaryRawQty);
             const _lineTotal = _primaryQty > 0 && _saleUnit > 0 ? _msCeil2(_primaryQty * _saleUnit) : 0;
             if (_lineTotal > 0) { _cqLineTotalSum += _lineTotal; _cqLineQtySum += _primaryQty; }
-            _cqBreakdown.push({ kind: 'kit', name: _combineG.label || ('Group ' + groupIdx), sku: (_primaryIns && _primaryIns[0] ? String(_primaryIns[0].value || '') : '').trim(), qty: _primaryQty, prodUsd: (USD_TO_RMB > 0 ? _sumRmb / USD_TO_RMB : 0), saleUnit: _saleUnit, lineTotal: _lineTotal });
+            _cqBreakdown.push({ kind: 'kit', name: _combineG.label || ('Group ' + groupIdx), sku: (_primaryIns && _primaryIns[0] ? String(_primaryIns[0].value || '') : '').trim(), qty: _primaryQty, prodUsd: (USD_TO_RMB > 0 ? _sumRmb / USD_TO_RMB : 0), saleUnit: _saleUnit, lineTotal: _lineTotal, subs: _members.map(m => ({ name: m.name || '', sku: m.sku || '', qty: m.qty || 0 })) });
             const _escLabel = _escCombine(_combineG.label);
             const _memberCount = (_combineG.itemIdxs || []).length;
             // Combined line is now expandable — clicking reveals the member
@@ -31653,7 +31653,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               pTotal = 0;
             }
             if (pTotal > 0) { _cqLineTotalSum += pTotal; _cqLineQtySum += pQty; }
-            _cqBreakdown.push({ kind: 'line', name: parentName, sku: (pInputs[0]?.value || '').trim(), qty: pQty, prodUsd: (pRmb > 0 && USD_TO_RMB > 0 ? pRmb / USD_TO_RMB : 0), saleUnit: pSale, lineTotal: pTotal });
+            _cqBreakdown.push({ kind: 'line', name: parentName, sku: (pInputs[0]?.value || '').trim(), qty: pQty, prodUsd: (pRmb > 0 && USD_TO_RMB > 0 ? pRmb / USD_TO_RMB : 0), saleUnit: pSale, lineTotal: pTotal, subs: [] });
             const pitchBadge = (_cqQtyScale !== 1 && pQty > pRawQty)
               ? ` <span style="color:#10b981; font-weight:700; font-size:10px;">(+${(pQty - pRawQty).toLocaleString('en-US')})</span>`
               : '';
@@ -31748,7 +31748,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             });
 
             if (totalSale > 0) { _cqLineTotalSum += totalSale; _cqLineQtySum += totalQty; }
-            _cqBreakdown.push({ kind: 'variants', name: parentName, sku: (pInputs[0]?.value || '').trim(), qty: totalQty, prodUsd: (totalQty > 0 && USD_TO_RMB > 0 ? (_grpRmbWeighted / totalQty) / USD_TO_RMB : 0), saleUnit: (totalQty > 0 ? totalSale / totalQty : 0), lineTotal: totalSale });
+            _cqBreakdown.push({ kind: 'variants', name: parentName, sku: (pInputs[0]?.value || '').trim(), qty: totalQty, prodUsd: (totalQty > 0 && USD_TO_RMB > 0 ? (_grpRmbWeighted / totalQty) / USD_TO_RMB : 0), saleUnit: (totalQty > 0 ? totalSale / totalQty : 0), lineTotal: totalSale, subs: variantData.map(v => ({ name: v.name || '', sku: v.sku || '', qty: v.qty || 0 })) });
             // When Sale Per is typed, every variant shares the same
             // price so there's no range to display — force isRange
             // off regardless of any rounding-derived spread.
@@ -32577,9 +32577,26 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Item breakdown panel — per-line cost + allocated shipping + implied
     // margin, now that shipPerUnit and the margin are known.
     try { _renderPsBreakdown(_cqBreakdown, shipPerUnit, wbMarginPct); } catch (_) {}
-    // (The client-facing per-item breakdown used by the Accounting modal +
-    // email is persisted in _paintRfqClientMargin — the authoritative
-    // source, with freight allocated by cost share and kits expanded.)
+    // (The per-item client breakdown used by the order EMAIL is persisted
+    // separately in _paintRfqClientMargin — freight by cost share, kits
+    // expanded.)
+    // Persist the CLIENT QUOTE line structure exactly as shown in the
+    // Client Quote table — combined/kit parent line at its Sale Per +
+    // total, with its sub-components listed (qty only, no per-item price).
+    // This feeds the order Accounting modal, which mirrors the quote the
+    // client actually received (not an expanded per-item split).
+    try {
+      if (typeof currentClient === 'string' && currentWorkbookId != null) {
+        const _clk = `${currentClient}|${currentWorkbookId}`;
+        if (!workbookDetail[_clk]) workbookDetail[_clk] = {};
+        workbookDetail[_clk].pricingClientQuoteLines = _cqBreakdown.map(b => ({
+          name: b.name || '', sku: b.sku || '', qty: b.qty || 0,
+          saleUnit: b.saleUnit || 0, lineTotal: b.lineTotal || 0,
+          kind: b.kind || 'line',
+          subs: Array.isArray(b.subs) ? b.subs.map(s => ({ name: s.name || '', sku: s.sku || '', qty: s.qty || 0 })) : [],
+        }));
+      }
+    } catch (_) {}
 
     // Stash the weighted-avg landed for input handlers (so Sale Per can
     // back-solve margin without re-deriving everything from the table)
@@ -43585,6 +43602,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // Accounting modal. Preserved across saves like the other pricing
       // caches so it survives when the Pricing tab isn't re-rendered.
       pricingClientLines: (existing && Array.isArray(existing.pricingClientLines)) ? existing.pricingClientLines : [],
+      pricingClientQuoteLines: (existing && Array.isArray(existing.pricingClientQuoteLines)) ? existing.pricingClientQuoteLines : [],
       // Cached total shipment weight (kg) and CBM — written by
       // renderContainerViz. Feed the Add Workbook to Order picker
       // so we can show per-workbook size + the grand total card
@@ -60138,23 +60156,39 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const key = `${e.clientName}|${e.workbookId}`;
       const detail = workbookDetail[key] || {};
       const product = detail.product || `Workbook #${e.workbookId}`;
-      let lines = Array.isArray(detail.pricingClientLines) ? detail.pricingClientLines.slice() : [];
-      if (!lines.length) {
-        // Fallback: flat per-line from rfqItems × the workbook's average
-        // client unit (quote − fees ÷ total qty) when the per-item
-        // breakdown hasn't been cached since this feature shipped.
-        anyMissing = true;
-        const rfqItems = (detail.rfqItems || []).filter(i => i.item || i.qty || i.priceRmb);
-        const vq = it => { const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : []; return vs.length ? vs.reduce((s, v) => s + num(v.qty), 0) : num(it.qty); };
-        const wbQty = rfqItems.reduce((s, it) => s + vq(it), 0);
-        const wbQuote = parseFloat(detail.pricingClientQuoteTotal) || 0;
-        const wbFees = parseFloat(detail.pricingAppliedFeesAsIs) || 0;
-        const unit = (wbQuote > 0 && wbQty > 0) ? ((wbQuote - wbFees) / wbQty) : (parseFloat(detail.pricingSalePer) || 0);
-        rfqItems.forEach(it => {
-          const q = vq(it);
-          if (!String(it.item || '').trim() && q <= 0) return;
-          lines.push({ name: String(it.item || '').trim() || 'Item', sku: it.sku || '', qty: q, clientUnit: unit, clientTotal: q * unit, kind: 'line' });
-        });
+
+      // Prefer the CLIENT QUOTE line structure — the combined/kit parent at
+      // its Sale Per + total, with its sub-components listed (qty only, no
+      // per-item price) — so this mirrors the quote the client received.
+      // Fall back to the per-item breakdown, then to a flat rfqItems × avg.
+      let lines = [];
+      const cqLines = Array.isArray(detail.pricingClientQuoteLines) ? detail.pricingClientQuoteLines : [];
+      if (cqLines.length) {
+        lines = cqLines.map(b => ({
+          name: b.name || '', sku: b.sku || '', qty: b.qty || 0,
+          unit: b.saleUnit || 0, total: b.lineTotal || 0, kind: b.kind || 'line',
+          subs: Array.isArray(b.subs) ? b.subs : [],
+        }));
+      } else {
+        const pcl = Array.isArray(detail.pricingClientLines) ? detail.pricingClientLines : [];
+        if (pcl.length) {
+          lines = pcl.map(ln => ({ name: ln.name || '', sku: ln.sku || '', qty: ln.qty || 0, unit: ln.clientUnit || 0, total: (ln.clientTotal != null ? ln.clientTotal : (ln.qty || 0) * (ln.clientUnit || 0)), kind: 'line', subs: [] }));
+        } else {
+          // Fallback: flat per-line from rfqItems × the workbook's average
+          // client unit (quote − fees ÷ total qty).
+          anyMissing = true;
+          const rfqItems = (detail.rfqItems || []).filter(i => i.item || i.qty || i.priceRmb);
+          const vq = it => { const vs = Array.isArray(it.variants) ? it.variants.filter(v => v && (v.variant || v.qty)) : []; return vs.length ? vs.reduce((s, v) => s + num(v.qty), 0) : num(it.qty); };
+          const wbQty = rfqItems.reduce((s, it) => s + vq(it), 0);
+          const wbQuote = parseFloat(detail.pricingClientQuoteTotal) || 0;
+          const wbFees = parseFloat(detail.pricingAppliedFeesAsIs) || 0;
+          const unit = (wbQuote > 0 && wbQty > 0) ? ((wbQuote - wbFees) / wbQty) : (parseFloat(detail.pricingSalePer) || 0);
+          rfqItems.forEach(it => {
+            const q = vq(it);
+            if (!String(it.item || '').trim() && q <= 0) return;
+            lines.push({ name: String(it.item || '').trim() || 'Item', sku: it.sku || '', qty: q, unit, total: q * unit, kind: 'line', subs: [] });
+          });
+        }
       }
       if (!lines.length) return;
       wbIdx++;
@@ -60163,14 +60197,31 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       let rows = '', wbSub = 0, wbUnits = 0;
       lines.forEach(ln => {
         anyLines = true;
-        const q = ln.qty || 0, unit = ln.clientUnit || 0, tot = ln.clientTotal || (q * unit);
+        const q = ln.qty || 0, unit = ln.unit || 0, tot = ln.total || (q * unit);
+        const subs = Array.isArray(ln.subs) ? ln.subs : [];
         grand += tot; wbSub += tot; wbUnits += q;
+        const badge = (ln.kind === 'kit' && subs.length)
+          ? ` <span style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--accent);background:rgba(99,102,241,0.10);border:1px solid rgba(99,102,241,0.25);border-radius:9px;padding:1px 7px;vertical-align:middle;">Combined · ${subs.length}</span>`
+          : ((ln.kind === 'variants' && subs.length)
+              ? ` <span style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--accent);background:rgba(99,102,241,0.10);border:1px solid rgba(99,102,241,0.25);border-radius:9px;padding:1px 7px;vertical-align:middle;">Variants · ${subs.length}</span>`
+              : '');
         rows += `<tr style="border-top:1px solid var(--border);">`
           + `<td style="padding:11px 12px;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--text-muted);vertical-align:top;">${ln.sku ? esc(ln.sku) : '—'}</td>`
-          + `<td style="padding:11px 12px;font-size:13px;color:var(--text);font-weight:600;vertical-align:top;">${esc(ln.name || '')}${kindTag(ln.kind)}</td>`
+          + `<td style="padding:11px 12px;font-size:13px;color:var(--text);font-weight:600;vertical-align:top;">${esc(ln.name || '')}${badge}</td>`
           + `<td style="padding:11px 12px;font-size:13px;color:var(--text);text-align:center;vertical-align:top;white-space:nowrap;">${q > 0 ? q.toLocaleString('en-US') : '—'}</td>`
           + `<td style="padding:11px 12px;font-size:13px;color:var(--text);text-align:right;vertical-align:top;white-space:nowrap;">${unit > 0 ? m3(unit) : '—'}</td>`
           + `<td style="padding:11px 12px;font-size:14px;font-weight:700;color:var(--text);text-align:right;vertical-align:top;white-space:nowrap;">${tot > 0 ? m2(tot) : '—'}</td></tr>`;
+        // Sub-components (combine members / variants) — qty only, no price,
+        // exactly like the Client Quote table.
+        subs.forEach((s, si) => {
+          const branch = si === (subs.length - 1) ? '└' : '├';
+          const sq = s.qty || 0;
+          rows += `<tr style="border-top:1px solid var(--border);">`
+            + `<td style="padding:8px 12px;font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--text-muted);vertical-align:top;">${s.sku ? esc(s.sku) : ''}</td>`
+            + `<td style="padding:8px 12px 8px 26px;font-size:12.5px;color:var(--text-muted);vertical-align:top;"><span style="font-family:ui-monospace,Menlo,monospace;margin-right:7px;">${branch}</span>${esc(s.name || '(unnamed)')}</td>`
+            + `<td style="padding:8px 12px;font-size:12.5px;color:var(--text-muted);text-align:center;vertical-align:top;white-space:nowrap;">${sq > 0 ? sq.toLocaleString('en-US') : ''}</td>`
+            + `<td></td><td></td></tr>`;
+        });
       });
       // Each workbook = a self-contained bordered card with a tinted header
       // (index badge + product name + unit count) and its own subtotal row.
@@ -60210,27 +60261,20 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const inv = (o.accountingInvoice && o.accountingInvoice.url) ? o.accountingInvoice : null;
     const invName = inv ? (inv.originalName || inv.filename || 'invoice') : '';
     const invDate = (inv && inv.uploadedAt) ? new Date(inv.uploadedAt).toLocaleDateString('en-US', {year:'numeric', month:'short', day:'numeric'}) : '';
-    const invoiceSection = inv
-      ? `<div style="margin-top:22px;border:1px solid rgba(22,163,74,0.40);background:rgba(22,163,74,0.06);border-radius:12px;padding:14px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-          <span style="flex-shrink:0;width:36px;height:36px;border-radius:9px;background:rgba(22,163,74,0.14);display:inline-flex;align-items:center;justify-content:center;color:#16a34a;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-          </span>
-          <div style="min-width:0;flex:1;">
-            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#15803d;">Finalized invoice uploaded</div>
-            <div style="font-size:13px;color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(invName)}${invDate ? ` <span style="color:var(--text-muted);font-weight:500;">· ${esc(invDate)}</span>` : ''}</div>
-          </div>
-          <a href="${esc(inv.url)}" target="_blank" rel="noopener" style="flex-shrink:0;padding:7px 14px;border-radius:8px;background:#16a34a;color:#fff;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;">View</a>
-          <button onclick="pickOrderInvoice('${orderId}')" style="flex-shrink:0;padding:7px 12px;border-radius:8px;background:transparent;border:1px solid var(--border);color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;">Replace</button>
+    // Compact invoice control that lives in the header (top-right, by the
+    // X) so it's easy to find. Green "Invoice · View / Replace" once an
+    // invoice exists; a small "Upload invoice" button otherwise.
+    const invoiceBox = inv
+      ? `<div title="Finalized invoice — ${esc(invName)}${invDate ? ' · ' + esc(invDate) : ''}" style="display:inline-flex;align-items:center;gap:8px;background:rgba(22,163,74,0.10);border:1px solid rgba(22,163,74,0.40);border-radius:9px;padding:6px 11px;white-space:nowrap;">
+          <span style="display:inline-flex;align-items:center;gap:5px;color:#15803d;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>Invoice</span>
+          <a href="${esc(inv.url)}" target="_blank" rel="noopener" style="font-size:11px;font-weight:700;color:#16a34a;text-decoration:none;">View</a>
+          <span style="color:var(--border);">|</span>
+          <button onclick="pickOrderInvoice('${orderId}')" style="background:none;border:none;padding:0;color:var(--text-muted);font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;">Replace</button>
         </div>`
-      : `<div style="margin-top:22px;border:1.5px dashed var(--border);border-radius:12px;padding:22px 16px;text-align:center;">
-          <div style="width:40px;height:40px;border-radius:10px;background:rgba(99,102,241,0.10);display:inline-flex;align-items:center;justify-content:center;color:var(--accent);margin-bottom:10px;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-          </div>
-          <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:3px;">Upload the finalized invoice</div>
-          <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;max-width:460px;margin-left:auto;margin-right:auto;">Once accounting creates the client invoice, upload it here (PDF, image, or doc). The Accounting button will show a green check.</div>
-          <button onclick="pickOrderInvoice('${orderId}')" style="padding:9px 18px;border-radius:8px;background:var(--accent);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;">Choose file…</button>
-          <div id="order-invoice-upload-status" style="margin-top:10px;font-size:12px;color:var(--text-muted);"></div>
-        </div>`;
+      : `<button onclick="pickOrderInvoice('${orderId}')" title="Upload the finalized client invoice (PDF, image, or doc)" style="display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--accent);border-radius:9px;padding:6px 11px;color:var(--accent);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;cursor:pointer;font-family:inherit;white-space:nowrap;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          Upload invoice
+        </button>`;
 
     let ov = document.getElementById('modal-order-accounting');
     if (!ov) {
@@ -60247,11 +60291,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <div>
             <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--accent);">Accounting</div>
             <h3 style="margin:4px 0 2px;font-size:18px;font-weight:800;color:var(--text);">Client invoice details</h3>
-            <div style="font-size:12px;color:var(--text-muted);">Client-facing pricing only — price per item already includes margin + shipping. Our cost is not shown.</div>
+            <div style="font-size:12px;color:var(--text-muted);">Matches the client's quote — combined items list their components (no per-item price). Our cost is not shown.</div>
           </div>
-          <button onclick="closeOrderAccountingModal()" title="Close" style="background:none;border:none;cursor:pointer;color:var(--text-muted);padding:4px;line-height:0;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
+          <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+            ${invoiceBox}
+            <button onclick="closeOrderAccountingModal()" title="Close" style="background:none;border:none;cursor:pointer;color:var(--text-muted);padding:4px;line-height:0;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
         </div>
         <div style="padding:18px 24px 24px;overflow-y:auto;">
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 20px;padding:14px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;margin-bottom:16px;">
@@ -60268,7 +60315,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <span style="font-size:20px;font-weight:800;color:var(--text);white-space:nowrap;">${m2(grand)} <span style="font-size:11px;font-weight:400;color:var(--text-muted);">USD</span></span>
           </div>` : ''}
           ${missingNote}
-          ${invoiceSection}
         </div>
       </div>`;
     ov.classList.add('open');
@@ -60315,11 +60361,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         openOrderAccountingModal(orderId);
         if (typeof showToast === 'function') showToast('Finalized invoice uploaded');
       } else {
-        if (statusEl) { statusEl.style.color = 'var(--danger, #dc2626)'; statusEl.textContent = (data && data.error) ? data.error : 'Upload failed.'; }
+        const msg = (data && data.error) ? data.error : 'Upload failed.';
+        if (statusEl) { statusEl.style.color = 'var(--danger, #dc2626)'; statusEl.textContent = msg; }
+        if (typeof showToast === 'function') showToast(msg, 'error');
       }
     } catch (err) {
       console.warn('upload_order_invoice:', err);
       if (statusEl) { statusEl.style.color = 'var(--danger, #dc2626)'; statusEl.textContent = 'Upload failed — see console.'; }
+      if (typeof showToast === 'function') showToast('Invoice upload failed — see console.', 'error');
     }
   }
 
