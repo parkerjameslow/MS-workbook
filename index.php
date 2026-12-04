@@ -40835,7 +40835,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function _sampleRowHtml(s, compKey, esc) {
     const sc = SAMPLE_STATUS_COLORS[s.status] || SAMPLE_STATUS_COLORS.pending;
     const checked = _samplesSelected.has(compKey) ? 'checked' : '';
-    const railCol = s.direction === 'to' ? '#6b93ff' : s.direction === 'from' ? '#E8751A' : 'var(--border)';
     const clientHref = `#/client/${encodeURIComponent(s.clientName)}`;
     const avatar = _sampleAvatar(s.clientName || s.item, esc);
     const clientSub = s.clientName
@@ -40854,7 +40853,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         ((typeof _standaloneOnShipment === 'function') ? _standaloneOnShipment(s.id) : s.shipmentId)
           ? `<button onclick="event.stopPropagation(); viewToChinaSampleShipment('${saId}')" title="Open this sample's shipment" class="sample-track-btn" style="color:var(--success); background:rgba(16,185,129,0.10); border-color:rgba(16,185,129,0.4);">On shipment &rarr;</button>`
           : `<button onclick="event.stopPropagation(); createShipmentForToChinaSample('${saId}')" title="Create a trackable shipment for this sample" class="sample-track-btn" style="color:#fff; background:var(--accent); border-color:var(--accent);">+ Create Shipment</button>`);
-      return `<div class="ship-card2 rec-card-compact sample-card" style="box-shadow: inset 4px 0 0 ${railCol};">
+      return `<div class="ship-card2 rec-card-compact sample-card">
         <div class="sc2-header">
           <span class="sample-av" style="background:var(--surface2); color:var(--text-muted);" title="Standalone sample (no workbook)">R</span>
           <div class="sc2-id" onclick="event.stopPropagation(); openNewToChinaSampleModal('${saId}')" style="cursor:pointer;" title="Edit this sample">
@@ -40881,7 +40880,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const m = (typeof _sampleMeta === 'object' && _sampleMeta) ? _sampleMeta[compKey] : null;
     const noteCount = m ? ((Array.isArray(m.comments) ? m.comments.length : 0) + (Array.isArray(m.todos) ? m.todos.length : 0)) : 0;
     const notesOpen = (typeof _snExpanded !== 'undefined') && _snExpanded.has(compKey);
-    return `<div class="ship-card2 rec-card-compact sample-card" data-sample-key="${esc(compKey)}" style="box-shadow: inset 4px 0 0 ${railCol};">
+    return `<div class="ship-card2 rec-card-compact sample-card" data-sample-key="${esc(compKey)}">
         <div class="sc2-header">
           <label class="sample-cb" onclick="event.stopPropagation();"><input type="checkbox" class="samples-row-checkbox" data-sample-key="${esc(compKey)}" ${checked} onchange="toggleSampleSelection('${esc(compKey)}', this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" /></label>
           ${avatar}
