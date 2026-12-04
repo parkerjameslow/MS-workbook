@@ -11206,8 +11206,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div id="view-rfq" class="view">
   <main class="container">
 
-    <!-- Stats Row -->
-    <div id="rfq-stats-row" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:20px;"></div>
+    <!-- Stats row removed per request. -->
 
     <!-- RFQ cards — individual compact cards (same feel as Waiting for
          client). The bulk-select toolbar replaces the old table header. -->
@@ -11277,8 +11276,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div id="view-review" class="view">
   <main class="container">
 
-    <!-- Stats Row -->
-    <div id="review-stats-row" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:20px;"></div>
+    <!-- Stats row removed per request. -->
 
     <!-- Bulk-select action bar (appears once 1+ rows are checked) -->
     <div id="review-bulk-bar" style="display:none; align-items:center; gap:12px; padding:10px 16px; background:rgba(232,117,26,0.10); border:1px solid rgba(232,117,26,0.30); border-radius:10px; margin-bottom:12px;">
