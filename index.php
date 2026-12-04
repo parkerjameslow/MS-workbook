@@ -40886,6 +40886,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
 
     const wbHref = `#/client/${encodeURIComponent(s.clientName)}/workbook/${s.workbookId}`;
+    const jsClient = esc(s.clientName).replace(/'/g, "\\'");
     const enc = encodeURIComponent(compKey);
     const m = (typeof _sampleMeta === 'object' && _sampleMeta) ? _sampleMeta[compKey] : null;
     const noteCount = m ? ((Array.isArray(m.comments) ? m.comments.length : 0) + (Array.isArray(m.todos) ? m.todos.length : 0)) : 0;
@@ -40905,6 +40906,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <div class="sample-icons">
             <span class="sample-ic${noteCount ? ' has-notes' : ''}" onclick="event.stopPropagation(); toggleSampleNotesCard('${enc}')" title="Notes &amp; follow-ups">${_SAMPLE_NOTE_IC}${noteCount ? `<span class="sample-ic-n">${noteCount}</span>` : ''}</span>
             <span class="sample-ic" onclick="event.stopPropagation(); removeSampleRequest('${s.key}', ${s.rowIndex})" title="Remove from samples (keeps the RFQ line item)">${_SAMPLE_TRASH_IC}</span>
+            <span class="sample-ic" style="font-size:18px; font-weight:700;" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Move this sample to another stage">⋮</span>
+            <div class="action-menu">
+              <a onclick="event.stopPropagation(); location.hash='${wbHref.substring(1)}'">Open workbook</a>
+              <a onclick="event.stopPropagation(); openStageMoveModal('${jsClient}', '${s.workbookId}', 'samples')">Move…</a>
+            </div>
           </div>
         </div>
         ${notesOpen ? `<div class="sample-notes"><div class="sn-inline-host" data-snpanel="${enc}">${_sampleNotesPanelInner(compKey)}</div></div>` : ''}
@@ -57062,6 +57068,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         renderRecentWorkbooksView();
       } else if (c.from === 'pipeline' && typeof renderPipelineBoard === 'function') {
         renderPipelineBoard();
+      } else if (c.from === 'samples' && typeof renderSamplesDashboard === 'function') {
+        renderSamplesDashboard();
       } else {
         renderDashboard(c.clientName);
       }
