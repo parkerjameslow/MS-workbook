@@ -44715,7 +44715,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const companyPct = Math.max(0, Math.round((100 - allocPct) * 100) / 100);
       const companyAmt = profit - allocs.reduce((s, a) => s + a.amount, 0);
 
-      const segs = allocs.map(a => `<div style="width:${Math.max(0, Math.min(100, a.percent))}%; background:${_employeeSwatch(a.employee)};"></div>`).join('');
+      const segs = allocs.map(a => `<div style="width:${Math.max(0, Math.min(100, a.percent))}%; background:${_employeeSwatch(a.employee).fill};"></div>`).join('');
       const bar = `<div style="display:flex; height:7px; border-radius:999px; overflow:hidden; background:var(--surface2);">${segs}</div>`;
 
       const legendItem = (bg, fg, initial, label, amt) => `
@@ -44728,7 +44728,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>`;
       const legend = `
         <div style="display:flex; align-items:center; gap:18px; margin-top:9px; flex-wrap:wrap;">
-          ${allocs.map(a => legendItem(_employeeSwatch(a.employee), '#fff', esc(initialOf(a.employee)), `${esc(a.employee)} · ${a.percent}%`, a.amount)).join('')}
+          ${allocs.map(a => legendItem(_employeeSwatch(a.employee).fill, '#fff', esc(initialOf(a.employee)), `${esc(a.employee)} · ${a.percent}%`, a.amount)).join('')}
           ${legendItem('var(--surface2)', 'var(--text-muted)', 'MS', `Company · ${companyPct}%`, companyAmt)}
         </div>`;
 
@@ -44804,7 +44804,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return `
       <div class="section-card" style="padding:13px 14px; cursor:pointer;" onclick="openEmployeeDetail('${encodeURIComponent(name)}')" title="View ${esc(name)}'s commission detail">
         <div style="display:flex; align-items:center; gap:9px;">
-          <span style="width:30px; height:30px; border-radius:50%; background:${_employeeSwatch(name)}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex:0 0 auto;">${esc(initialOf(name))}</span>
+          <span style="width:30px; height:30px; border-radius:50%; background:${_employeeSwatch(name).fill}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex:0 0 auto;">${esc(initialOf(name))}</span>
           <div style="flex:1 1 auto; min-width:0; font-size:14px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(name)}</div>
           <span style="background:var(--surface2); color:var(--text-muted); font-size:11px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${v.orders} order${v.orders === 1 ? '' : 's'}</span>
         </div>
@@ -45013,7 +45013,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     ov.innerHTML = `
       <div class="modal" style="max-width:560px; width:94%; display:flex; flex-direction:column; max-height:calc(100vh - 48px);">
         <div style="display:flex; align-items:center; gap:11px; padding:16px 18px; border-bottom:1px solid var(--border);">
-          <span style="width:34px; height:34px; border-radius:50%; background:${_employeeSwatch(name)}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; flex:0 0 auto;">${esc(initialOf(name))}</span>
+          <span style="width:34px; height:34px; border-radius:50%; background:${_employeeSwatch(name).fill}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; flex:0 0 auto;">${esc(initialOf(name))}</span>
           <div style="flex:1 1 auto; min-width:0;">
             <div style="font-size:18px; font-weight:600; color:var(--text);">${esc(name)}</div>
             <div style="font-size:12px; color:var(--text-muted); margin-top:1px;">${lines.length} order${lines.length === 1 ? '' : 's'} · ${fmt2(total)} total earned</div>
