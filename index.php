@@ -7601,7 +7601,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .sc2-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
     .sc2-status .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
     .sc2-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
-    .sc2-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
+    .sc2-actions { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; align-items: stretch; }
+    .sc2-actrow { display: flex; gap: 8px; justify-content: flex-end; }
+    .sc2-selrow { display: flex; }
+    .sc2-selrow .ship-status-badge { width: 100%; box-sizing: border-box; }
+    select.ship-status-badge.sc2-sel { background-color: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 12px; text-transform: none; letter-spacing: normal; padding: 7px 28px 7px 12px; border-radius: 8px; }
+    select.ship-status-badge.sc2-sel:hover { border-color: var(--accent); }
     .sc2-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
     .sc2-btn:hover { border-color: var(--accent); color: var(--accent); }
     .sc2-btn.is-done { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.4); color: #15803d; }
@@ -7645,6 +7650,58 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       .sc2-col + .sc2-col { border-left: none; border-top: 1px solid var(--border); }
       .sc2-timeline { flex-wrap: wrap; gap: 12px; }
       .sc2-stop { flex: 1 1 140px; }
+    }
+    /* ── Receiving dashboard v2 (header · tabs · table) ─────────────────── */
+    .rec-head { display: flex; align-items: flex-start; gap: 14px; padding: 4px 2px 18px; }
+    .rec-head-ico { width: 44px; height: 44px; border-radius: 11px; background: var(--accent-soft, rgba(79,70,229,0.12)); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+    .rec-head-txt { flex: 1 1 auto; min-width: 0; }
+    .rec-title { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.15; }
+    .rec-sub { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
+    .rec-kpis { display: flex; gap: 12px; flex: 0 0 auto; flex-wrap: wrap; }
+    .rec-kpi { border: 1px solid var(--border); border-radius: 12px; padding: 9px 18px; min-width: 112px; background: var(--surface2); }
+    .rec-kpi.alert { border-color: rgba(239,68,68,0.5); }
+    .rec-kpi-lbl { font-size: 12px; color: var(--text-muted); }
+    .rec-kpi-val { font-size: 22px; font-weight: 700; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .rec-panel { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface2); }
+    .rec-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding: 0 8px; }
+    .rec-tab { padding: 12px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; display: inline-flex; gap: 8px; align-items: center; background: none; border-top: 0; border-left: 0; border-right: 0; font-family: inherit; }
+    .rec-tab:hover { color: var(--text); }
+    .rec-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .rec-tab-count { background: var(--surface); border: 1px solid var(--border); border-radius: 99px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: var(--text-muted); }
+    .rec-tab.active .rec-tab-count { background: var(--accent-soft, rgba(79,70,229,0.12)); border-color: transparent; color: var(--accent); }
+    .rec-tab.alert .rec-tab-count { background: rgba(239,68,68,0.12); border-color: transparent; color: #b91c1c; }
+    .rec-colhead, .rec-row { display: grid; grid-template-columns: 20px minmax(150px,1.5fr) 104px minmax(150px,1.35fr) 110px minmax(140px,1.2fr) auto; gap: 14px; align-items: center; padding: 12px 16px; }
+    .rec-colhead { font-size: 12px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+    .rec-item { border-bottom: 1px solid var(--border); }
+    .rec-item:last-child { border-bottom: 0; }
+    .rec-item.flagged { border-left: 3px solid #ef4444; }
+    .rec-row { cursor: pointer; transition: background 0.1s; }
+    .rec-row:hover { background: var(--surface); }
+    .rec-chev { font-size: 11px; color: var(--text-muted); transition: transform 0.15s; }
+    .rec-ship-name { font-size: 14px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rec-ship-client { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rec-carrier { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text); }
+    .rec-carrier .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+    .rec-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+    .rec-chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+    .rec-review-note { font-size: 12px; color: #b91c1c; font-weight: 600; margin-top: 3px; display: inline-flex; align-items: center; gap: 4px; }
+    .rec-arrival { font-size: 13px; color: var(--text); }
+    .rec-arrival.none { color: var(--text-muted); }
+    .rec-track-link { font-family: 'SF Mono','Consolas',monospace; font-size: 12px; color: var(--accent); text-decoration: none; }
+    .rec-actions { display: inline-flex; gap: 8px; align-items: center; justify-content: flex-end; }
+    .rec-btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
+    .rec-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .rec-btn.primary { background: var(--accent-soft, rgba(79,70,229,0.12)); border-color: transparent; color: var(--accent); }
+    .rec-btn.primary:hover { background: var(--accent); color: #fff; }
+    .rec-btn.danger { background: rgba(239,68,68,0.12); border-color: transparent; color: #b91c1c; }
+    .rec-btn.danger:hover { background: #b91c1c; color: #fff; }
+    .rec-detail { padding: 2px 16px 16px 50px; background: var(--surface); }
+    .rec-foot { font-size: 12px; color: var(--text-muted); padding: 14px 4px 4px; }
+    @media (max-width: 920px) {
+      .rec-head { flex-wrap: wrap; }
+      .rec-colhead { display: none; }
+      .rec-row { grid-template-columns: 20px 1fr auto; grid-auto-rows: auto; row-gap: 6px; }
+      .rec-row > .rec-cell-carrier, .rec-row > .rec-cell-status, .rec-row > .rec-cell-arrival, .rec-row > .rec-cell-track { grid-column: 2 / 4; }
     }
     .shipment-container-tag {
       font-size: 10px; color: var(--text-muted); font-weight: 500; white-space: nowrap;
@@ -11261,21 +11318,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 ══════════════════════════════════════════════════════════════════════ -->
 <div id="view-receiving" class="view">
   <main class="container">
-    <div class="section-card">
-      <div class="section-header" style="display:flex; align-items:center; gap:10px;">
-        <span class="section-title" style="margin-right:auto;">Receiving</span>
-        <span style="font-size:11px; color:var(--text-muted); font-weight:600;">Shipments awaiting arrival</span>
-      </div>
-      <div class="section-body">
-        <div id="receiving-list-content">
-          <div class="order-list-empty">
-            <div class="order-list-empty-icon">📦</div>
-            <div class="order-list-empty-title">Nothing waiting</div>
-            <div class="order-list-empty-sub">Set a shipment's status to <strong>Waiting Arrival</strong> in Shipments — once you add a carrier + tracking number, it lands here with live AI tracking status.</div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <div id="receiving-list-content"></div>
   </main>
 </div><!-- /#view-receiving -->
 
@@ -47016,7 +47059,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const lbl = orderEntries.length > 1 ? `← ${esc(order.clientName)}` : '← Move to production';
         return `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); moveOrderBackToProduction(${e.orderId})" title="Move ${esc(order.clientName)} – ${esc(order.name)} back to In Production">${lbl}</button>`;
       }).join('');
-      const statusSelect = `<select class="ship-status-badge ship-status-${s.status}"
+      const statusSelect = `<select class="ship-status-badge sc2-sel"
               onclick="event.stopPropagation();"
               onchange="event.stopPropagation(); onShipmentCardStatusChange('${id}', this.value, this);"
               title="Change shipment status">
@@ -47124,7 +47167,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="sc2-sub">${subLine}</div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
-            ${markDoneBtn}${moveBtns}${statusSelect}
+            <div class="sc2-actrow">${markDoneBtn}${moveBtns}</div>
+            <div class="sc2-selrow">${statusSelect}</div>
           </div>
         </div>
         ${timelineHtml}
@@ -48795,6 +48839,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _receivingArchiveOpen = !_receivingArchiveOpen;
     renderReceivingList();
   }
+  // Active tab on the Receiving table: all | needs_review | in_transit | delivered.
+  let _recTab = 'all';
+  function filterReceivingTab(tab) {
+    _recTab = tab || 'all';
+    renderReceivingList();
+  }
 
   // ── Shipping Calendar ──────────────────────────────────────────────────
   // Month view populated from Order ETAs and Shipment ETAs. An order shows an
@@ -49115,16 +49165,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const activeIds   = Object.keys(shipmentData).filter(id => shipmentData[id].status === 'delivered' && !shipmentData[id].archived);
     const archivedIds = Object.keys(shipmentData).filter(id => shipmentData[id].status === 'received'  && !shipmentData[id].archived);
 
-    // Sort active by most-recent ETA first (parsed from the AI
-    // tracking payload). Shipments without an ETA sink to the bottom.
-    activeIds.sort((a, b) => {
-      const ea = shipmentData[a].tracking?.eta || '';
-      const eb = shipmentData[b].tracking?.eta || '';
-      if (!ea && !eb) return 0;
-      if (!ea) return 1;
-      if (!eb) return -1;
-      return ea.localeCompare(eb);
-    });
     // Sort archived by receivedAt DESC so the most-recently-received
     // ones are at the top of the drawer.
     archivedIds.sort((a, b) => {
@@ -49135,34 +49175,67 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
 
     const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
-    // Active (Delivered → awaiting audit) section — grouped by CLIENT, then
-    // each client's shipments sorted by date (soonest first). Every shipment
-    // is a collapsible line item (default collapsed): key info on the row,
-    // tracking-event detail on expand.
-    let html = '';
-    if (activeIds.length === 0) {
-      html += `<div class="order-list-empty">
-        <div class="order-list-empty-icon">📦</div>
-        <div class="order-list-empty-title">Nothing waiting</div>
-        <div class="order-list-empty-sub">Once a shipment is marked <strong>Delivered</strong> in Shipments, it lands here with live AI tracking status for receipt + audit.</div>
+    // Status buckets drive the KPIs + tabs: carrier tracking "delivered"
+    // vs still "in transit", plus discrepancy-flagged "needs review".
+    const trkDeliveredOf = id => /deliver/i.test(String((shipmentData[id].tracking || {}).status || ''));
+    const flaggedOf = id => {
+      const s = shipmentData[id];
+      const dc = (s.discrepancyFlagged && Array.isArray(s.receivedAudit)) ? s.receivedAudit.filter(a => a && a.discrepancy).length : 0;
+      return !!s.discrepancyFlagged && dc > 0;
+    };
+    const awaiting       = activeIds.length;
+    const deliveredCount = activeIds.filter(trkDeliveredOf).length;
+    const needsReview    = activeIds.filter(flaggedOf).length;
+    const inTransit      = awaiting - deliveredCount;
+
+    // Tab filter
+    let shown = activeIds.slice();
+    if (_recTab === 'needs_review') shown = shown.filter(flaggedOf);
+    else if (_recTab === 'in_transit') shown = shown.filter(id => !trkDeliveredOf(id));
+    else if (_recTab === 'delivered') shown = shown.filter(trkDeliveredOf);
+    // Needs review first, then soonest arrival.
+    shown.sort((a, b) => {
+      const fa = flaggedOf(a) ? 0 : 1, fb = flaggedOf(b) ? 0 : 1;
+      if (fa !== fb) return fa - fb;
+      return _recDateKey(a).localeCompare(_recDateKey(b));
+    });
+
+    const boxIcon = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
+    const header = `
+      <div class="rec-head">
+        <span class="rec-head-ico">${boxIcon}</span>
+        <div class="rec-head-txt">
+          <div class="rec-title">Receiving</div>
+          <div class="rec-sub">Shipments awaiting arrival. Confirm quantities when they land.</div>
+        </div>
+        <div class="rec-kpis">
+          <div class="rec-kpi"><div class="rec-kpi-lbl">Awaiting</div><div class="rec-kpi-val">${awaiting}</div></div>
+          <div class="rec-kpi"><div class="rec-kpi-lbl">Delivered</div><div class="rec-kpi-val" style="color:#15803d;">${deliveredCount}</div></div>
+          <div class="rec-kpi${needsReview ? ' alert' : ''}"><div class="rec-kpi-lbl">Needs review</div><div class="rec-kpi-val"${needsReview ? ' style="color:#b91c1c;"' : ''}>${needsReview}</div></div>
+        </div>
       </div>`;
-    } else {
-      const groups = {};
-      activeIds.forEach(id => {
-        const cn = ((typeof _pkShipClient === 'function' ? _pkShipClient(shipmentData[id]) : '') || '').trim() || 'Unassigned';
-        (groups[cn] = groups[cn] || []).push(id);
-      });
-      html += Object.keys(groups).sort((a, b) => a.localeCompare(b)).map(cn => {
-        const ids = groups[cn].sort((a, b) => _recDateKey(a).localeCompare(_recDateKey(b)));
-        return `<div style="margin-bottom:20px;">
-          <div style="display:flex; align-items:center; gap:8px; padding:4px 2px 8px; border-bottom:2px solid var(--border); margin-bottom:10px;">
-            <span style="font-weight:800; font-size:15px; color:var(--text);">${esc(cn)}</span>
-            <span style="font-size:11px; color:var(--text-muted); font-weight:600;">${ids.length} awaiting arrival</span>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:8px;">${ids.map(_buildReceivingCard).join('')}</div>
-        </div>`;
-      }).join('');
-    }
+
+    const tabs = [
+      { k: 'all',          l: 'All',          n: awaiting },
+      { k: 'needs_review', l: 'Needs review', n: needsReview, alert: true },
+      { k: 'in_transit',   l: 'In transit',   n: inTransit },
+      { k: 'delivered',    l: 'Delivered',    n: deliveredCount },
+    ];
+    const tabsHtml = tabs.map(t => `<button type="button" class="rec-tab${_recTab === t.k ? ' active' : ''}${t.alert && t.n ? ' alert' : ''}" onclick="filterReceivingTab('${t.k}')">${t.l}<span class="rec-tab-count">${t.n}</span></button>`).join('');
+
+    const colhead = `<div class="rec-colhead"><span></span><span>Shipment</span><span>Carrier</span><span>Status</span><span>Arrival</span><span>Tracking</span><span></span></div>`;
+    const rows = shown.length
+      ? shown.map(_recTableRow).join('')
+      : `<div style="padding:34px 16px; text-align:center; color:var(--text-muted); font-size:13px;">${activeIds.length === 0 ? 'Nothing waiting. Once a shipment is marked <strong>Delivered</strong> in Shipments, it lands here for receipt + audit.' : 'No shipments in this tab.'}</div>`;
+
+    const panel = `<div class="rec-panel">
+      <div class="rec-tabs">${tabsHtml}</div>
+      ${shown.length ? colhead : ''}
+      ${rows}
+    </div>
+    <div class="rec-foot">Needs review first, then by arrival date.</div>`;
+
+    let html = header + panel;
 
     // Archived (Received) drawer — collapsible, default closed.
     // Always rendered so the operator knows it exists + can find
@@ -49287,6 +49360,83 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const c = document.getElementById('rec-chev-' + id);
     if (d) d.style.display = open ? 'none' : 'block';
     if (c) c.style.transform = open ? '' : 'rotate(90deg)';
+  }
+
+  // One row in the Receiving table (v2). Shipment · Carrier · Status ·
+  // Arrival · Tracking · actions, with a collapsible tracking-events detail.
+  function _recTableRow(id) {
+    const s = shipmentData[id];
+    if (!s) return '';
+    const esc = _esc;
+    const tk = s.tracking || {};
+    const carrierLabel = s.carrier ? _carrierLabel(s.carrier) : '';
+    const carrierColor = s.carrier ? _carrierColor(s.carrier) : 'var(--text-muted)';
+    const statusText = tk.status || 'Not yet checked';
+    const statusColor = /deliver/i.test(statusText) ? '#16a34a'
+                      : /out for/i.test(statusText) ? '#E8751A'
+                      : /transit|moving/i.test(statusText) ? '#3b82f6'
+                      : 'var(--text-muted)';
+    const discCount = (s.discrepancyFlagged && Array.isArray(s.receivedAudit)) ? s.receivedAudit.filter(a => a && a.discrepancy).length : 0;
+    const flagged = !!s.discrepancyFlagged && discCount > 0;
+    const client = ((typeof _pkShipClient === 'function' ? _pkShipClient(s) : '') || '').trim() || 'Unassigned';
+    const open = _receivingItemOpen.has(String(id));
+    const dateLabel = _recDateLabel(id);
+    const hasDate = dateLabel !== 'No date';
+
+    const carrierUrls = {
+      ups:    `https://www.ups.com/track?tracknum=${encodeURIComponent(s.trackingNumber || '')}`,
+      fedex:  `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(s.trackingNumber || '')}`,
+      dhl:    `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(s.trackingNumber || '')}`,
+    };
+    const carrierUrl = carrierUrls[s.carrier] || '#';
+    const trackCell = s.trackingNumber
+      ? `<a class="rec-track-link" href="${carrierUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation();" title="Open carrier tracking">${esc(s.trackingNumber)} ↗</a>`
+      : '<span style="color:var(--text-muted);">—</span>';
+
+    const eventsHtml = (Array.isArray(tk.events) && tk.events.length > 0)
+      ? tk.events.slice(0, 8).map(ev => `
+          <div style="display:flex; gap:10px; padding:6px 0; border-top:1px dashed var(--border); font-size:12px;">
+            <div style="flex:0 0 110px; color:var(--text-muted); font-variant-numeric:tabular-nums;">${_esc(ev.time)}</div>
+            <div style="flex:1; min-width:0;"><div style="font-weight:600;">${_esc(ev.description)}</div>${ev.location ? `<div style="color:var(--text-muted); font-size:11px; margin-top:1px;">${_esc(ev.location)}</div>` : ''}</div>
+          </div>`).join('')
+      : `<div style="padding:8px 0; font-size:12px; color:var(--text-muted); font-style:italic;">No tracking events yet — click <strong>Refresh tracking</strong> to fetch the latest from ${_esc(carrierLabel || 'the carrier')}.</div>`;
+    const lastChecked = tk.fetchedAt ? new Date(tk.fetchedAt) : null;
+    const lastCheckedStr = lastChecked && !isNaN(lastChecked.getTime()) ? lastChecked.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
+
+    return `<div class="rec-item${flagged ? ' flagged' : ''}">
+      <div class="rec-row" onclick="toggleReceivingItem('${id}')" title="Click to ${open ? 'collapse' : 'expand'} tracking detail">
+        <span class="rec-chev" id="rec-chev-${id}"${open ? ' style="transform:rotate(90deg);"' : ''}>▸</span>
+        <div class="rec-cell-ship" style="min-width:0;">
+          <div class="rec-ship-name">${esc(s.name || ('Shipment #' + id))}</div>
+          <div class="rec-ship-client">${esc(client)}</div>
+        </div>
+        <div class="rec-cell-carrier">${s.carrier ? `<span class="rec-carrier"><span class="dot" style="background:${carrierColor};"></span>${esc(carrierLabel)}</span>` : '<span style="color:var(--text-muted);">—</span>'}</div>
+        <div class="rec-cell-status" style="min-width:0;">
+          <span class="rec-chip" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span>
+          ${flagged ? `<div class="rec-review-note">⚠ ${discCount} line${discCount === 1 ? '' : 's'} need${discCount === 1 ? 's' : ''} review</div>` : ''}
+        </div>
+        <div class="rec-cell-arrival"><span class="rec-arrival${hasDate ? '' : ' none'}">${esc(dateLabel)}</span></div>
+        <div class="rec-cell-track" style="min-width:0;" onclick="event.stopPropagation();">${trackCell}</div>
+        <div class="rec-actions" onclick="event.stopPropagation();">
+          <button type="button" class="rec-btn" onclick="location.hash='#/shipment/${id}'" title="Open this shipment's detail page">View</button>
+          <button type="button" class="rec-btn ${flagged ? 'danger' : 'primary'}" onclick="openReceivedModal('${id}','receiving')" title="${flagged ? 'Reopen the audit to fix or acknowledge the discrepancy' : 'Confirm received quantities'}">${flagged ? 'Review discrepancy' : 'Receive'}</button>
+        </div>
+      </div>
+      <div class="rec-detail" id="rec-details-${id}" style="display:${open ? 'block' : 'none'};">
+        <div style="display:flex; gap:18px; align-items:center; flex-wrap:wrap; padding:10px 0;">
+          <div><div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">Last known location</div><div style="font-size:13px; margin-top:2px;">${_esc(tk.location || '—')}</div></div>
+          <div><div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">ETA</div><div style="font-size:13px; font-weight:600; margin-top:2px;">${_esc(tk.eta || '—')}</div></div>
+          <div style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+            <span style="font-size:11px; color:var(--text-muted);">Last checked: ${_esc(lastCheckedStr)}</span>
+            <button type="button" class="rec-btn" style="font-size:12px; padding:6px 12px;" onclick="event.stopPropagation(); refreshTrackingForReceivingCard('${id}', this)">↻ Refresh tracking</button>
+          </div>
+        </div>
+        <div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:4px 12px;">
+          <div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); padding:8px 0 4px;">Tracking events</div>
+          ${eventsHtml}
+        </div>
+      </div>
+    </div>`;
   }
 
   // One Receiving shipment, as a collapsible line item: key info on the row
