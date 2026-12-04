@@ -7685,6 +7685,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .wc-card .rec-wb, .rfq-card .rec-wb, .us-card .rec-wb, .review-card .rec-wb {
       flex: 0 0 230px; justify-content: flex-start;
     }
+    /* RFQ + Review pack more into the value (USD + ¥RMB + lines + units),
+       so give them a wider column and stack the USD over its sub-line —
+       otherwise the USD clips to "$…" and the sub spills into the actions. */
+    .rfq-card .rec-wb, .review-card .rec-wb { flex-basis: 300px; }
+    .rfq-card .rec-wb-item, .review-card .rec-wb-item { flex-direction: column; align-items: flex-start; gap: 2px; }
     @media (max-width: 760px) {
       .wc-card .rec-wb, .rfq-card .rec-wb, .us-card .rec-wb, .review-card .rec-wb { flex-basis: 100%; }
     }
