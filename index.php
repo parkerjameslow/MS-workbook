@@ -40506,7 +40506,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // Collapsible From/To China sections on the Samples dashboard — BOTH
   // collapsed on entry (Parker's ask). 'from' = inbound factory samples we
   // wait on; 'to' = outbound reference samples we ship TO China.
-  let _samplesSectionCollapsed = { from: true, to: true };
+  let _samplesSectionCollapsed = { from: false, to: false };
   function toggleSamplesSection(which) {
     _samplesSectionCollapsed[which] = !_samplesSectionCollapsed[which];
     renderSamplesTable(collectAllSamples());
