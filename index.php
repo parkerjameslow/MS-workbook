@@ -7670,6 +7670,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .oc2-ext .sc2-k { font-weight: 700; }
     .oc2-ext-val { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; font-weight: 700; }
     .oc2-margin { color: var(--text-muted); font-weight: 600; font-size: 11px; white-space: nowrap; }
+    /* Order cards: give Workbooks the most room (it carries the ¥/$ grid) and
+       let Load be the narrowest — its figures stack as compact right-aligned rows. */
+    .ord-card2 .sc2-grid { grid-template-columns: 1.5fr 1.05fr 0.72fr; }
+    .sc2-col--load .sc2-kv { justify-content: space-between; }
+    .sc2-col--load .sc2-v { flex: 0 1 auto; text-align: right; font-variant-numeric: tabular-nums; }
     /* Receiving compact card — title+status / meta / Workbook ref / actions */
     .rec-card-compact .sc2-header { align-items: center; }
     .rec-card-compact .sc2-sub { margin-top: 3px; }
@@ -8118,9 +8123,17 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       padding: 4px 14px;
     }
     .oc-wb-count { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 2px; }
+    /* Workbooks list — aligned grid: [margin badge] [name pill] [¥] [$] so
+       every row's figures line up in columns and long names truncate instead
+       of pushing the prices onto a second line. */
+    .oc-wb-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 10px; row-gap: 8px; align-items: center; }
+    .oc-wb-grid .oc-wb-pill { justify-self: start; min-width: 0; max-width: 100%; }
+    .oc-wb-pill-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .oc-wb-rmb { justify-self: end; font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .oc-wb-usd { justify-self: end; font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .oc-wb-grid .oc-wb-usd:not(:empty) { padding-left: 10px; border-left: 1px solid var(--border); }
     .oc-wb-row { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
-    .oc-wb-row .oc-wb-prices { margin-left: auto; }   /* prices stay right; wrap to a 2nd line before bleeding into the next column */
-    .oc-wb-assignee { flex: 0 0 auto; display: inline-flex; align-items: center; }
+    .oc-wb-row .oc-wb-prices { margin-left: auto; }
     /* Subtle circular margin badge to the LEFT of a workbook pill — the actual
        margin the Sale Per implied when the order was confirmed. */
     .oc-wb-margin {
@@ -59111,15 +59124,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         wbUsd = `$${wbTotalUsd.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
         wbRmb = `¥${totalRmb.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
       }
-      const priceStr = (wbRmb || wbUsd)
-        ? `<span class="oc-wb-prices">${wbRmb ? `<span>${wbRmb}</span>` : ''}${wbUsd ? `<span style="${wbRmb ? 'border-left:1px solid var(--border); padding-left:10px; margin-left:10px;' : ''}color:var(--text);">${wbUsd}</span>` : ''}</span>`
-        : '';
-      return `<div class="oc-wb-row">
-        ${marginBadge}
-        <span class="oc-wb-pill" onclick="event.stopPropagation(); _wbBackHash='#/fulfillment'; _wbBackLabel='Back to In Production'; location.hash='${href}'">${prod}</span>
-        ${priceStr}
-      </div>`;
+      const badgeCell = marginBadge || '<span></span>';
+      return `${badgeCell}<span class="oc-wb-pill" onclick="event.stopPropagation(); _wbBackHash='#/fulfillment'; _wbBackLabel='Back to In Production'; location.hash='${href}'"><span class="oc-wb-pill-txt">${prod}</span></span><span class="oc-wb-rmb">${wbRmb}</span><span class="oc-wb-usd">${wbUsd}</span>`;
     }).join('');
+    const wbPillsGrid = entries.length ? `<div class="oc-wb-grid">${wbPills}</div>` : '';
 
     // Stat strip — same 8-stat row as the Orders card so Cost +
     // Shipping + Total + Profit are visible at a glance. Reuses the
@@ -59201,7 +59209,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       <div class="sc2-grid">
         <div class="sc2-col">
           <div class="sc2-col-title">Workbooks · ${wbCount}</div>
-          ${wbPills || '<span style="font-size:12px; color:var(--text-muted); font-style:italic;">None</span>'}
+          ${wbPillsGrid || '<span style="font-size:12px; color:var(--text-muted); font-style:italic;">None</span>'}
         </div>
         <div class="sc2-col oc2-value-col">
           <div class="oc2-total"><span class="oc2-total-lbl">Order value</span><span class="oc2-total-val">${usdStr}</span></div>
@@ -59210,13 +59218,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <div class="sc2-kv"><span class="sc2-k">Fees</span><span class="sc2-v" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span></div>
           <div class="sc2-kv oc2-ext" style="margin-bottom:0;" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only."><span class="sc2-k">EXT</span><span class="sc2-v oc2-ext-val">${marginStr}<span style="color:${profitColor};">${profitHtml}</span></span></div>
         </div>
-        <div class="sc2-col">
+        <div class="sc2-col sc2-col--load">
           <div class="sc2-col-title">Load</div>
-          <div class="sc2-metrics">
-            ${loadMetric('Volume', volVal, agCbm > 0 ? fillPctT : 0)}
-            ${loadMetric('Units', `<strong>${fmtNumT(agUnits)}</strong>`, null)}
-            ${loadMetric('Weight', `<strong>${fmtKgT(agWeightKg)}</strong>`, null)}
-          </div>
+          <div class="sc2-kv" style="margin-bottom:5px;"><span class="sc2-k">Volume</span><span class="sc2-v">${volVal}</span></div>
+          <div class="sc2-bar" style="margin:0 0 3px;"><div class="sc2-bar-fill" style="width:${Math.max(0, Math.min(100, fillPctT))}%; background:${cbmBarColor};"></div></div>
+          <div class="sc2-metric-sub" style="margin-bottom:10px;${cbmOverT > 0 ? ' color:#d97706; font-weight:600;' : ''}">${Math.round(fillPctT)}% full${cbmOverT > 0 ? ` · +${fmtCbmT(cbmOverT)} over` : ''}</div>
+          <div class="sc2-kv"><span class="sc2-k">Units</span><span class="sc2-v">${fmtNumT(agUnits)}</span></div>
+          <div class="sc2-kv" style="margin-bottom:0;"><span class="sc2-k">Weight</span><span class="sc2-v">${fmtKgT(agWeightKg)}</span></div>
         </div>
       </div>
     </div>`;
@@ -59576,7 +59584,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const _fxRate = (typeof USD_TO_RMB === 'number' && USD_TO_RMB > 0) ? USD_TO_RMB : 7.2;
       const wbPills = wbCount === 0
         ? `<span style="font-size:12px;color:var(--text-muted);font-style:italic;">No workbooks</span>`
-        : entries.map(e => {
+        : `<div class="oc-wb-grid">` + entries.map(e => {
             const key = `${e.clientName}|${e.workbookId}`;
             const detail = workbookDetail[key];
             const prod = detail ? (detail.product || 'Untitled') : 'Untitled';
@@ -59594,14 +59602,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               wbUsd = `$${wbTotalUsd.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
               wbRmb = `¥${totalRmb.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
             }
-            const priceStr = (wbRmb || wbUsd)
-              ? `<span class="oc-wb-prices">${wbRmb ? `<span>${wbRmb}</span>` : ''}${wbUsd ? `<span style="${wbRmb ? 'border-left:1px solid var(--border); padding-left:10px; margin-left:10px;' : ''}color:var(--text);">${wbUsd}</span>` : ''}</span>`
-              : '';
-            return `<div class="oc-wb-row">
-              <span class="oc-wb-pill" onclick="event.stopPropagation(); _wbBackHash='#/orders'; _wbBackLabel='Back to Orders'; location.hash='${href}'">${prod}</span>
-              ${priceStr}
-            </div>`;
-          }).join('');
+            return `<span></span><span class="oc-wb-pill" onclick="event.stopPropagation(); _wbBackHash='#/orders'; _wbBackLabel='Back to Orders'; location.hash='${href}'"><span class="oc-wb-pill-txt">${prod}</span></span><span class="oc-wb-rmb">${wbRmb}</span><span class="oc-wb-usd">${wbUsd}</span>`;
+          }).join('') + `</div>`;
 
       const statusLabel = o.status.replace('_', ' ');
       // Right-side TOTAL — the Client Quote Total Order summed
@@ -59935,13 +59937,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="sc2-kv"><span class="sc2-k">Fees</span><span class="sc2-v" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span></div>
             <div class="sc2-kv oc2-ext" style="margin-bottom:0;" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only."><span class="sc2-k">EXT</span><span class="sc2-v oc2-ext-val">${marginStr}<span style="color:${profitColor};">${profitHtml}</span></span></div>
           </div>
-          <div class="sc2-col">
+          <div class="sc2-col sc2-col--load">
             <div class="sc2-col-title">Load</div>
-            <div class="sc2-metrics">
-              ${loadMetric('Volume', volVal, agCbm > 0 ? fillPctT : 0)}
-              ${loadMetric('Units', `<strong>${fmtNumT(agUnits)}</strong>`, null)}
-              ${loadMetric('Weight', `<strong>${fmtKgT(agWeightKg)}</strong>`, null)}
-            </div>
+            <div class="sc2-kv" style="margin-bottom:5px;"><span class="sc2-k">Volume</span><span class="sc2-v">${volVal}</span></div>
+            <div class="sc2-bar" style="margin:0 0 3px;"><div class="sc2-bar-fill" style="width:${Math.max(0, Math.min(100, fillPctT))}%; background:${cbmBarColor};"></div></div>
+            <div class="sc2-metric-sub" style="margin-bottom:10px;${cbmOverT > 0 ? ' color:#d97706; font-weight:600;' : ''}">${Math.round(fillPctT)}% full${cbmOverT > 0 ? ` · +${fmtCbmT(cbmOverT)} over` : ''}</div>
+            <div class="sc2-kv"><span class="sc2-k">Units</span><span class="sc2-v">${fmtNumT(agUnits)}</span></div>
+            <div class="sc2-kv" style="margin-bottom:0;"><span class="sc2-k">Weight</span><span class="sc2-v">${fmtKgT(agWeightKg)}</span></div>
           </div>
         </div>
       </div>`;
