@@ -7601,11 +7601,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .sc2-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
     .sc2-status .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
     .sc2-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
-    .sc2-actions { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; align-items: stretch; }
-    .sc2-actrow { display: flex; gap: 8px; justify-content: flex-end; }
-    .sc2-selrow { display: flex; }
-    .sc2-selrow .ship-status-badge { width: 100%; box-sizing: border-box; }
-    select.ship-status-badge.sc2-sel { background-color: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 12px; text-transform: none; letter-spacing: normal; padding: 7px 28px 7px 12px; border-radius: 8px; }
+    .sc2-actions { display: flex; flex-direction: row; align-items: center; gap: 8px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
+    select.ship-status-badge.sc2-sel { background-color: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 12px; text-transform: none; letter-spacing: normal; padding: 7px 30px 7px 12px; border-radius: 8px; }
     select.ship-status-badge.sc2-sel:hover { border-color: var(--accent); }
     .sc2-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
     .sc2-btn:hover { border-color: var(--accent); color: var(--accent); }
@@ -7650,6 +7647,22 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       .sc2-col + .sc2-col { border-left: none; border-top: 1px solid var(--border); }
       .sc2-timeline { flex-wrap: wrap; gap: 12px; }
       .sc2-stop { flex: 1 1 140px; }
+    }
+    .sc2-btn.primary { background: var(--accent-soft, rgba(79,70,229,0.12)); border-color: transparent; color: var(--accent); }
+    .sc2-btn.primary:hover { background: var(--accent); color: #fff; }
+    /* ── Order card v2 (Pre-Production + In Production) ─────────────────── */
+    .ord-card2 { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; overflow: hidden; transition: box-shadow 0.15s, border-color 0.15s; }
+    .ord-card2:hover { box-shadow: var(--shadow); border-color: var(--accent); }
+    .ord-card2.has-change-request { border-color: rgba(99,102,241,0.5); box-shadow: 0 0 0 1px rgba(99,102,241,0.15); }
+    .oc2-header { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; }
+    .oc2-id { flex: 1 1 auto; min-width: 0; }
+    .oc2-pills { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .oc2-actions { display: flex; flex-direction: column; gap: 7px; align-items: flex-end; flex: 0 0 auto; }
+    .oc2-total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 11px; }
+    .oc2-total-val { font-size: 20px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+    @media (max-width: 880px) {
+      .ord-card2 .sc2-grid { grid-template-columns: 1fr; }
+      .ord-card2 .sc2-col + .sc2-col { border-left: none; border-top: 1px solid var(--border); }
     }
     /* ── Receiving dashboard v2 (header · tabs · table) ─────────────────── */
     .rec-head { display: flex; align-items: flex-start; gap: 14px; padding: 4px 2px 18px; }
@@ -47167,8 +47180,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="sc2-sub">${subLine}</div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
-            <div class="sc2-actrow">${markDoneBtn}${moveBtns}</div>
-            <div class="sc2-selrow">${statusSelect}</div>
+            ${markDoneBtn}${moveBtns}${statusSelect}
           </div>
         </div>
         ${timelineHtml}
@@ -58967,8 +58979,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const _leadNote = agMaxLead > 0 ? ` <span style="text-transform:none; letter-spacing:0; opacity:0.8;">(${agMaxLead} day lead)</span>` : '';
       pills.push(`<span style="display:inline-flex; align-items:center; gap:5px; color:#3b82f6; font-size:10px; font-weight:700; letter-spacing:0.05em; white-space:nowrap;" title="Production ETA — ${(_prodEta ? _prodEta.leadDays : agMaxLead)} business days (no weekends) from the day it moved into Production"><span style="text-transform:uppercase;">Production ETA</span><span style="text-transform:none; letter-spacing:0;">${fulfillmentDateFmt}</span>${_leadNote}</span>`);
     }
-    // Team-wide DONE toggle — same control as the detail page / pipeline card.
-    if (typeof _doneDetailToggleHtml === 'function') pills.push(_doneDetailToggleHtml('order', String(id)));
+    // Team-wide DONE toggle — rendered in the header actions (not the pills row).
+    const doneBtn = (typeof _doneDetailToggleHtml === 'function') ? _doneDetailToggleHtml('order', String(id)) : '';
 
     // Workbook pills — same RMB + USD layout as the Orders card so
     // the operator sees both currencies inline regardless of which
@@ -59062,51 +59074,53 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       ? fmtUsdT(profitT)
       : '—';
 
-    return `<div class="order-card" onclick="location.hash='#/order/${id}'">
-      <div class="oc-card-main">
-        <div class="oc-left">
-          <span class="oc-client" style="display:inline-flex; align-items:center; gap:6px; max-width:100%;"><span style="overflow:hidden; text-overflow:ellipsis;">${_orderDisplayName(o)}</span> ${_orderRenamePencil(id)}</span>
-          <span class="oc-title">${o.clientName || ''}</span>
-          ${_orderCardShipToBadge(o)}
-          <div style="margin-top:4px; display:flex; gap:6px; flex-wrap:wrap;">${pills.join('')}</div>
-        </div>
-        <div class="oc-wb-list">
-          <div class="oc-wb-count">${wbCount} workbook${wbCount !== 1 ? 's' : ''}</div>
-          ${wbPills}
-        </div>
-        <div class="oc-right-wrap">
-          <div class="oc-grand-total">
-            ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
-            <span class="oc-grand-label">Total</span>
-            <span class="oc-grand-usd">${usdStr}</span>
-            ${agPrice > 0 ? `<span style="font-size:12px; color:var(--text-muted); font-weight:700; margin-top:1px;">¥${(agPrice * _fxRate).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}</span>` : ''}
-            <button onclick="event.stopPropagation(); openPickShipmentForOrder('${id}')"
-              style="margin-top:10px; padding:8px 14px; border-radius:8px; background:var(--accent); color:#fff; border:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;"
-              title="Pick a shipment to add this order to, or create a new one">
-              + Add to Shipment
-            </button>
-            <button onclick="event.stopPropagation(); moveOrderBackToOrders('${id}')"
-              style="margin-top:6px; padding:6px 12px; border-radius:8px; background:transparent; color:var(--text-muted); border:1px solid var(--border); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;"
-              title="Send this order back to the Orders queue">
-              ← Move to Orders
-            </button>
+    const OS = { draft:{l:'Draft',c:'#6b7280'}, confirmed:{l:'Confirmed',c:'#4f46e5'}, in_production:{l:'In production',c:'#c2410c'}, complete:{l:'Complete',c:'#16a34a'} };
+    const os = OS[o.status] || OS.in_production;
+    const loadMetric = (lbl, valHtml, pct) => `<div class="sc2-metric">
+      <div class="sc2-metric-lbl">${lbl}</div>
+      <div class="sc2-metric-val">${valHtml}</div>
+      ${pct != null ? `<div class="sc2-bar"><div class="sc2-bar-fill" style="width:${Math.max(0, Math.min(100, pct))}%; background:${cbmBarColor};"></div></div><div class="sc2-metric-sub"${cbmOverT > 0 ? ' style="color:#d97706; font-weight:600;"' : ''}>${Math.round(pct)}% full${cbmOverT > 0 ? ` · +${fmtCbmT(cbmOverT)} over` : ''}</div>` : ''}
+    </div>`;
+    const volVal = agCbm > 0 ? `<strong>${fmtCbmT(agCbm)}</strong> <span class="sc2-metric-unit">/ ${cbmCapT} CBM</span>` : '—';
+
+    return `<div class="ord-card2${o.changeRequested ? ' has-change-request' : ''}" onclick="location.hash='#/order/${id}'">
+      <div class="oc2-header">
+        <div class="oc2-id">
+          <div class="sc2-title-row">
+            <span class="sc2-title" style="display:inline-flex; align-items:center; gap:6px; max-width:100%;"><span style="overflow:hidden; text-overflow:ellipsis;">${_orderDisplayName(o)}</span>${_orderRenamePencil(id)}</span>
+            <span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span>
           </div>
+          <div class="sc2-sub" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${o.clientName || ''} ${_orderCardShipToBadge(o)}</div>
+          <div class="oc2-pills">${pills.join('')}</div>
+        </div>
+        <div class="oc2-actions" onclick="event.stopPropagation();">
+          ${doneBtn}
+          ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
+          <button type="button" class="sc2-btn primary" onclick="openPickShipmentForOrder('${id}')" title="Pick a shipment to add this order to, or create a new one">+ Add to shipment</button>
+          <button type="button" class="sc2-btn" onclick="moveOrderBackToOrders('${id}')" title="Send this order back to the Orders queue">← Move to orders</button>
         </div>
       </div>
-      <div class="oc-stat-strip">
-        <div class="oc-stat"><span class="oc-stat-label">Units</span><span class="oc-stat-val">${fmtNumT(agUnits)}</span></div>
-        <div class="oc-stat"><span class="oc-stat-label">Weight</span><span class="oc-stat-val">${fmtKgT(agWeightKg)}</span></div>
-        <div class="oc-stat" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only — never sent to the client. Label reads 'Additional' so the column doesn't surface as profit if the screen is shared."><span class="oc-stat-label">EXT</span><span class="oc-stat-val">${profitHtml}</span>${fmtRmbT(profitT)}</div>
-        <div class="oc-stat" title="Product cost only — Total (ours) minus Shipping. Sum of each workbook's Pricing-tab Product Cost (no fees, no margin)."><span class="oc-stat-label">Cost</span><span class="oc-stat-val">${fmtUsdT(agCostProduct)}</span>${fmtRmbT(agCostProduct)}</div>
-        <div class="oc-stat" title="Total shipping cost (USD) across all workbooks in this order — sum of each workbook's Pricing-tab Shipping Cost (USD)."><span class="oc-stat-label">Shipping</span><span class="oc-stat-val">${fmtUsdT(agShipping)}</span>${fmtRmbT(agShipping)}</div>
-        <div class="oc-stat" title="Total (ours) = Cost (ours) + Shipping. Operational cost only — applied fees are tracked separately and only their MARKUP (override − as-is) lands in Profit."><span class="oc-stat-label">Total</span><span class="oc-stat-val">${fmtUsdT(agTotalOurs)}</span>${fmtRmbT(agTotalOurs)}</div>
-        <div class="oc-stat"><span class="oc-stat-label">Price</span><span class="oc-stat-val">${fmtUsdT(agPrice)}</span>${fmtRmbT(agPrice)}</div>
-        <div class="oc-stat" title="Total billed Additional Fees on this order (Sample, Tooling, Die, Plate, Design + any custom rows the operator added). Complimentary fees are excluded. Matches the Order Sheet's Fees column."><span class="oc-stat-label">Fees</span><span class="oc-stat-val" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span>${fmtRmbT(agFeesBilled)}</div>
-        <div class="oc-stat oc-stat--cbm">
-          <span class="oc-stat-label">CBM</span>
-          <span class="oc-stat-val">${cbmValHtml}</span>
-          ${cbmOverHtml}
-          <div class="oc-cbm-bar"><div class="oc-cbm-bar-fill" style="width:${fillPctT}%; background:${cbmBarColor};"></div></div>
+      <div class="sc2-grid">
+        <div class="sc2-col">
+          <div class="sc2-col-title">Workbooks · ${wbCount}</div>
+          ${wbPills || '<span style="font-size:12px; color:var(--text-muted); font-style:italic;">None</span>'}
+        </div>
+        <div class="sc2-col">
+          <div class="sc2-col-title">Order value</div>
+          <div class="oc2-total"><span class="sc2-k" style="flex:0 0 auto;">Total</span><span class="oc2-total-val">${usdStr}</span></div>
+          <div class="sc2-kv"><span class="sc2-k">Price</span><span class="sc2-v">${fmtUsdT(agPrice)}</span></div>
+          <div class="sc2-kv"><span class="sc2-k">Cost</span><span class="sc2-v">${fmtUsdT(agCostProduct)}</span></div>
+          <div class="sc2-kv"><span class="sc2-k">Shipping</span><span class="sc2-v">${fmtUsdT(agShipping)}</span></div>
+          <div class="sc2-kv"><span class="sc2-k">Fees</span><span class="sc2-v" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span></div>
+          <div class="sc2-kv" style="margin-bottom:0;" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only."><span class="sc2-k">EXT</span><span class="sc2-v" style="color:${profitColor};">${profitHtml}</span></div>
+        </div>
+        <div class="sc2-col">
+          <div class="sc2-col-title">Load</div>
+          <div class="sc2-metrics">
+            ${loadMetric('Volume', volVal, agCbm > 0 ? fillPctT : 0)}
+            ${loadMetric('Units', `<strong>${fmtNumT(agUnits)}</strong>`, null)}
+            ${loadMetric('Weight', `<strong>${fmtKgT(agWeightKg)}</strong>`, null)}
+          </div>
         </div>
       </div>
     </div>`;
@@ -59773,52 +59787,64 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
       </div>`;
 
-      return `<div class="order-card${o.changeRequested ? ' has-change-request' : ''}" onclick="location.hash='#/order/${id}'">
-        <div class="oc-card-main">
-          <div class="oc-left">
-            <span class="oc-client" style="display:inline-flex; align-items:center; gap:6px; max-width:100%;"><span style="overflow:hidden; text-overflow:ellipsis;">${_orderDisplayName(o)}</span> ${_orderRenamePencil(id)}</span>
-            <span class="oc-title">${o.clientName}</span>
-            ${_orderCardShipToBadge(o)}
-            ${leadBlock}
-            ${deadlineBlock}
-            ${changeBadge}
-            <button onclick="event.stopPropagation(); openDuplicateOrderModal('${id}')" title="Duplicate this order — copy its workbooks into a fresh order you can re-run and tweak"
-              style="margin-top:10px; align-self:flex-start; display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid var(--border); border-radius:7px; padding:4px 10px; font-size:11px; font-weight:700; color:var(--text-muted); cursor:pointer; font-family:inherit;">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              Duplicate
-            </button>
+      const OS = { draft:{l:'Draft',c:'#6b7280'}, confirmed:{l:'Confirmed',c:'#4f46e5'}, in_production:{l:'In production',c:'#c2410c'}, complete:{l:'Complete',c:'#16a34a'} };
+      const os = OS[o.status] || OS.draft;
+      const loadMetric = (lbl, valHtml, pct) => `<div class="sc2-metric">
+        <div class="sc2-metric-lbl">${lbl}</div>
+        <div class="sc2-metric-val">${valHtml}</div>
+        ${pct != null ? `<div class="sc2-bar"><div class="sc2-bar-fill" style="width:${Math.max(0, Math.min(100, pct))}%; background:${cbmBarColor};"></div></div><div class="sc2-metric-sub"${cbmOverT > 0 ? ' style="color:#d97706; font-weight:600;"' : ''}>${Math.round(pct)}% full${cbmOverT > 0 ? ` · +${fmtCbmT(cbmOverT)} over` : ''}</div>` : ''}
+      </div>`;
+      const volVal = agCbm > 0 ? `<strong>${fmtCbmT(agCbm)}</strong> <span class="sc2-metric-unit">/ ${cbmCapT} CBM</span>` : '—';
+      const bothReviewed = !!o.reviewKaren && !!o.reviewJackson;
+      const mkCb = (who, label, on) => `<label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; white-space:nowrap;"><input type="checkbox" ${on ? 'checked' : ''} onclick="event.stopPropagation();" onchange="toggleOrderReview('${id}','${who}',this.checked)" style="width:14px; height:14px; accent-color:var(--accent); cursor:pointer; margin:0;"> ${label}</label>`;
+      const reviewBlock = `<div style="display:flex; flex-direction:column; gap:5px; align-items:flex-end;">
+          <span style="font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted);">Review required</span>
+          ${mkCb('karen', 'Karen', o.reviewKaren)}
+          ${mkCb('jackson', 'Jackson', o.reviewJackson)}
+        </div>
+        <button type="button" class="sc2-btn${bothReviewed ? ' primary' : ''}" ${bothReviewed ? '' : 'disabled'} onclick="event.stopPropagation(); moveOrderToProduction('${id}')" style="${bothReviewed ? '' : 'opacity:0.55; cursor:not-allowed;'}" title="${bothReviewed ? 'Move this order into In Production' : 'Both Karen and Jackson must review first'}">+ Move to production</button>`;
+      const dupBtn = `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); openDuplicateOrderModal('${id}')" title="Duplicate this order into a fresh re-runnable copy"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Duplicate</button>`;
+
+      return `<div class="ord-card2${o.changeRequested ? ' has-change-request' : ''}" onclick="location.hash='#/order/${id}'">
+        <div class="oc2-header">
+          <div class="oc2-id">
+            <div class="sc2-title-row">
+              <span class="sc2-title" style="display:inline-flex; align-items:center; gap:6px; max-width:100%;"><span style="overflow:hidden; text-overflow:ellipsis;">${_orderDisplayName(o)}</span>${_orderRenamePencil(id)}</span>
+              <span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span>
+              ${changeBadge}
+            </div>
+            <div class="sc2-sub" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${o.clientName || ''} ${_orderCardShipToBadge(o)}</div>
+            <div class="oc2-pills">${leadBadge}${deadlineBadge}${orderByBadge}</div>
           </div>
-          <div class="oc-wb-list">
-            <div class="oc-wb-count">${wbCount} workbook${wbCount !== 1 ? 's' : ''}</div>
+          <div class="oc2-actions" onclick="event.stopPropagation();">
+            ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
+            ${dupBtn}
+            ${reviewBlock}
+          </div>
+        </div>
+        <div class="sc2-grid">
+          <div class="sc2-col">
+            <div class="sc2-col-title">Workbooks · ${wbCount}</div>
             ${wbPills}
           </div>
-          <div class="oc-right-wrap">
-            <div class="oc-grand-total">
-              ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
-              <span class="oc-grand-label">Total</span>
-              <span class="oc-grand-usd">${usdStr}</span>
-              ${agPrice > 0 ? `<span style="font-size:12px; color:var(--text-muted); font-weight:700; margin-top:1px;">¥${(agPrice * _fxRate).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}</span>` : ''}
-              ${(() => {
-                const bothReviewed = !!o.reviewKaren && !!o.reviewJackson;
-                const mkCb = (who, label, on) =>
-                  `<label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:var(--text); cursor:pointer; white-space:nowrap;">`
-                  + `<input type="checkbox" ${on ? 'checked' : ''} onclick="event.stopPropagation();" onchange="toggleOrderReview('${id}','${who}',this.checked)" style="width:14px; height:14px; accent-color:var(--accent); cursor:pointer; margin:0;"> ${label}</label>`;
-                return `
-              <div style="margin-top:10px; display:flex; flex-direction:column; gap:5px; align-items:flex-start; width:100%;">
-                <span style="font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted);">Review required</span>
-                ${mkCb('karen', 'Karen', o.reviewKaren)}
-                ${mkCb('jackson', 'Jackson', o.reviewJackson)}
-              </div>
-              <button ${bothReviewed ? '' : 'disabled'} onclick="event.stopPropagation(); moveOrderToProduction('${id}')"
-                style="align-self:flex-start; margin-top:8px; padding:8px 14px; border-radius:8px; border:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; font-family:inherit; white-space:nowrap; ${bothReviewed ? 'background:var(--accent); color:#fff; cursor:pointer;' : 'background:var(--surface2); color:var(--text-muted); cursor:not-allowed; opacity:0.75;'}"
-                title="${bothReviewed ? 'Flip this order into the In Production lane, ready for shipment placement' : 'Both Karen and Jackson must review before this order can move to production'}">
-                + Move to Production
-              </button>`;
-              })()}
+          <div class="sc2-col">
+            <div class="sc2-col-title">Order value</div>
+            <div class="oc2-total"><span class="sc2-k" style="flex:0 0 auto;">Total</span><span class="oc2-total-val">${usdStr}</span></div>
+            <div class="sc2-kv"><span class="sc2-k">Price</span><span class="sc2-v">${fmtUsdT(agPrice)}</span></div>
+            <div class="sc2-kv"><span class="sc2-k">Cost</span><span class="sc2-v">${fmtUsdT(agCostProduct)}</span></div>
+            <div class="sc2-kv"><span class="sc2-k">Shipping</span><span class="sc2-v">${fmtUsdT(agShipping)}</span></div>
+            <div class="sc2-kv"><span class="sc2-k">Fees</span><span class="sc2-v" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span></div>
+            <div class="sc2-kv" style="margin-bottom:0;" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only."><span class="sc2-k">EXT</span><span class="sc2-v" style="color:${profitColor};">${profitHtml}</span></div>
+          </div>
+          <div class="sc2-col">
+            <div class="sc2-col-title">Load</div>
+            <div class="sc2-metrics">
+              ${loadMetric('Volume', volVal, agCbm > 0 ? fillPctT : 0)}
+              ${loadMetric('Units', `<strong>${fmtNumT(agUnits)}</strong>`, null)}
+              ${loadMetric('Weight', `<strong>${fmtKgT(agWeightKg)}</strong>`, null)}
             </div>
           </div>
         </div>
-        ${statStrip}
       </div>`;
     }
 
