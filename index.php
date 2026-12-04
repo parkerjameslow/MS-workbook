@@ -11747,6 +11747,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           </div>
           <div id="rec-fin-summary" style="flex:1 1 300px; min-width:280px;"></div>
         </div>
+        <div style="padding:0 16px 16px; display:flex; flex-direction:column; gap:7px; align-items:flex-start;">
+          <button type="button" id="rec-commit-comm-btn" disabled onclick="commitOrderCommissions()"
+            style="display:inline-flex; align-items:center; gap:7px; padding:9px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:not-allowed; border:1px solid var(--accent); background:var(--accent-soft, #eef2ff); color:var(--accent); opacity:0.45; transition:opacity 0.12s;">
+            Commit commissions
+          </button>
+          <span id="rec-commit-comm-hint" style="font-size:11.5px; color:var(--text-muted);">Enter the received quantity and the additional freight (0 if none) to record this order's actual profit for pay out.</span>
+        </div>
       </div>
 
       <div>
@@ -12774,7 +12781,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             </select>
           </span>
         </label>
-        <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.05em;">
+        <label style="display:none; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.05em;">
           Role
           <span class="ship-select-wrap" style="min-width:170px;">
             <select id="commissions-role-filter" onchange="filterCommissionsByRole(this.value)"
@@ -44341,8 +44348,23 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // rhythm so the two views feel consistent.
   // ══════════════════════════════════════════════════════════════════════
   let commissionsData = [];          // [{id, role, employee, client_total_usd, commission_amount, status, ...}]
+  let commissionPayoutsData = [];    // receipt-committed payouts: [{id, order_id, order_name, client_name, actual_profit, allocations:[{employee,percent,amount}], status, committed_at, paid_at}]
   let _commEmployeeFilter = 'all';   // 'all' | 'Parker Low' | 'Jackson Hollberg'
   let _commRoleFilter     = 'all';   // 'all' | 'account_manager' | 'salesperson'
+
+  // Pull the receipt-committed payouts (Pending Pay Out + reporting). Kept
+  // separate from loadCommissions so the Receive modal can refresh it alone
+  // right after a commit.
+  async function loadCommissionPayouts() {
+    try {
+      const res = await apiCall('get_commission_payouts');
+      if (res && res.success) commissionPayoutsData = (res.data || []).map(r => ({
+        ...r,
+        actual_profit: parseFloat(r.actual_profit) || 0,
+        allocations: Array.isArray(r.allocations) ? r.allocations : [],
+      }));
+    } catch (e) { console.error('[commissions] loadCommissionPayouts failed', e); }
+  }
 
   async function loadCommissions() {
     try {
@@ -44385,6 +44407,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       await _commissionsOneShotReset();
       const res = await apiCall('get_commissions');
       if (res && res.success) commissionsData = res.data || [];
+      // Receipt-committed payouts drive the KPIs, Pending Pay Out and the
+      // per-employee scoreboard now — load them alongside.
+      await loadCommissionPayouts();
     } catch (e) { console.error('[commissions] loadCommissions failed', e); }
     // Repaint the left-nav badge as soon as data is in memory so the
     // pending-commission count appears without waiting for the
@@ -44608,1010 +44633,297 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const host = document.getElementById('commissions-dashboard-content');
     if (!host) return;
 
-    const rows  = _commFilteredRows();
-    const badge = document.getElementById('commissions-count-badge');
-    if (badge) badge.textContent = `${rows.length} row${rows.length !== 1 ? 's' : ''}`;
-
-    // Empty state — guides the user toward setup
-    if (!rows.length) {
-      host.innerHTML = `
-        <div class="section-card" style="padding:60px 24px; text-align:center; color:var(--text-muted);">
-          <div style="font-size:40px; margin-bottom:14px;">💼</div>
-          <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:6px;">
-            ${commissionsData.length === 0 ? 'No commissions yet' : 'No rows match the current filter'}
-          </div>
-          <div style="font-size:13px; max-width:440px; margin:0 auto;">
-            ${commissionsData.length === 0
-              ? 'Assign an <strong>Account Manager</strong> or <strong>Salesperson</strong> to a client, then promote a workbook with priced RFQ items. Commissions will land here automatically (20% of client total).'
-              : 'Try clearing the Employee or Role filter to see all rows.'}
-          </div>
-        </div>`;
-      return;
-    }
-
-    // ── Formatters ──
-    const fmtUsd  = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-    const fmtUsd0 = n => '$' + Math.round(parseFloat(n) || 0).toLocaleString('en-US');
-    const fmtPretty = iso => {
+    const fmt2 = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const prettyDate = iso => {
       if (!iso) return '—';
       const d = new Date(iso); if (isNaN(d.getTime())) return '—';
-      const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-      const day = d.getDate();
-      const suf = (n => (n>3 && n<21) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n%10]||'th'))(day);
-      return `${months[d.getMonth()]} ${day}${suf}`;
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     };
-    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
-    // ── KPI strip ──
-    const totalEarned = rows.reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-    const pending     = rows.filter(r => r.status === 'pending').reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-    const paid        = rows.filter(r => r.status === 'paid').reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-    const wbCount     = new Set(rows.map(r => r.workbook_id)).size;
-    const avgPerWb    = wbCount > 0 ? totalEarned / wbCount : 0;
-    const anyEstimate = rows.some(r => +r.is_estimate === 1);
+    const empFilter = (_commEmployeeFilter && _commEmployeeFilter !== 'all') ? _commEmployeeFilter : null;
+    const payouts = Array.isArray(commissionPayoutsData) ? commissionPayoutsData.slice() : [];
+    const matchesEmp = p => !empFilter || (p.allocations || []).some(a => a.employee === empFilter);
+    const visible = payouts.filter(matchesEmp);
+    const allocTotal = p => (p.allocations || []).reduce((s, a) => s + (parseFloat(a.amount) || 0), 0);
 
-    const statCard = (label, value, subtext, accent) => `
+    // ── KPIs (committed-only) ──
+    let totalEarned = 0, pendingPay = 0, paidOut = 0;
+    payouts.forEach(p => {
+      (p.allocations || []).forEach(a => {
+        if (empFilter && a.employee !== empFilter) return;
+        const amt = parseFloat(a.amount) || 0;
+        totalEarned += amt;
+        if (p.status === 'paid') paidOut += amt; else pendingPay += amt;
+      });
+    });
+    const potential = (typeof _commPotentialPipelineProfit === 'function') ? _commPotentialPipelineProfit() : 0;
+
+    const badge = document.getElementById('commissions-count-badge');
+    if (badge) { const n = visible.filter(p => p.status === 'pending').length; badge.textContent = `${n} pending`; }
+
+    const statCard = (label, value, sub, color) => `
       <div class="section-card" style="padding:16px 18px; min-width:0;">
-        <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; line-height:1.3;">${label}</div>
-        <div style="font-size:22px; font-weight:700; color:${accent || 'var(--text)'}; margin-top:6px; line-height:1.15; overflow-wrap:anywhere; word-break:break-word;">${value}</div>
-        ${subtext ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px; line-height:1.3;">${subtext}</div>` : ''}
+        <div style="font-size:12px; font-weight:500; color:var(--text-muted);">${label}</div>
+        <div style="font-size:22px; font-weight:700; color:${color || 'var(--text)'}; margin-top:6px; font-variant-numeric:tabular-nums;">${value}</div>
+        ${sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">${sub}</div>` : ''}
+      </div>`;
+    const kpi = `
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px,1fr)); gap:12px; margin-bottom:18px;">
+        ${statCard('Total earned', fmt2(totalEarned), 'Committed at receipt')}
+        ${statCard('Pending pay out', fmt2(pendingPay), 'Committed, not yet paid', 'var(--accent)')}
+        ${statCard('Paid out', fmt2(paidOut), 'Marked paid', '#15803d')}
+        ${statCard('Potential in pipeline', fmt2(potential), 'Profit on orders in production')}
       </div>`;
 
-    // auto-fit grid: 4-up on desktop, naturally re-flows to 2-up at
-    // tablet width and 1-up on phones so the $50k values don't truncate.
-    const kpiHtml = `
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:18px;">
-        ${statCard('Total Earned', fmtUsd(totalEarned), `${rows.length} commission row${rows.length !== 1 ? 's' : ''}`)}
-        ${statCard('Pending Payout', fmtUsd(pending), 'Not yet marked paid', 'var(--accent)')}
-        ${statCard('Paid Out', fmtUsd(paid), 'Marked paid', 'var(--success, #16a34a)')}
-        ${statCard('Avg / Workbook', fmtUsd(avgPerWb), `${wbCount} unique workbook${wbCount !== 1 ? 's' : ''}`)}
-      </div>
-      ${anyEstimate ? `
-        <div style="background:rgba(232,117,26,0.08); border:1px solid rgba(232,117,26,0.25); border-radius:10px; padding:10px 14px; margin-bottom:18px; font-size:12px; color:var(--text-muted);">
-          ⓘ Some commissions are <strong>estimates</strong>: they use Our Cost (RFQ-derived USD) until "Client Cost" is wired up on the Pricing tab.
-        </div>` : ''}
-    `;
+    const allocSummary = p => {
+      const parts = (p.allocations || []).filter(a => a.employee).map(a => `${esc(a.employee)} ${(+a.percent || 0)}%`);
+      const company = (parseFloat(p.actual_profit) || 0) - allocTotal(p);
+      parts.push(`Company ${fmt2(company)}`);
+      return parts.join(' · ');
+    };
 
-    // ── Per-employee scoreboard ──
+    // ── Pending Pay Out ──
+    const pend = visible.filter(p => p.status === 'pending')
+      .sort((a, b) => String(b.committed_at || '').localeCompare(String(a.committed_at || '')));
+    const pendRows = pend.map(p => `
+      <div style="display:flex; align-items:center; gap:14px; padding:12px 16px; border-top:1px solid var(--border);">
+        <div style="flex:1 1 auto; min-width:0;">
+          <div style="font-weight:600; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</div>
+          <div style="font-size:12px; color:var(--text-muted);">${esc(p.client_name || '—')} · committed ${prettyDate(p.committed_at)}</div>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${allocSummary(p)}</div>
+        </div>
+        <div style="text-align:right; white-space:nowrap;">
+          <div style="font-size:11px; color:var(--text-muted);">Actual profit</div>
+          <div style="font-size:16px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(p.actual_profit)}</div>
+        </div>
+        <button type="button" class="btn btn-ghost" style="font-size:12px; padding:7px 14px; border:1px solid var(--border);" onclick="openPayoutDetail(${p.id})">Open</button>
+      </div>`).join('');
+    const pendingSection = `
+      <div class="section-card" style="margin-bottom:18px;">
+        <div style="padding:14px 16px; display:flex; align-items:center; gap:10px;">
+          <span style="font-size:15px; font-weight:600; color:var(--text);">Pending pay out</span>
+          <span style="font-size:12px; color:var(--text-muted);">${pend.length} order${pend.length === 1 ? '' : 's'} awaiting payout</span>
+        </div>
+        ${pend.length ? pendRows : `<div style="padding:22px 16px; border-top:1px solid var(--border); text-align:center; color:var(--text-muted); font-size:13px;">Nothing to pay out yet. Commit an order's commissions from the Receive modal to add it here.</div>`}
+      </div>`;
+
+    // ── By employee (no roles) ──
     const empMap = {};
-    rows.forEach(r => {
-      const e = r.employee || '—';
-      if (!empMap[e]) empMap[e] = { am: 0, sp: 0, op: 0, total: 0, paid: 0, pending: 0, count: 0 };
-      const amt = parseFloat(r.commission_amount) || 0;
-      empMap[e].total += amt;
-      empMap[e].count += 1;
-      // Split each row into paid vs pending so the scoreboard card can
-      // show "X paid / Y pending" without re-walking the rows in render.
-      if (r.status === 'paid') empMap[e].paid    += amt;
-      else                     empMap[e].pending += amt;
-      if      (r.role === 'account_manager') empMap[e].am += amt;
-      else if (r.role === 'salesperson')     empMap[e].sp += amt;
-      else if (r.role === 'operations')      empMap[e].op += amt;
+    payouts.forEach(p => {
+      (p.allocations || []).forEach(a => {
+        if (!a.employee) return;
+        if (empFilter && a.employee !== empFilter) return;
+        const e = a.employee;
+        if (!empMap[e]) empMap[e] = { total: 0, pending: 0, paid: 0 };
+        const amt = parseFloat(a.amount) || 0;
+        empMap[e].total += amt;
+        if (p.status === 'paid') empMap[e].paid += amt; else empMap[e].pending += amt;
+      });
     });
-    const employees = Object.entries(empMap).sort((a, b) => b[1].total - a[1].total);
+    const emps = Object.entries(empMap).sort((a, b) => b[1].total - a[1].total);
+    const empRows = emps.map(([name, v]) => `
+      <div style="display:flex; align-items:center; gap:12px; padding:12px 16px; border-top:1px solid var(--border);">
+        <span style="width:10px; height:10px; border-radius:50%; background:${_employeeSwatch(name)}; flex:0 0 auto;"></span>
+        <div style="flex:1 1 auto; min-width:0; font-weight:600; color:var(--text);">${esc(name)}</div>
+        <div style="text-align:right; font-size:12px; color:var(--text-muted); white-space:nowrap;">pending ${fmt2(v.pending)} · paid ${fmt2(v.paid)}</div>
+        <div style="text-align:right; width:120px; font-size:16px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums;">${fmt2(v.total)}</div>
+      </div>`).join('');
+    const empSection = `
+      <div class="section-card" style="margin-bottom:18px;">
+        <div style="padding:14px 16px;"><span style="font-size:15px; font-weight:600; color:var(--text);">By employee</span></div>
+        ${emps.length ? empRows : `<div style="padding:22px 16px; border-top:1px solid var(--border); text-align:center; color:var(--text-muted); font-size:13px;">No commissions committed yet.</div>`}
+      </div>`;
 
-    // Role pill (used by the recent-activity table AND the expanded
-    // breakdown). Hoisted above empHtml so the breakdown can call it.
-    // Each role gets a distinct color so the eye can sort the rows fast:
-    //   AM       — blue
-    //   Sales    — orange (the brand accent)
-    //   Ops      — green-teal (visually separated from the other two so
-    //              Karen's slice on a stacked bar pops without colliding)
-    const rolePill = role => {
-      const styles = {
-        account_manager: { label: 'AM',    bg: 'rgba(107,147,255,0.12)', fg: '#6b93ff',           bd: 'rgba(107,147,255,0.35)' },
-        salesperson:     { label: 'Sales', bg: 'rgba(232,117,26,0.12)',  fg: 'var(--accent)',     bd: 'rgba(232,117,26,0.35)'  },
-        operations:      { label: 'Ops',   bg: 'rgba(22,163,74,0.12)',   fg: '#16a34a',           bd: 'rgba(22,163,74,0.35)'   },
-      };
-      const s = styles[role] || { label: role || '—', bg: 'var(--surface2)', fg: 'var(--text-muted)', bd: 'var(--border)' };
-      return `<span style="background:${s.bg}; color:${s.fg}; border:1px solid ${s.bd}; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; white-space:nowrap;">${s.label}</span>`;
-    };
-
-    // Per-employee breakdown (rendered when the card is expanded). Groups
-    // this employee's commission rows by client, then lists each workbook
-    // with its rate, the client total it ran against, and the resulting
-    // commission. Sorts clients by total descending so the biggest earner
-    // floats to the top.
-    const fmtRate = frac => {
-      const pct = (parseFloat(frac) || 0) * 100;
-      return (pct % 1 === 0 ? pct.toFixed(0) : pct.toFixed(2)) + '%';
-    };
-    // Status pill: maps the workbook's flow (or absence) to a colored
-    // tag rendered next to the workbook product link in each
-    // commission row. Handles three buckets:
-    //   - Live workbook: pill from flowLabels (Quote / Submitted /
-    //     Approved / Ordered / Complete)
-    //   - Workbook missing from clientData (deleted or archived):
-    //     muted "Archived" pill
-    //   - No flow info at all: blank string (don't show a misleading pill)
-    const _statusPillStyles = {
-      quoteChina:        { bg: 'rgba(150,150,150,0.14)', fg: '#6b7280', bd: 'rgba(150,150,150,0.35)', label: 'Quote' },
-      quoteSubmitted:    { bg: 'rgba(107,147,255,0.12)', fg: '#6b93ff', bd: 'rgba(107,147,255,0.35)', label: 'Submitted' },
-      quoteClient:       { bg: 'rgba(107,147,255,0.18)', fg: '#6b93ff', bd: 'rgba(107,147,255,0.45)', label: 'Quote Sent' },
-      clientApproved:    { bg: 'rgba(232,117,26,0.12)',  fg: 'var(--accent)', bd: 'rgba(232,117,26,0.35)', label: 'Approved' },
-      officeInvoice:     { bg: 'rgba(232,117,26,0.18)',  fg: 'var(--accent)', bd: 'rgba(232,117,26,0.45)', label: 'Invoiced' },
-      confirmedPayment:  { bg: 'rgba(22,163,74,0.12)',   fg: '#16a34a', bd: 'rgba(22,163,74,0.35)', label: 'Paid' },
-      orderChina:        { bg: 'rgba(22,163,74,0.20)',   fg: '#16a34a', bd: 'rgba(22,163,74,0.55)', label: 'Ordered' },
-      complete:          { bg: 'rgba(22,163,74,0.20)',   fg: '#16a34a', bd: 'rgba(22,163,74,0.55)', label: 'Complete' },
-      archived:          { bg: 'rgba(150,150,150,0.10)', fg: '#9ca3af', bd: 'rgba(150,150,150,0.30)', label: 'Archived' },
-    };
-    const statusPillFor = (clientName, workbookId) => {
-      const wbs = clientData[clientName] || [];
-      const wb  = wbs.find(x => parseInt(x.id) === parseInt(workbookId));
-      if (!wb) return _statusPillStyles.archived;
-      const flow = wb.flow || {};
-      if (typeof isFlowComplete === 'function' && isFlowComplete(flow)) return _statusPillStyles.complete;
-      let lastKey = null;
-      for (let i = flowSteps.length - 1; i >= 0; i--) {
-        if (flow[flowSteps[i]]) { lastKey = flowSteps[i]; break; }
-      }
-      return lastKey ? _statusPillStyles[lastKey] : null;
-    };
-    const renderStatusPill = (clientName, workbookId) => {
-      const s = statusPillFor(clientName, workbookId);
-      if (!s) return '';
-      return `<span style="background:${s.bg}; color:${s.fg}; border:1px solid ${s.bd}; padding:1px 7px; border-radius:9px; font-size:10px; font-weight:700; white-space:nowrap; text-transform:uppercase; letter-spacing:0.04em;">${s.label}</span>`;
-    };
-
-    // Relative-age helper: '3d ago' / '2w ago' / '4mo ago' / 'today'.
-    // Used both for row age (since created_at) and "paid X ago" hover
-    // copy on archived rows.
-    const _ageAgo = (iso) => {
-      if (!iso) return '';
-      const d = new Date(iso);
-      if (isNaN(d.getTime())) return '';
-      const ms = Date.now() - d.getTime();
-      const day = Math.floor(ms / 86400000);
-      if (day <= 0) return 'today';
-      if (day < 7)  return `${day}d ago`;
-      if (day < 30) return `${Math.floor(day / 7)}w ago`;
-      if (day < 365) return `${Math.floor(day / 30)}mo ago`;
-      return `${Math.floor(day / 365)}y ago`;
-    };
-
-    // Archive at the ROW level: once a single commission row is
-    // marked Paid, it moves to the Archived section below — from
-    // THIS operator's view. The other roles on the same workbook
-    // (e.g. SP, Ops) still appear active under their own employee
-    // breakdowns until their owners mark them paid. Per-employee
-    // perspective: "my row is paid, so I'm done with this
-    // workbook" → the row disappears from their active list, and
-    // if it was their last row for that client the client drops
-    // out of their dashboard entirely (byClient computed from
-    // activeRows below).
-    //
-    // Previously was per-workbook ("all roles paid → archive") but
-    // that left an operator's own paid row sitting in their active
-    // list whenever another role was still unpaid — confusing and
-    // cluttered their view.
-    const _isArchivedRow = (r) => !!(r && r.status === 'paid');
-
-    // Per-workbook context — current flow stage + whether the
-    // workbook is referenced by any Order / Shipment. Rendered as
-    // small muted pills under the workbook name so the operator can
-    // see at a glance where this commission's underlying work
-    // actually stands without clicking into the workbook.
-    const _wbContextFor = (clientName, workbookId) => {
-      const out = { stage: '', orderName: '', shipmentName: '' };
-      // Stage from clientData[clientName] → matching workbook item
-      try {
-        const list = (clientData && clientData[clientName]) || [];
-        const wb = list.find(it => parseInt(it.id) === parseInt(workbookId));
-        if (wb && typeof getCurrentStepName === 'function') {
-          out.stage = getCurrentStepName(wb.flow) || '';
-        }
-      } catch(_) {}
-      // Order — first match wins
-      try {
-        for (const o of Object.values(orderData || {})) {
-          const hit = (o.entries || []).some(e =>
-            e && e.clientName === clientName && parseInt(e.workbookId) === parseInt(workbookId));
-          if (hit) { out.orderName = o.name || `Order #${o.id || '?'}`; break; }
-        }
-      } catch(_) {}
-      // Shipment — first match wins
-      try {
-        for (const s of Object.values(shipmentData || {})) {
-          const hit = (s.entries || []).some(e =>
-            e && e.clientName === clientName && parseInt(e.workbookId) === parseInt(workbookId));
-          if (hit) { out.shipmentName = s.name || `Shipment #${s.id || '?'}`; break; }
-        }
-      } catch(_) {}
-      return out;
-    };
-
-    // Stable role order: AM → Sales → Ops → anything else. Hoisted
-    // to buildEmployeeBreakdown scope so both the active and the
-    // archived role-grouping use the same ordering.
-    const roleOrder = ['account_manager', 'salesperson', 'operations'];
-
-    const buildEmployeeBreakdown = (empName) => {
-      const myRows = rows.filter(r => r.employee === empName);
-      if (!myRows.length) {
-        return `<div style="margin-top:14px; padding-top:14px; border-top:1px dashed var(--border); font-size:12px; color:var(--text-muted);">No commissions match the current filters.</div>`;
-      }
-      // Split into active (pending + this-month paid) and archived
-      // (paid in a previous calendar month). Both halves group by
-      // client; archived sits inside a collapsible section below.
-      const activeRows   = myRows.filter(r => !_isArchivedRow(r));
-      const archivedRows = myRows.filter(r =>  _isArchivedRow(r));
-      const byClient = {};
-      activeRows.forEach(r => {
-        const c = r.client_name || '—';
-        if (!byClient[c]) byClient[c] = [];
-        byClient[c].push(r);
-      });
-      const clientNames = Object.keys(byClient).sort((a, b) => {
-        const sa = byClient[a].reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-        const sb = byClient[b].reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-        return sb - sa;
-      });
-      // Single-row renderer: workbook + status + age | client total |
-      // commission $ | paid toggle. Role + rate live in the role-group
-      // header above so they're not repeated on every row — gives the
-      // workbook pill the horizontal room it needs to actually show
-      // the product name instead of "Med…" / "Lar…".
-      // `archived=true` switches the row to a muted treatment + pulls
-      // its age from paid_at instead of created_at, so the same
-      // function powers both the active section and the prior-months
-      // drawer below it.
-      const renderCommissionRow = (r, archived = false) => {
-        const wbHash = `/client/${encodeURIComponent(r.client_name)}/workbook/${r.workbook_id}`;
-        const wbClick = `event.stopPropagation(); location.hash='${wbHash}'`;
-        const product = esc(r.product_name) || '—';
-        const isEst = +r.is_estimate === 1;
-        const isPaid = r.status === 'paid';
-        const rowBg = archived
-          ? 'rgba(150,150,150,0.06)'
-          : (isPaid ? 'rgba(22,163,74,0.12)' : 'var(--surface)');
-        const rowBorder = archived
-          ? '1px solid var(--border)'
-          : (isPaid ? '1px solid rgba(22,163,74,0.35)' : '1px solid transparent');
-        const leftAccent = archived
-          ? '3px solid rgba(22,163,74,0.35)'
-          : (isPaid ? '3px solid rgba(22,163,74,0.35)' : '1px solid transparent');
-        const opacity = archived ? '0.85' : '1';
-        const paidTitle = archived
-          ? 'Mark this commission as pending again (e.g. paid in error)'
-          : (isPaid && r.paid_at
-              ? `Paid ${new Date(r.paid_at).toLocaleDateString()} — click to mark pending`
-              : 'Click to mark this commission as paid');
-        const statusPillHtml = renderStatusPill(r.client_name, r.workbook_id);
-        const ageSrc = archived ? r.paid_at : r.created_at;
-        const ageStr = _ageAgo(ageSrc);
-        const ageLabel = archived ? `paid ${ageStr}` : ageStr;
-        const ageHtml = ageStr
-          ? `<span style="font-size:10px; color:var(--text-muted); font-variant-numeric:tabular-nums; white-space:nowrap;" title="${archived ? 'Paid' : 'Commission row created'} ${ageSrc ? new Date(ageSrc).toLocaleString() : ''}">${ageLabel}</span>`
-          : '';
-        // Paid → static green badge (no longer a button). Once paid,
-        // the row can't be un-paid from the dashboard — the operator
-        // confirmed deliberately via the modal and the workbook moves
-        // to Archived once every role is paid. Mark Paid now opens
-        // the confirmation modal instead of firing the API
-        // immediately — second-level safety so a stray click doesn't
-        // close out a commission by accident.
-        const buttonHtml = (archived || isPaid)
-          ? `<span class="comm-paid-badge" title="${paidTitle}">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-              Paid
-            </span>`
-          : `<button type="button" class="comm-pay-btn"
-              onclick="event.stopPropagation(); openCommissionPaidConfirm(${r.id})"
-              title="Click → confirm in modal → mark this commission paid">
-              Mark paid
-            </button>`;
-
-        // Meta line — single-line, truncates with ellipsis if too
-        // long for the card width. Uses short labels (·) so the
-        // info fits without wrapping into the 4-line stack the
-        // previous version produced on narrow cards.
-        const ctx = _wbContextFor(r.client_name, r.workbook_id);
-        const metaParts = [];
-        if (r.client_total_usd) metaParts.push(`Quote <strong>${fmtUsd0(r.client_total_usd)}</strong>`);
-        if (ctx.stage)          metaParts.push(`<strong>${esc(ctx.stage)}</strong>`);
-        if (ctx.orderName)      metaParts.push(`Order <strong>${esc(ctx.orderName)}</strong>`);
-        if (ctx.shipmentName)   metaParts.push(`Shipment <strong>${esc(ctx.shipmentName)}</strong>`);
-        if (ageStr)             metaParts.push(archived ? `paid ${ageStr}` : ageStr);
-        const metaText = metaParts.join(' · ');
-        const metaTitleParts = [];
-        if (r.client_total_usd) metaTitleParts.push(`Quote: ${fmtUsd0(r.client_total_usd)}`);
-        if (ctx.stage)          metaTitleParts.push(`Stage: ${ctx.stage}`);
-        if (ctx.orderName)      metaTitleParts.push(`Order: ${ctx.orderName}`);
-        if (ctx.shipmentName)   metaTitleParts.push(`Shipment: ${ctx.shipmentName}`);
-        if (ageStr)             metaTitleParts.push(archived ? `paid ${ageStr}` : ageStr);
-        const metaTitle = metaTitleParts.join(' • ');
-        const metaHtml = metaText
-          ? `<div class="comm-meta-line" title="${esc(metaTitle)}">${metaText}</div>`
-          : '';
-
-        // Layout fix: workbook name now owns the full first line —
-        // the status pill (SUBMITTED / ARCHIVED / etc.) was crowding
-        // it down to a single character on narrow cards because the
-        // pill sits in the same flex row and has a fixed width.
-        // Moving the pill into the meta line below gives the name
-        // the entire row to ellipsis cleanly when truncated. The
-        // text portion is wrapped in its own span so the ellipsis
-        // rule (`> span:last-child`) can target it specifically
-        // without truncating the pill.
-        const metaWithStatus = (statusPillHtml || metaText)
-          ? `<div class="comm-meta-line" title="${esc(metaTitle)}">
-               ${statusPillHtml}
-               ${metaText ? `<span>${statusPillHtml ? '· ' : ''}${metaText}</span>` : ''}
-             </div>`
-          : '';
-        return `
-          <div class="comm-row" style="background:${rowBg}; border:${rowBorder}; border-left:${leftAccent}; opacity:${opacity};">
-            <div class="comm-row-info">
-              <div class="comm-row-line1">
-                <span class="comm-wb-name" onclick="${wbClick}" title="${product}">${product}<span class="comm-wb-arrow">→</span></span>
-              </div>
-              ${metaWithStatus}
-            </div>
-            <span class="comm-amt">
-              ${fmtUsd(r.commission_amount)}${isEst ? '<span style="margin-left:4px; font-size:10px; color:var(--text-muted); font-style:italic;" title="Estimate — Client Cost not yet wired">est</span>' : ''}
-            </span>
-            ${buttonHtml}
-          </div>`;
-      };
-
-      const clientBlocks = clientNames.map(c => {
-        const cRows = byClient[c];
-        const cSubtotal = cRows.reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-        const clientHash = `/client/${encodeURIComponent(c)}`;
-        const clientChipClick = `event.stopPropagation(); location.hash='${clientHash}'`;
-
-        // Group this client's rows by role so the role pill + rate
-        // appear once as a section header instead of repeating on
-        // every row. When all rows in a role group share the same
-        // rate the header reads "AM · 5%"; if they differ (rare —
-        // workbook-level overrides) the header reads "AM · varies"
-        // and the per-row rate is shown inline next to the amount.
-        const byRole = {};
-        cRows.forEach(r => {
-          const k = r.role || '—';
-          if (!byRole[k]) byRole[k] = [];
-          byRole[k].push(r);
-        });
-        const roleKeys = Object.keys(byRole).sort((a, b) => {
-          const ai = roleOrder.indexOf(a); const bi = roleOrder.indexOf(b);
-          return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-        });
-        // Per-client paid totals — feed both the client header chip
-        // ("$X paid of $Y") and the green progress bar underneath it.
-        const cPaidTotal  = cRows.reduce((s, r) => s + (r.status === 'paid' ? (parseFloat(r.commission_amount) || 0) : 0), 0);
-        const cPaidPct    = cSubtotal > 0 ? Math.min(100, (cPaidTotal / cSubtotal) * 100) : 0;
-        const cPaidCount  = cRows.filter(r => r.status === 'paid').length;
-        const cFullyPaid  = cPaidCount === cRows.length && cRows.length > 0;
-
-        const roleGroups = roleKeys.map(roleKey => {
-          const rows = byRole[roleKey];
-          const rates = [...new Set(rows.map(r => parseFloat(r.commission_rate) || 0))];
-          const rateLabel = rates.length === 1 ? fmtRate(rates[0]) : 'varies';
-          const groupTotal = rows.reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-          // Per-role paid totals so the role header can show progress
-          // independently when a client has multiple roles (AM + SP +
-          // Ops on the same workbooks).
-          const groupPaid  = rows.reduce((s, r) => s + (r.status === 'paid' ? (parseFloat(r.commission_amount) || 0) : 0), 0);
-          const groupPct   = groupTotal > 0 ? Math.min(100, (groupPaid / groupTotal) * 100) : 0;
-          const groupFully = groupPaid > 0 && groupPaid >= groupTotal - 0.005;
-          // CRITICAL: wrap in an arrow so map's (element, index, array)
-          // signature doesn't leak the index into renderCommissionRow's
-          // `archived` parameter. Bare `.map(renderCommissionRow)`
-          // passed index 1..N as the 2nd arg, making every row past
-          // the first render with archived=truthy → green Paid badge
-          // regardless of actual paid status. Classic JS gotcha.
-          const wbRows = rows.map(r => renderCommissionRow(r)).join('');
-          // Right-side summary: '$X paid of $Y' + tiny inline progress
-          // chip. Color shifts from muted → green as more is paid.
-          const groupPaidLabel = groupPaid > 0
-            ? `<span style="color:#16a34a; font-weight:700;">${fmtUsd(groupPaid)}</span> <span style="color:var(--text-muted); font-weight:500;">paid of</span> <span style="color:var(--text); font-weight:700;">${fmtUsd(groupTotal)}</span>`
-            : `<span style="color:var(--text-muted); font-weight:500;">0 paid of</span> <span style="color:var(--text); font-weight:700;">${fmtUsd(groupTotal)}</span>`;
-          return `
-            <div style="margin-bottom:8px;">
-              <div style="display:flex; align-items:center; gap:8px; padding:4px 4px 4px; font-size:11px; color:var(--text-muted); font-weight:600;">
-                ${rolePill(roleKey)}
-                <span style="font-variant-numeric:tabular-nums;">${rateLabel}</span>
-                <span style="margin-left:auto; font-variant-numeric:tabular-nums; font-size:11px;">${groupPaidLabel}${groupFully ? ' <span style="color:#16a34a; font-weight:700;">✓</span>' : ''}</span>
-              </div>
-              <!-- Progress bar — green fill grows as rows are marked paid.
-                   3px tall, sits between the role header and the rows. -->
-              <div style="height:3px; background:rgba(22,163,74,0.10); border-radius:99px; overflow:hidden; margin:0 4px 6px;">
-                <div style="height:100%; width:${groupPct}%; background:#16a34a; border-radius:99px; transition:width 0.25s ease;"></div>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:5px;">${wbRows}</div>
-            </div>`;
-        }).join('');
-
-        // Client-level paid summary in the header line — same colour
-        // language as the role header so the eye reads them as one
-        // system ("how much have I paid this client this month").
-        const cPaidLabel = cPaidTotal > 0
-          ? `<span style="color:#16a34a; font-weight:700;">${fmtUsd(cPaidTotal)}</span> <span style="color:var(--text-muted);">paid of</span> <span style="color:var(--text); font-weight:700;">${fmtUsd(cSubtotal)}</span>`
-          : `<span style="color:var(--text-muted);">0 paid of</span> <span style="color:var(--text); font-weight:700;">${fmtUsd(cSubtotal)}</span>`;
-
-        // Default-collapsed client cards. Operator clicks the
-        // header row to expand and see the per-role breakdown. The
-        // header stays visible (client name, workbook count, paid
-        // progress) so the operator can scan a long list of clients
-        // and only expand the ones they want to act on. Chevron
-        // rotates to signal state.
-        const cKey = `${empName}|${c}`;
-        const expanded = _commExpandedClients.has(cKey);
-        const chev = `<span style="display:inline-block; transition:transform 0.15s; transform:${expanded ? 'rotate(90deg)' : 'none'}; opacity:0.55; font-size:11px; margin-right:8px;">▶</span>`;
-        return `
-          <div style="margin-bottom:14px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; gap:10px; cursor:pointer; padding:4px 2px; border-radius:6px; transition:background 0.12s;"
-                 onclick="toggleCommClient('${empName.replace(/'/g, "\\'")}', '${c.replace(/'/g, "\\'")}')"
-                 onmouseover="this.style.background='rgba(107,147,255,0.04)'"
-                 onmouseout="this.style.background='transparent'">
-              <span style="display:inline-flex; align-items:center; min-width:0; max-width:65%;">
-                ${chev}
-                <span class="inv-client-chip" onclick="event.stopPropagation(); location.hash='/client/${encodeURIComponent(c)}'" style="${_clientChipStyle(c)} cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(c)} — open client">${esc(c)}</span>
-              </span>
-              <span style="font-size:11px; color:var(--text-muted); font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums;">
-                ${cRows.length} workbook${cRows.length !== 1 ? 's' : ''} &nbsp;·&nbsp; ${cPaidLabel}${cFullyPaid ? ' <span style="color:#16a34a; font-weight:700;">✓</span>' : ''}
-              </span>
-            </div>
-            <!-- Client-level progress — slightly taller (4px) than the
-                 per-role bars so the visual hierarchy stays clear. -->
-            <div style="height:4px; background:rgba(22,163,74,0.10); border-radius:99px; overflow:hidden; margin:0 0 10px;">
-              <div style="height:100%; width:${cPaidPct}%; background:#16a34a; border-radius:99px; transition:width 0.25s ease;"></div>
-            </div>
-            ${expanded ? roleGroups : ''}
-          </div>
-        `;
-      }).join('');
-      // Archived (paid in a previous calendar month) — collapsed by
-      // default behind a count-bearing toggle so the recent month
-      // stays the focus, but the operator can still audit / un-pay
-      // older rows on demand. Per-row markup mirrors the active
-      // section, just rendered inside the collapsed block.
-      let archivedHtml = '';
-      if (archivedRows.length) {
-        const archByClient = {};
-        archivedRows.forEach(r => {
-          const c = r.client_name || '—';
-          if (!archByClient[c]) archByClient[c] = [];
-          archByClient[c].push(r);
-        });
-        const archClientNames = Object.keys(archByClient).sort((a, b) => {
-          const sa = archByClient[a].reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-          const sb = archByClient[b].reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-          return sb - sa;
-        });
-        const archSubtotal = archivedRows.reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-        const archExpanded = _commArchiveExpanded.has(empName);
-        const archBlocks = archClientNames.map(c => {
-          const cRows = archByClient[c];
-          const cSubtotal = cRows.reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-          // Same role-grouping as the active section so the archive
-          // reads with the same rhythm — no per-row AM/Sales/Ops pill
-          // repetition, more space for the workbook name.
-          const archByRole = {};
-          cRows.forEach(r => {
-            const k = r.role || '—';
-            if (!archByRole[k]) archByRole[k] = [];
-            archByRole[k].push(r);
-          });
-          const archRoleKeys = Object.keys(archByRole).sort((a, b) => {
-            const ai = roleOrder.indexOf(a); const bi = roleOrder.indexOf(b);
-            return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-          });
-          const archRoleGroups = archRoleKeys.map(roleKey => {
-            const rows = archByRole[roleKey];
-            const rates = [...new Set(rows.map(r => parseFloat(r.commission_rate) || 0))];
-            const rateLabel = rates.length === 1 ? fmtRate(rates[0]) : 'varies';
-            const groupTotal = rows.reduce((s, r) => s + (parseFloat(r.commission_amount) || 0), 0);
-            const wbRowsArch = rows.map(r => renderCommissionRow(r, true)).join('');
-            return `
-              <div style="margin-bottom:6px;">
-                <div style="display:flex; align-items:center; gap:8px; padding:4px 4px 5px; font-size:11px; color:var(--text-muted); font-weight:600;">
-                  ${rolePill(roleKey)}
-                  <span style="font-variant-numeric:tabular-nums;">${rateLabel}</span>
-                  <span style="margin-left:auto; color:var(--text); font-weight:700; font-variant-numeric:tabular-nums;">${fmtUsd(groupTotal)}</span>
-                </div>
-                <div style="display:flex; flex-direction:column; gap:5px;">${wbRowsArch}</div>
-              </div>`;
-          }).join('');
-          return `
-            <div style="margin-bottom:10px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; gap:10px;">
-                <span style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">${esc(c)}</span>
-                <span style="font-size:11px; color:var(--text-muted); font-weight:600; white-space:nowrap;">${cRows.length} row${cRows.length !== 1 ? 's' : ''} · ${fmtUsd(cSubtotal)}</span>
-              </div>
-              ${archRoleGroups}
-            </div>`;
-        }).join('');
-        const chevronArch = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transition:transform 0.2s; transform:rotate(${archExpanded ? 90 : 0}deg);"><polyline points="9 18 15 12 9 6"/></svg>`;
-        // Single-quoted onclick attribute so JSON.stringify's double
-        // quotes around the name don't close the attribute early.
-        // Prior version was double-quoted, which produced
-        //   onclick="...toggleCommissionArchive("Jackson")"
-        // and the HTML parser treated everything after the first
-        // inner double quote as stray attributes — the click never
-        // reached the handler, so the section couldn't expand.
-        const archToggleAttr = `onclick='event.stopPropagation(); toggleCommissionArchive(${JSON.stringify(empName)})'`;
-        archivedHtml = `
-          <div style="margin-top:14px; padding-top:14px; border-top:1px dashed var(--border);">
-            <div ${archToggleAttr} style="display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; padding:6px 4px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">
-              ${chevronArch}
-              <span>Archived</span>
-              <span style="margin-left:auto; font-weight:700; color:var(--text);">${archivedRows.length} row${archivedRows.length !== 1 ? 's' : ''} · ${fmtUsd(archSubtotal)}</span>
-            </div>
-            ${archExpanded ? `<div style="margin-top:8px;">${archBlocks}</div>` : ''}
-          </div>`;
-      }
-      return `
-        <div style="margin-top:14px; padding-top:14px; border-top:1px dashed var(--border);">
-          ${clientBlocks || '<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">No active commissions this month.</div>'}
+    // ── Paid out (reporting) ──
+    const paid = visible.filter(p => p.status === 'paid')
+      .sort((a, b) => String(b.paid_at || '').localeCompare(String(a.paid_at || '')));
+    const paidRows = paid.map(p => `
+      <div style="display:flex; align-items:center; gap:14px; padding:12px 16px; border-top:1px solid var(--border);">
+        <div style="flex:1 1 auto; min-width:0;">
+          <div style="font-weight:600; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</div>
+          <div style="font-size:12px; color:var(--text-muted);">${esc(p.client_name || '—')} · paid ${prettyDate(p.paid_at)} · ${allocSummary(p)}</div>
         </div>
-        ${archivedHtml}
-      `;
-    };
+        <div style="text-align:right; white-space:nowrap;">
+          <div style="font-size:16px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(p.actual_profit)}</div>
+        </div>
+        <button type="button" class="btn btn-ghost" style="font-size:12px; padding:7px 14px; border:1px solid var(--border);" onclick="openPayoutDetail(${p.id})">View</button>
+      </div>`).join('');
+    const paidSection = paid.length ? `
+      <div class="section-card">
+        <div style="padding:14px 16px;"><span style="font-size:15px; font-weight:600; color:var(--text);">Paid out</span></div>
+        ${paidRows}
+      </div>` : '';
 
-    const empHtml = employees.length ? `
-      <div class="section-card" style="padding:18px 20px; margin-bottom:18px;">
-        <div class="inv-dash-row-title">Per-employee scoreboard</div>
-        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Click a card to see which clients and workbooks are paying out.</div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px; margin-top:10px;">
-          ${employees.map(([name, t]) => {
-            const expanded   = _commExpandedEmployees.has(name);
-            const toggleAttr = `onclick='toggleEmployeeExpand(${JSON.stringify(name)})'`;
-            // Chevron rotates 90° when the card is open. Pure CSS transform.
-            const chevron = `
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                   stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
-                   style="color:var(--text-muted); transition:transform 0.2s; transform:rotate(${expanded ? 90 : 0}deg);">
-                <polyline points="9 18 15 12 9 6"/>
-              </svg>`;
-            // Paid % drives the thin progress bar under the header. When
-            // total is 0 the bar stays empty (no divide-by-zero). When
-            // every row on this card is paid the bar is fully green —
-            // matches the Mark-Paid pill color so the visual story is
-            // consistent: green = settled, gray = still owed.
-            const paidPct = t.total > 0 ? Math.min(100, (t.paid / t.total) * 100) : 0;
-            const allPaid = t.total > 0 && t.pending <= 0.005; // float fuzz
-            return `
-              <div style="border:1px solid var(--border); border-radius:12px; padding:16px; background:var(--surface2); min-width:0; ${expanded ? 'box-shadow: 0 0 0 1px var(--accent-glow) inset;' : ''}">
-                <div ${toggleAttr} style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:10px; cursor:pointer; user-select:none;" title="Click to ${expanded ? 'collapse' : 'expand'} breakdown">
-                  <div style="width:36px; height:36px; flex-shrink:0; border-radius:50%; background:var(--accent-glow); color:var(--accent); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px;">
-                    ${esc((name || '?').split(/\s+/).map(w => w[0]).join('').slice(0,2).toUpperCase())}
-                  </div>
-                  <div style="flex:1 1 100px; min-width:0;">
-                    <div style="font-weight:600; color:var(--text); font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(name)}</div>
-                    <div style="font-size:11px; color:var(--text-muted);">${t.count} row${t.count !== 1 ? 's' : ''}</div>
-                  </div>
-                  <div style="margin-left:auto; font-size:20px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap;">${fmtUsd(t.total)}</div>
-                  ${chevron}
-                </div>
+    host.innerHTML = kpi + pendingSection + empSection + paidSection;
+  }
 
-                <!-- Paid vs pending strip — one line of labels + a thin
-                     progress bar. Green portion = paid, gray = pending.
-                     Lets the operator glance at a card and see how much
-                     of this person's earnings have actually been paid out
-                     without having to expand the breakdown. -->
-                <div style="margin-bottom:12px;">
-                  <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:5px; gap:8px;">
-                    <span style="color:#16a34a; font-weight:600; display:inline-flex; align-items:center; gap:4px;">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                      Paid ${fmtUsd(t.paid)}
-                    </span>
-                    <span style="color:var(--text-muted); font-weight:600;">Pending ${fmtUsd(t.pending)}</span>
-                  </div>
-                  <div style="height:4px; border-radius:2px; background:var(--border); overflow:hidden;" title="${paidPct.toFixed(0)}% paid">
-                    <div style="height:100%; width:${paidPct}%; background:#16a34a; transition:width 0.25s;"></div>
-                  </div>
-                  ${allPaid ? '<div style="font-size:10px; color:#16a34a; font-weight:700; margin-top:5px; text-transform:uppercase; letter-spacing:0.05em;">All settled</div>' : ''}
-                </div>
+  // Sum of profit on orders currently In Production — the pipeline the
+  // committed figures will eventually be drawn from. Reuses the exact per-card
+  // EXT the In Production list shows by building each card (which stashes its
+  // profit into _fulfillmentExtById).
+  function _commPotentialPipelineProfit() {
+    try {
+      if (typeof _orderIsInFulfillment !== 'function' || typeof _buildFulfillmentCard !== 'function') return 0;
+      const ids = Object.keys(orderData).filter(id => _orderIsInFulfillment(orderData[id]));
+      ids.forEach(id => { try { _buildFulfillmentCard(id); } catch (_) {} });
+      return ids.reduce((s, id) => s + (parseFloat(_fulfillmentExtById[id]) || 0), 0);
+    } catch (_) { return 0; }
+  }
 
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:10px;">
-                  <div style="padding:8px 10px; border-radius:8px; background:rgba(107,147,255,0.1); border:1px solid rgba(107,147,255,0.2);">
-                    <div style="font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">Account Mgr</div>
-                    <div style="font-size:15px; font-weight:600; color:var(--text); margin-top:2px;">${fmtUsd(t.am)}</div>
-                  </div>
-                  <div style="padding:8px 10px; border-radius:8px; background:rgba(232,117,26,0.08); border:1px solid rgba(232,117,26,0.2);">
-                    <div style="font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">Salesperson</div>
-                    <div style="font-size:15px; font-weight:600; color:var(--text); margin-top:2px;">${fmtUsd(t.sp)}</div>
-                  </div>
-                  ${t.op > 0 ? `
-                    <div style="padding:8px 10px; border-radius:8px; background:rgba(22,163,74,0.1); border:1px solid rgba(22,163,74,0.25);">
-                      <div style="font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">Operations</div>
-                      <div style="font-size:15px; font-weight:600; color:var(--text); margin-top:2px;">${fmtUsd(t.op)}</div>
-                    </div>
-                  ` : ''}
-                </div>
-                ${expanded ? buildEmployeeBreakdown(name) : ''}
-              </div>
-            `;
-          }).join('')}
+  // ── Pending Pay Out detail modal ───────────────────────────────────────
+  // Opens one committed payout so the operator can split its Actual profit
+  // across employees (Karen seeded at 10%; the remainder is the Company's).
+  let _payoutDetailId = null;
+  let _payoutDetailAlloc = [];   // working copy [{employee, percent}]
+  function openPayoutDetail(id) {
+    const p = commissionPayoutsData.find(x => x.id == id);
+    if (!p) return;
+    _payoutDetailId = id;
+    _payoutDetailAlloc = (p.allocations || []).map(a => ({ employee: a.employee || '', percent: parseFloat(a.percent) || 0 }));
+    if (!_payoutDetailAlloc.length) _payoutDetailAlloc = [{ employee: 'Karen', percent: 10 }];
+    _renderPayoutDetail();
+  }
+  function closePayoutDetail() {
+    _payoutDetailId = null; _payoutDetailAlloc = [];
+    const ov = document.getElementById('payout-detail-overlay');
+    if (ov) ov.remove();
+  }
+  function _payoutDetailReadInputs() {
+    document.querySelectorAll('#payout-detail-overlay [data-alloc-idx]').forEach(inp => {
+      const i = parseInt(inp.getAttribute('data-alloc-idx'), 10);
+      const f = inp.getAttribute('data-alloc-field');
+      if (!_payoutDetailAlloc[i]) return;
+      if (f === 'employee') _payoutDetailAlloc[i].employee = inp.value;
+      else if (f === 'percent') _payoutDetailAlloc[i].percent = parseFloat(inp.value) || 0;
+    });
+  }
+  function _payoutAddEmployee() { _payoutDetailReadInputs(); _payoutDetailAlloc.push({ employee: '', percent: 0 }); _renderPayoutDetail(); }
+  function _payoutRemoveAlloc(i) { _payoutDetailReadInputs(); _payoutDetailAlloc.splice(i, 1); _renderPayoutDetail(); }
+  function _renderPayoutDetail() {
+    const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
+    if (!p) return;
+    const fmt2 = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const profit = parseFloat(p.actual_profit) || 0;
+    const isPaid = p.status === 'paid';
+    const allocPct = _payoutDetailAlloc.reduce((s, a) => s + (parseFloat(a.percent) || 0), 0);
+    const allocAmt = _payoutDetailAlloc.reduce((s, a) => s + (profit * (parseFloat(a.percent) || 0) / 100), 0);
+    const companyAmt = profit - allocAmt;
+    const companyPct = 100 - allocPct;
+    const overBudget = allocPct > 100.0001;
+    const rowHtml = _payoutDetailAlloc.map((a, i) => `
+      <div style="display:flex; align-items:center; gap:8px; padding:8px 0;">
+        <input type="text" value="${esc(a.employee)}" data-alloc-idx="${i}" data-alloc-field="employee" ${isPaid ? 'disabled' : ''} placeholder="Employee" class="rcv-input" style="flex:1 1 auto; min-width:0;" oninput="_payoutDetailLiveRecalc()" />
+        <span style="display:inline-flex; align-items:center; gap:4px;">
+          <input type="number" min="0" max="100" step="0.1" value="${a.percent}" data-alloc-idx="${i}" data-alloc-field="percent" ${isPaid ? 'disabled' : ''} class="rcv-input" style="width:78px; text-align:right;" oninput="_payoutDetailLiveRecalc()" />
+          <span style="color:var(--text-muted);">%</span>
+        </span>
+        <span style="width:110px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums;" data-alloc-amt="${i}">${fmt2(profit * (parseFloat(a.percent) || 0) / 100)}</span>
+        ${isPaid ? '' : `<button type="button" class="btn btn-ghost" style="padding:4px 8px; font-size:12px;" onclick="_payoutRemoveAlloc(${i})">✕</button>`}
+      </div>`).join('');
+    const bodyHtml = `
+      <div style="margin-bottom:14px;">
+        <div style="font-size:12px; color:var(--text-muted);">${esc(p.client_name || '—')}</div>
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-top:4px;">
+          <span style="font-size:13px; color:var(--text-muted);">Actual profit</span>
+          <span style="font-size:22px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(profit)}</span>
         </div>
       </div>
-    ` : '';
-
-    // ── Earnings over time ──────────────────────────────────────────────
-    // Bucket commissions by month, year, AND employee so the chart can
-    // show per-individual stacks and the "Per individual" section below
-    // can render a mini 12-month chart per person. Status (paid vs
-    // pending) is also tracked so the year-summary strip and tooltips
-    // can still surface the payout split.
-    const monthBuckets    = {}; // 'YYYY-MM' -> { total, pending, paid }
-    const yearBuckets     = {}; // YYYY      -> { total, pending, paid }
-    const monthEmpBuckets = {}; // 'YYYY-MM' -> { [employee]: amount }
-    const yearEmpBuckets  = {}; // YYYY      -> { [employee]: { total, paid, pending } }
-    const allEmployees    = new Set();
-    rows.forEach(r => {
-      const ts = r.created_at;
-      if (!ts) return;
-      const d = new Date(ts);
-      if (isNaN(d.getTime())) return;
-      const yyyy = d.getFullYear();
-      const mm   = String(d.getMonth() + 1).padStart(2, '0');
-      const key  = `${yyyy}-${mm}`;
-      const amt  = parseFloat(r.commission_amount) || 0;
-      const emp  = (r.employee || '—').trim() || '—';
-      allEmployees.add(emp);
-      if (!monthBuckets[key])      monthBuckets[key]      = { total: 0, pending: 0, paid: 0 };
-      if (!yearBuckets[yyyy])      yearBuckets[yyyy]      = { total: 0, pending: 0, paid: 0 };
-      if (!monthEmpBuckets[key])   monthEmpBuckets[key]   = {};
-      if (!yearEmpBuckets[yyyy])   yearEmpBuckets[yyyy]   = {};
-      if (!monthEmpBuckets[key][emp])  monthEmpBuckets[key][emp]  = 0;
-      if (!yearEmpBuckets[yyyy][emp])  yearEmpBuckets[yyyy][emp]  = { total: 0, paid: 0, pending: 0 };
-      monthBuckets[key].total += amt;
-      yearBuckets[yyyy].total += amt;
-      monthEmpBuckets[key][emp] += amt;
-      yearEmpBuckets[yyyy][emp].total += amt;
-      if (r.status === 'paid') {
-        monthBuckets[key].paid += amt;
-        yearBuckets[yyyy].paid += amt;
-        yearEmpBuckets[yyyy][emp].paid += amt;
-      } else {
-        monthBuckets[key].pending += amt;
-        yearBuckets[yyyy].pending += amt;
-        yearEmpBuckets[yyyy][emp].pending += amt;
-      }
-    });
-
-    const yearsAvailable = Object.keys(yearBuckets).map(Number).sort((a, b) => b - a);
-    // Clamp the selected year to one that actually has data under the
-    // current filters. If nothing matches, fall back to current calendar
-    // year so the chart still renders an empty 12-month skeleton.
-    let selectedYear = _commTimeYear;
-    if (!yearsAvailable.includes(selectedYear)) {
-      selectedYear = yearsAvailable[0] || new Date().getFullYear();
+      <div style="border-top:1px solid var(--border); padding-top:8px;">
+        ${rowHtml}
+        ${isPaid ? '' : `<button type="button" class="btn btn-ghost" style="font-size:12px; padding:6px 12px; margin-top:4px; border:1px solid var(--border);" onclick="_payoutAddEmployee()">+ Add employee</button>`}
+      </div>
+      <div style="border-top:1px solid var(--border); margin-top:10px; padding-top:10px; display:flex; flex-direction:column; gap:6px;">
+        <div style="display:flex; justify-content:space-between; font-size:13px;">
+          <span style="color:var(--text-muted);">Employees (${allocPct.toLocaleString('en-US', { maximumFractionDigits: 2 })}%)</span>
+          <span style="font-weight:600; font-variant-numeric:tabular-nums; color:${overBudget ? '#b91c1c' : 'var(--text)'};" id="payout-emp-total">${fmt2(allocAmt)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:13px;">
+          <span style="color:var(--text-muted);">Company (${companyPct.toLocaleString('en-US', { maximumFractionDigits: 2 })}%)</span>
+          <span style="font-weight:700; font-variant-numeric:tabular-nums; color:${companyAmt < 0 ? '#b91c1c' : 'var(--text)'};" id="payout-company-total">${fmt2(companyAmt)}</span>
+        </div>
+        ${overBudget ? `<div style="font-size:12px; color:#b91c1c;">Allocations exceed 100% of the profit.</div>` : ''}
+      </div>`;
+    const footHtml = isPaid
+      ? `<button type="button" class="btn btn-ghost" onclick="closePayoutDetail()">Close</button>
+         <button type="button" class="btn btn-ghost" style="border:1px solid var(--border);" onclick="setPayoutPaid(${p.id}, false)">Reopen (mark unpaid)</button>`
+      : `<button type="button" class="btn btn-ghost" onclick="closePayoutDetail()">Cancel</button>
+         <button type="button" class="btn btn-ghost" style="border:1px solid var(--border);" onclick="savePayoutAlloc(false)">Save split</button>
+         <button type="button" class="btn btn-primary" onclick="savePayoutAlloc(true)">Save &amp; mark paid</button>`;
+    let ov = document.getElementById('payout-detail-overlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'payout-detail-overlay';
+      ov.className = 'modal-overlay';
+      ov.style.cssText = 'display:flex; align-items:center; justify-content:center; z-index:1200;';
+      ov.onclick = (e) => { if (e.target === ov) closePayoutDetail(); };
+      document.body.appendChild(ov);
     }
-
-    const monthAbbr = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    const monthValues = monthAbbr.map((_, idx) => {
-      const mm = String(idx + 1).padStart(2, '0');
-      return monthBuckets[`${selectedYear}-${mm}`] || { total: 0, pending: 0, paid: 0 };
+    ov.innerHTML = `
+      <div class="modal" style="max-width:520px; width:94%; display:flex; flex-direction:column; max-height:calc(100vh - 48px);">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:1px solid var(--border);">
+          <div style="font-size:18px; font-weight:600; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</div>
+          <button type="button" class="btn btn-ghost" style="padding:4px 10px;" onclick="closePayoutDetail()">✕</button>
+        </div>
+        <div style="padding:16px 18px; overflow-y:auto;">${bodyHtml}</div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; padding:14px 18px; border-top:1px solid var(--border);">${footHtml}</div>
+      </div>`;
+  }
+  // Live-update the $ cells + totals as the operator types, without a full
+  // re-render (so the focused input keeps focus).
+  function _payoutDetailLiveRecalc() {
+    const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
+    if (!p) return;
+    const profit = parseFloat(p.actual_profit) || 0;
+    const fmt2 = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    _payoutDetailReadInputs();
+    let empTot = 0;
+    _payoutDetailAlloc.forEach((a, i) => {
+      const amt = profit * (parseFloat(a.percent) || 0) / 100;
+      empTot += amt;
+      const cell = document.querySelector(`#payout-detail-overlay [data-alloc-amt="${i}"]`);
+      if (cell) cell.textContent = fmt2(amt);
     });
-    const maxMonthTotal = Math.max(0.01, ...monthValues.map(m => m.total));
-    const yearTot   = yearBuckets[selectedYear]?.total   || 0;
-    const yearPend  = yearBuckets[selectedYear]?.pending || 0;
-    const yearPaid  = yearBuckets[selectedYear]?.paid    || 0;
-    const monthsWith = monthValues.filter(m => m.total > 0).length;
-    const avgPerMonth = monthsWith > 0 ? yearTot / monthsWith : 0;
-
-    // Order employees by their selected-year contribution (largest first)
-    // so colors and rows below tell a consistent story. Anyone with zero
-    // in the selected year still appears in the legend if they had rows
-    // in *any* year — that way a low-volume month doesn't make a person
-    // visually disappear from the team view.
-    const empOrderForYear = Array.from(allEmployees).sort((a, b) => {
-      const ay = (yearEmpBuckets[selectedYear]?.[a]?.total) || 0;
-      const by = (yearEmpBuckets[selectedYear]?.[b]?.total) || 0;
-      if (by !== ay) return by - ay;
-      return a.localeCompare(b);
-    });
-
-    // Year selector — uses the same custom-arrow pattern as the rest of
-    // the app's dropdowns. Always include `selectedYear` in the option
-    // list even if it has no rows, so the dropdown reflects current state.
-    const yearOptionSet = Array.from(new Set([...yearsAvailable, selectedYear])).sort((a, b) => b - a);
-    const yearSelector = `
-      <span class="ship-select-wrap" style="min-width:120px;">
-        <select onchange="setCommTimeYear(this.value)"
-          style="width:100%; height:32px; padding:0 30px 0 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); color:var(--text); font-size:13px; font-family:inherit; outline:none; cursor:pointer; appearance:none; -webkit-appearance:none; font-weight:600;">
-          ${yearOptionSet.map(y => `<option value="${y}"${y === selectedYear ? ' selected' : ''}>${y}</option>`).join('')}
-        </select>
-      </span>
-    `;
-
-    // Per-employee color legend, ordered like the stack (top -> bottom of
-    // each bar matches left -> right of legend). Click a chip to focus
-    // just that person — drives `_commTimeFocusEmp`.
-    const empLegendHtml = empOrderForYear.length ? `
-      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
-        ${empOrderForYear.map(emp => {
-          const isFocused = _commTimeFocusEmp === emp;
-          const isDimmed  = _commTimeFocusEmp && !isFocused;
-          const sw = _employeeSwatch(emp);
-          return `
-            <button onclick="setCommTimeFocusEmp(${JSON.stringify(emp)})"
-              title="${esc(emp)} — click to focus${isFocused ? ' (click again to clear)' : ''}"
-              style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-family:inherit; font-size:12px; font-weight:600;
-                     background:${isFocused ? sw.fill : 'var(--surface2)'};
-                     color:${isFocused ? '#fff' : 'var(--text)'};
-                     border:1px solid ${isFocused ? sw.fill : 'var(--border)'};
-                     opacity:${isDimmed ? 0.45 : 1};
-                     transition:opacity 0.1s, transform 0.1s;"
-              onmouseenter="this.style.transform='translateY(-1px)'"
-              onmouseleave="this.style.transform=''">
-              <span style="width:10px; height:10px; border-radius:3px; background:${sw.fill};"></span>
-              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:160px;">${esc(emp)}</span>
-            </button>
-          `;
-        }).join('')}
-        ${_commTimeFocusEmp ? `
-          <button onclick="setCommTimeFocusEmp(null)"
-            style="cursor:pointer; padding:4px 10px; border-radius:999px; font-family:inherit; font-size:12px; font-weight:600;
-                   background:transparent; color:var(--text-muted); border:1px dashed var(--border);">
-            Clear focus
-          </button>` : ''}
-      </div>
-    ` : '';
-
-    // The main chart. Each column is a flex-column: $ label on top, bar
-    // at the bottom (anchored via flex-end), month abbr below. Each bar
-    // is now stacked by employee — segments ordered to match the legend
-    // (top of stack = first in legend) so the eye can follow names left
-    // to right, top to bottom. min-height keeps tiny months visible.
-    const chartHtml = `
-      <div style="display:grid; grid-template-columns:repeat(12, 1fr); gap:6px; height:170px; margin-top:12px;">
-        ${monthValues.map((m, idx) => {
-          const mmKey = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`;
-          const empMap = monthEmpBuckets[mmKey] || {};
-          // When a person is focused, only their slice contributes to
-          // the visible bar height — everyone else's segments collapse.
-          const visibleTotal = _commTimeFocusEmp
-            ? (empMap[_commTimeFocusEmp] || 0)
-            : m.total;
-          const heightPct = (visibleTotal / maxMonthTotal) * 100;
-
-          // Build per-employee segments in legend order. flex-direction
-          // column-reverse stacks them upward, so reverse the legend
-          // here so the first legend entry sits at the *top* of the
-          // stack (most-prominent person on top).
-          const segs = empOrderForYear
-            .filter(emp => !_commTimeFocusEmp || emp === _commTimeFocusEmp)
-            .map(emp => {
-              const v = empMap[emp] || 0;
-              if (v <= 0) return '';
-              const pctOfBar = visibleTotal > 0 ? (v / visibleTotal) * 100 : 0;
-              const sw = _employeeSwatch(emp);
-              return `<div style="height:${pctOfBar}%; background:${sw.fill};" title="${esc(emp)}: ${esc(fmtUsd(v))}"></div>`;
-            }).reverse().join('');
-
-          // Build a textual tooltip listing every employee with money in
-          // this month, plus the paid/pending split.
-          const empLines = Object.entries(empMap)
-            .filter(([, v]) => v > 0)
-            .sort((a, b) => b[1] - a[1])
-            .map(([emp, v]) => `${emp}: ${fmtUsd(v)}`).join(' · ');
-          const tooltip = `${monthAbbr[idx]} ${selectedYear}: ${fmtUsd(m.total)}` +
-                          (empLines ? ` — ${empLines}` : '') +
-                          (m.paid > 0    ? ` · paid ${fmtUsd(m.paid)}`       : '') +
-                          (m.pending > 0 ? ` · pending ${fmtUsd(m.pending)}` : '');
-          const labelTotal = _commTimeFocusEmp ? visibleTotal : m.total;
-          return `
-            <div style="display:flex; flex-direction:column; align-items:center; min-width:0;">
-              <div style="font-size:9px; color:var(--text-muted); font-variant-numeric:tabular-nums; height:14px; line-height:14px; white-space:nowrap; overflow:hidden;">
-                ${labelTotal > 0 ? fmtUsd0(labelTotal) : ''}
-              </div>
-              <div style="flex:1; width:100%; display:flex; align-items:flex-end; justify-content:center; padding:2px 0;">
-                <div style="width:80%; max-width:32px; height:${heightPct}%; ${visibleTotal > 0 ? 'min-height:3px;' : ''} display:flex; flex-direction:column-reverse; border-radius:5px 5px 0 0; overflow:hidden; background:var(--surface);"
-                     title="${esc(tooltip)}">
-                  ${segs}
-                </div>
-              </div>
-              <div style="font-size:10px; color:var(--text-muted); margin-top:4px; font-weight:600;">${monthAbbr[idx]}</div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
-
-    // Per-individual section: one row per employee with a 12-month mini
-    // bar chart (their own scale), year total, and paid/pending split.
-    // Each person uses the *same* color as in the main stack so the eye
-    // can track them between the two views without a second mental hop.
-    const perIndividualHtml = empOrderForYear.length ? `
-      <div style="margin-top:20px; padding-top:14px; border-top:1px dashed var(--border);">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
-          <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">Per individual — ${selectedYear}</div>
-          <div style="font-size:11px; color:var(--text-muted);">Each row scaled to that person's biggest month</div>
-        </div>
-        <div style="display:flex; flex-direction:column; gap:8px;">
-          ${empOrderForYear.map(emp => {
-            const sw = _employeeSwatch(emp);
-            const empMonths = monthAbbr.map((_, idx) => {
-              const mmKey = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`;
-              return (monthEmpBuckets[mmKey]?.[emp]) || 0;
-            });
-            const empMax = Math.max(0.01, ...empMonths);
-            const empYearStats = yearEmpBuckets[selectedYear]?.[emp] || { total: 0, paid: 0, pending: 0 };
-            const isFocused = _commTimeFocusEmp === emp;
-            const isDimmed  = _commTimeFocusEmp && !isFocused;
-            return `
-              <div style="display:grid; grid-template-columns:minmax(140px, 180px) 1fr minmax(150px, 180px); gap:14px; align-items:center;
-                          padding:8px 10px; border-radius:10px; background:var(--surface2); border:1px solid var(--border);
-                          opacity:${isDimmed ? 0.5 : 1}; transition:opacity 0.1s;">
-                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-                  <span style="width:10px; height:10px; border-radius:3px; background:${sw.fill}; flex-shrink:0;"></span>
-                  <span style="font-weight:600; color:var(--text); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(emp)}">${esc(emp)}</span>
-                </div>
-                <div style="display:grid; grid-template-columns:repeat(12, 1fr); gap:3px; height:38px;">
-                  ${empMonths.map((v, idx) => {
-                    const h = (v / empMax) * 100;
-                    const tip = v > 0 ? `${monthAbbr[idx]} ${selectedYear}: ${fmtUsd(v)}` : `${monthAbbr[idx]} ${selectedYear}: —`;
-                    return `
-                      <div style="display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-width:0;" title="${esc(tip)}">
-                        <div style="width:100%; height:${h}%; ${v > 0 ? 'min-height:2px;' : ''} background:${v > 0 ? sw.fill : 'transparent'}; border-radius:3px 3px 0 0;"></div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:2px; font-variant-numeric:tabular-nums;">
-                  <span style="font-size:14px; font-weight:700; color:var(--text);">${fmtUsd(empYearStats.total)}</span>
-                  <span style="font-size:10px; color:var(--text-muted);">
-                    ${empYearStats.paid > 0    ? `<span style="color:var(--success, #16a34a); font-weight:600;">${fmtUsd0(empYearStats.paid)}</span> paid`       : ''}
-                    ${empYearStats.paid > 0 && empYearStats.pending > 0 ? ' · ' : ''}
-                    ${empYearStats.pending > 0 ? `<span style="color:var(--accent); font-weight:600;">${fmtUsd0(empYearStats.pending)}</span> pending` : ''}
-                    ${empYearStats.total === 0 ? 'No earnings this year' : ''}
-                  </span>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    ` : '';
-
-    // All-year totals strip — clickable chips so you can jump between
-    // years. Each chip now lists per-employee splits underneath the
-    // year total, so you can see who carried which year at a glance.
-    const allYearChips = yearsAvailable.length ? `
-      <div style="margin-top:18px; padding-top:14px; border-top:1px dashed var(--border);">
-        <div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">All years</div>
-        <div style="display:flex; flex-wrap:wrap; gap:10px;">
-          ${yearsAvailable.map(y => {
-            const isActive = y === selectedYear;
-            const tot = yearBuckets[y].total;
-            const empSplits = Object.entries(yearEmpBuckets[y] || {})
-              .filter(([, v]) => v.total > 0)
-              .sort((a, b) => b[1].total - a[1].total);
-            return `
-              <button onclick="setCommTimeYear(${y})"
-                style="cursor:pointer; padding:10px 14px; border-radius:10px; font-family:inherit; text-align:left; min-width:160px;
-                       background:${isActive ? 'var(--accent-glow)' : 'var(--surface2)'};
-                       border:1px solid ${isActive ? 'color-mix(in srgb, var(--accent) 50%, var(--border))' : 'var(--border)'};
-                       color:${isActive ? 'var(--accent)' : 'var(--text)'};
-                       display:inline-flex; flex-direction:column; align-items:flex-start; gap:6px;
-                       transition:transform 0.1s, box-shadow 0.1s;"
-                onmouseenter="this.style.transform='translateY(-1px)'"
-                onmouseleave="this.style.transform=''">
-                <span style="font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">${y}</span>
-                <span style="font-size:14px; font-weight:700; font-variant-numeric:tabular-nums;">${fmtUsd0(tot)}</span>
-                ${empSplits.length ? `
-                  <span style="display:flex; flex-direction:column; gap:2px; width:100%;">
-                    ${empSplits.map(([emp, v]) => {
-                      const sw = _employeeSwatch(emp);
-                      return `
-                        <span style="display:flex; align-items:center; gap:6px; font-size:11px; color:var(--text-muted); font-weight:500;">
-                          <span style="width:8px; height:8px; border-radius:2px; background:${sw.fill}; flex-shrink:0;"></span>
-                          <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:90px;" title="${esc(emp)}">${esc(emp)}</span>
-                          <span style="margin-left:auto; font-variant-numeric:tabular-nums; color:var(--text); font-weight:600;">${fmtUsd0(v.total)}</span>
-                        </span>
-                      `;
-                    }).join('')}
-                  </span>
-                ` : ''}
-              </button>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    ` : '';
-
-    // Pill-style mini summary above the chart so the headline numbers for
-    // the *selected year* are obvious at a glance.
-    const yearSummaryStrip = `
-      <div style="display:flex; flex-wrap:wrap; gap:18px; align-items:center; font-size:12px; color:var(--text-muted); margin-top:6px;">
-        <span><strong style="color:var(--text); font-size:15px; font-weight:700;">${fmtUsd(yearTot)}</strong> total</span>
-        <span>·</span>
-        <span><strong style="color:var(--accent); font-weight:700;">${fmtUsd(yearPend)}</strong> pending</span>
-        <span>·</span>
-        <span><strong style="color:var(--success, #16a34a); font-weight:700;">${fmtUsd(yearPaid)}</strong> paid</span>
-        <span>·</span>
-        <span>${fmtUsd(avgPerMonth)} avg/mo${monthsWith ? ` over ${monthsWith} active month${monthsWith !== 1 ? 's' : ''}` : ''}</span>
-      </div>
-    `;
-
-    const earningsOverTimeHtml = `
-      <div class="section-card" style="padding:18px 20px; margin-bottom:18px;">
-        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-          <div style="flex:1; min-width:0;">
-            <div class="inv-dash-row-title">Earnings over time</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Monthly totals — ${selectedYear}${_commTimeFocusEmp ? ` · focused on <strong style="color:var(--text);">${esc(_commTimeFocusEmp)}</strong>` : ''}</div>
-          </div>
-          ${yearSelector}
-        </div>
-        ${yearSummaryStrip}
-        ${empLegendHtml}
-        ${chartHtml}
-        ${perIndividualHtml}
-        ${allYearChips}
-      </div>
-    `;
-
-    // ── Top clients by commission (mirrors Inventory's "top clients by SKU count") ──
-    const clientMap = {};
-    rows.forEach(r => {
-      const k = r.client_name || '—';
-      if (!clientMap[k]) clientMap[k] = 0;
-      clientMap[k] += parseFloat(r.commission_amount) || 0;
-    });
-    const topClients = Object.entries(clientMap).sort((a,b) => b[1] - a[1]).slice(0, 5);
-    const maxClient = topClients[0] ? topClients[0][1] : 1;
-
-    const topClientsHtml = topClients.length ? `
-      <div class="section-card" style="padding:18px 20px; margin-bottom:18px;">
-        <div class="inv-dash-row-title">Top clients by commission</div>
-        <div style="margin-top:10px;">
-          ${topClients.map(([name, amt]) => {
-            const pct = Math.max(4, (amt / Math.max(maxClient, 0.01)) * 100);
-            return `
-              <div class="inv-topclient-row">
-                <div class="inv-topclient-name" title="${esc(name)}">${esc(name)}</div>
-                <div class="inv-topclient-bar-wrap"><div class="inv-topclient-bar" style="width:${pct}%;"></div></div>
-                <div class="inv-topclient-count">${fmtUsd0(amt)}</div>
-              </div>`;
-          }).join('')}
-        </div>
-      </div>
-    ` : '';
-
-    // ── Recent commission activity (table-style with header row) ──
-    const recent = rows.slice(0, 8);
-    const gridCols = 'minmax(110px, 1.4fr) minmax(80px, 0.8fr) minmax(110px, 1.3fr) minmax(110px, 1fr) minmax(70px, 0.6fr) minmax(80px, 0.8fr) minmax(100px, 0.9fr)';
-    const colHeaders = ['Product', 'SKU', 'Client', 'Employee', 'Role', 'Amount', 'Date'];
-    const headerRowStyle = `display:grid; grid-template-columns:${gridCols}; column-gap:12px; align-items:center; padding:6px 0 8px; border-bottom:1px solid var(--border); margin-bottom:4px;`;
-    const headerCellStyle = 'font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
-    const cellStyle = 'display:flex; align-items:center; min-width:0; overflow:hidden; color:var(--text); font-size:13px;';
-    // rolePill is declared above (alongside the per-employee breakdown
-    // builder) so both the breakdown and this recent-activity table can
-    // reuse the same pill rendering.
-
-    const recentHtml = `
-      <div class="section-card" style="padding:18px 20px; min-width:0;">
-        <div class="inv-dash-row-title">Recent commission activity</div>
-        <div style="${headerRowStyle}">
-          ${colHeaders.map(h => `<div style="${headerCellStyle}">${h}</div>`).join('')}
-        </div>
-        ${recent.map(r => {
-          const amt = parseFloat(r.commission_amount) || 0;
-          const wbHref = (r.client_name && r.workbook_id)
-            ? `#/client/${encodeURIComponent(r.client_name)}/workbook/${r.workbook_id}`
-            : '';
-          // Product cell becomes a clickable workbook pill when we can route to it.
-          const productCell = wbHref
-            ? `<span class="inv-wb-pill" onclick="location.hash='${wbHref.substring(1)}'" title="${esc(r.product_name)}" style="max-width:100%; min-width:0;"><span class="inv-wb-pill-text">${esc(r.product_name) || '—'}</span><span class="inv-wb-pill-arrow">→</span></span>`
-            : `<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(r.product_name)}">${esc(r.product_name) || '—'}</span>`;
-          return `
-            <div class="inv-activity-row" style="display:grid; grid-template-columns:${gridCols}; column-gap:12px; align-items:center;">
-              <div style="${cellStyle}">${productCell}</div>
-              <div style="${cellStyle}"><span class="inv-sku" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(r.sku) || '—'}</span></div>
-              <div style="${cellStyle}"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(r.client_name) || '—'}</span></div>
-              <div style="${cellStyle}"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(r.employee) || '—'}</span></div>
-              <div style="${cellStyle}">${rolePill(r.role)}</div>
-              <div style="${cellStyle}"><span style="color:var(--success, #16a34a); font-weight:600;">${fmtUsd(amt)}</span>${+r.is_estimate === 1 ? '<span style="margin-left:6px; font-size:10px; color:var(--text-muted); font-style:italic;" title="Estimate based on Our Cost — Client Cost not yet wired">est</span>' : ''}</div>
-              <div style="${cellStyle} white-space:nowrap;" title="${esc(r.created_at || '')}">${fmtPretty(r.created_at)}</div>
-            </div>`;
-        }).join('')}
-      </div>
-    `;
-
-    host.innerHTML = kpiHtml + empHtml + earningsOverTimeHtml + topClientsHtml + recentHtml;
+    const et = document.getElementById('payout-emp-total'); if (et) et.textContent = fmt2(empTot);
+    const ct = document.getElementById('payout-company-total'); if (ct) ct.textContent = fmt2(profit - empTot);
+  }
+  async function savePayoutAlloc(thenPay) {
+    if (!_payoutDetailId) return;
+    _payoutDetailReadInputs();
+    const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
+    const profit = p ? (parseFloat(p.actual_profit) || 0) : 0;
+    const allocations = _payoutDetailAlloc.filter(a => (a.employee || '').trim() !== '').map(a => ({
+      employee: a.employee.trim(),
+      percent: parseFloat(a.percent) || 0,
+      amount: Math.round(profit * (parseFloat(a.percent) || 0) / 100 * 100) / 100,
+    }));
+    try {
+      const res = await apiCall('update_commission_payout', { id: _payoutDetailId, allocations });
+      if (!res || !res.success) throw new Error(res && res.error ? res.error : 'save failed');
+      if (p) p.allocations = allocations;
+      if (thenPay) {
+        const r2 = await apiCall('set_commission_payout_status', { id: _payoutDetailId, status: 'paid' });
+        if (!r2 || !r2.success) throw new Error(r2 && r2.error ? r2.error : 'pay failed');
+        if (p) { p.status = 'paid'; p.paid_at = new Date().toISOString(); }
+      }
+      closePayoutDetail();
+      renderCommissionsDashboard();
+      if (typeof _msToast === 'function') _msToast(thenPay ? 'Marked paid.' : 'Split saved.', 'success');
+    } catch (e) {
+      if (typeof _msToast === 'function') _msToast('Could not save: ' + (e.message || e), 'error');
+      else alert('Could not save: ' + (e.message || e));
+    }
+  }
+  async function setPayoutPaid(id, paid) {
+    try {
+      const res = await apiCall('set_commission_payout_status', { id, status: paid ? 'paid' : 'pending' });
+      if (!res || !res.success) throw new Error(res && res.error ? res.error : 'failed');
+      const p = commissionPayoutsData.find(x => x.id == id);
+      if (p) { p.status = paid ? 'paid' : 'pending'; p.paid_at = paid ? new Date().toISOString() : null; }
+      closePayoutDetail();
+      renderCommissionsDashboard();
+    } catch (e) { if (typeof _msToast === 'function') _msToast('Could not update: ' + (e.message || e), 'error'); }
   }
 
   // Small helper — human-readable relative time (e.g. "2 days ago", "just now")
@@ -50208,6 +49520,108 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       ${line('Freight adjustment', adjLabel, adjColor)}
       ${line('Actual profit', m2(actual), actual >= 0 ? '#047857' : '#b91c1c', true)}
     </div>`;
+    // Keep the "Commit commissions" button's enabled state in sync with the
+    // live inputs (received qty filled on every row + an explicit freight
+    // value entered, even 0).
+    try { _recUpdateCommitBtn(); } catch (_) {}
+  }
+
+  // The order's live Actual profit, read straight from the Order financials
+  // math (Σ workbook profit − signed freight adjustment).
+  function _recActualProfit() {
+    if (!_receivedModalCtx) return 0;
+    const rows = _receivedModalCtx.rows || [];
+    let sumProfit = 0;
+    rows.forEach((r, idx) => { sumProfit += (r.profit || 0); });
+    return sumProfit - _recFinSignedFreight();
+  }
+
+  // Enable the Commit button only when (a) every received-qty input holds a
+  // value and (b) the additional-freight input holds an explicit value — 0,
+  // a cost, or a credit all count (the operator has acknowledged freight).
+  function _recUpdateCommitBtn() {
+    const btn  = document.getElementById('rec-commit-comm-btn');
+    const hint = document.getElementById('rec-commit-comm-hint');
+    if (!btn || !_receivedModalCtx) return;
+    // Already committed this receipt? Show the committed state and stop.
+    const s = shipmentData[_receivedModalCtx.shipmentId];
+    if (s && s.commissionsCommittedAt) {
+      btn.disabled = true;
+      btn.style.cursor = 'default';
+      btn.style.opacity = '1';
+      btn.style.borderColor = '#15803d';
+      btn.style.background = '#dcfce7';
+      btn.style.color = '#15803d';
+      btn.innerHTML = '✓ Commissions committed';
+      if (hint) hint.textContent = 'Recorded to Pending Pay Out on the Commissions dashboard.';
+      return;
+    }
+    const rows = _receivedModalCtx.rows || [];
+    const qtyFilled = rows.every((r, idx) => {
+      const inp = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
+      return inp && String(inp.value).trim() !== '';
+    });
+    const freightInp = document.getElementById('rec-fin-freight');
+    const freightFilled = freightInp && String(freightInp.value).trim() !== '';
+    const ok = qtyFilled && freightFilled && rows.length > 0;
+    btn.disabled = !ok;
+    btn.style.cursor = ok ? 'pointer' : 'not-allowed';
+    btn.style.opacity = ok ? '1' : '0.45';
+    if (hint) hint.textContent = ok
+      ? `Records $${_recActualProfit().toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} actual profit to Pending Pay Out.`
+      : "Enter the received quantity and the additional freight (0 if none) to record this order's actual profit for pay out.";
+  }
+
+  // Commit this receipt's realized profit into the Pending Pay Out queue — one
+  // payout row per order in the shipment, each carrying its share of the
+  // order-financials Actual profit (freight split across orders by profit).
+  async function commitOrderCommissions() {
+    if (!_receivedModalCtx) return;
+    const ctx = _receivedModalCtx;
+    const s = shipmentData[ctx.shipmentId];
+    const rows = ctx.rows || [];
+    if (!rows.length) return;
+    const btn = document.getElementById('rec-commit-comm-btn');
+    // Group rows by order; sum each order's raw profit.
+    const byOrder = {};
+    rows.forEach(r => {
+      const se = (s.entries || []).find(e => {
+        const o = orderData[e.orderId];
+        return o && (o.entries || []).some(oe => oe.workbookId === r.workbookId && oe.clientName === r.clientName);
+      });
+      const orderId = se ? se.orderId : (r.orderName || 'order');
+      const o = orderData[orderId] || {};
+      if (!byOrder[orderId]) byOrder[orderId] = { order_id: String(orderId), order_name: o.name || r.orderName || `Order #${orderId}`, client_name: r.clientName || '', client_id: (o.clientId || ''), profit: 0 };
+      byOrder[orderId].profit += (r.profit || 0);
+    });
+    // Allocate the shipment-level freight adjustment across orders by profit.
+    const freight = _recFinSignedFreight();
+    const totalProfit = Object.values(byOrder).reduce((a, b) => a + b.profit, 0);
+    const payouts = Object.values(byOrder).map(ob => {
+      const share = (totalProfit !== 0) ? (freight * (ob.profit / totalProfit)) : (freight / Object.keys(byOrder).length);
+      return {
+        order_id: ob.order_id,
+        order_name: ob.order_name,
+        client_name: ob.client_name,
+        client_id: ob.client_id,
+        shipment_id: String(ctx.shipmentId),
+        actual_profit: Math.round((ob.profit - share) * 100) / 100,
+      };
+    });
+    if (btn) { btn.disabled = true; btn.style.cursor = 'default'; btn.innerHTML = 'Committing…'; }
+    try {
+      const res = await apiCall('commit_order_commissions', { payouts });
+      if (!res || !res.success) throw new Error(res && res.error ? res.error : 'commit failed');
+      if (s) { s.commissionsCommittedAt = new Date().toISOString(); try { saveShipments(); } catch (_) {} }
+      try { _recUpdateCommitBtn(); } catch (_) {}
+      if (typeof loadCommissionPayouts === 'function') { try { await loadCommissionPayouts(); } catch (_) {} }
+      const total = payouts.reduce((a, p) => a + p.actual_profit, 0);
+      if (typeof _msToast === 'function') _msToast(`Committed ${payouts.length} order${payouts.length === 1 ? '' : 's'} · $${total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} actual profit → Pending Pay Out.`, 'success');
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.style.cursor = 'pointer'; btn.innerHTML = 'Commit commissions'; }
+      if (typeof _msToast === 'function') _msToast('Could not commit commissions: ' + (e.message || e), 'error');
+      else alert('Could not commit commissions: ' + (e.message || e));
+    }
   }
 
   function closeReceivedModal() {

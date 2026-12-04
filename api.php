@@ -287,6 +287,33 @@ try {
     $pdo->exec("ALTER TABLE commissions MODIFY COLUMN role ENUM('account_manager','salesperson','operations') NOT NULL");
 } catch (PDOException $e) { /* enum already includes operations or table missing */ }
 
+// ── Commission payouts ────────────────────────────────────────────────────
+// The receipt-driven payout model (replaces the role-based auto split on the
+// dashboard). When an order is RECEIVED and the operator presses "Commit
+// commissions", one row lands here holding that order's realized Actual profit.
+// The operator then opens it from the Pending Pay Out section and allocates a
+// PERCENT of that profit to each employee (Karen defaults to 10%); whatever is
+// left is the Company's. allocations is a JSON array of
+// [{employee, percent, amount}]. status flips pending → paid on payout.
+//   actual_profit = committed realized profit for the order (USD)
+//   order_id      = the app_state order id (string; orders are a JSON blob)
+$pdo->exec("CREATE TABLE IF NOT EXISTS commission_payouts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id VARCHAR(64) NOT NULL,
+    order_name VARCHAR(255) DEFAULT NULL,
+    client_id INT DEFAULT NULL,
+    client_name VARCHAR(255) DEFAULT NULL,
+    shipment_id VARCHAR(64) DEFAULT NULL,
+    actual_profit DECIMAL(12,2) NOT NULL DEFAULT 0,
+    allocations JSON DEFAULT NULL,
+    status ENUM('pending','paid') NOT NULL DEFAULT 'pending',
+    committed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    paid_at TIMESTAMP NULL,
+    UNIQUE KEY uq_order (order_id),
+    INDEX idx_status (status),
+    INDEX idx_committed (committed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
 // Auto-create portal_tokens table
 $pdo->exec("CREATE TABLE IF NOT EXISTS portal_tokens (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -7778,6 +7805,108 @@ switch ($action) {
         echo json_encode(['success' => true, 'data' => $stmt->fetchAll()]);
         break;
 
+    // ── Commission payouts (receipt-driven profit split) ──────────────────
+    // Commit one or more orders' realized Actual profit into the Pending Pay
+    // Out queue. Fired by the "Commit commissions" button on the Receive
+    // modal. Idempotent per order_id: re-committing refreshes actual_profit +
+    // committed_at but preserves any allocation the operator already set.
+    // New rows seed a default allocation of Karen @ 10% (the rest is Company).
+    case 'commit_order_commissions':
+        $payouts = $input['payouts'] ?? null;
+        if (!is_array($payouts) || !count($payouts)) {
+            echo json_encode(['success' => false, 'error' => 'payouts required']);
+            break;
+        }
+        $up = $pdo->prepare("
+            INSERT INTO commission_payouts
+              (order_id, order_name, client_id, client_name, shipment_id, actual_profit, allocations, committed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+            ON DUPLICATE KEY UPDATE
+              order_name   = VALUES(order_name),
+              client_id    = VALUES(client_id),
+              client_name  = VALUES(client_name),
+              shipment_id  = VALUES(shipment_id),
+              actual_profit= IF(status = 'paid', actual_profit, VALUES(actual_profit)),
+              committed_at = IF(status = 'paid', committed_at, NOW())
+        ");
+        $committed = 0;
+        foreach ($payouts as $p) {
+            $oid = trim((string)($p['order_id'] ?? ''));
+            if ($oid === '') continue;
+            $profit = round((float)($p['actual_profit'] ?? 0), 2);
+            // Seed allocation only for brand-new rows — Karen 10%, rest Company.
+            $karen = round($profit * 0.10, 2);
+            $defaultAlloc = json_encode([['employee' => 'Karen', 'percent' => 10, 'amount' => $karen]]);
+            $up->execute([
+                $oid,
+                (string)($p['order_name'] ?? ''),
+                isset($p['client_id']) && $p['client_id'] !== '' ? (int)$p['client_id'] : null,
+                (string)($p['client_name'] ?? ''),
+                isset($p['shipment_id']) ? (string)$p['shipment_id'] : null,
+                $profit,
+                $defaultAlloc,
+            ]);
+            $committed++;
+        }
+        echo json_encode(['success' => true, 'committed' => $committed]);
+        break;
+
+    // List every payout for the Commissions dashboard (Pending Pay Out +
+    // reporting). allocations is decoded to an array for the client.
+    case 'get_commission_payouts':
+        $rows = $pdo->query("SELECT * FROM commission_payouts ORDER BY committed_at DESC")->fetchAll();
+        foreach ($rows as &$r) {
+            $r['allocations'] = $r['allocations'] ? json_decode($r['allocations'], true) : [];
+            if (!is_array($r['allocations'])) $r['allocations'] = [];
+        }
+        unset($r);
+        echo json_encode(['success' => true, 'data' => $rows]);
+        break;
+
+    // Save the operator's per-employee split for one payout. allocations is a
+    // JSON array of {employee, percent, amount}. Rejected once the payout is
+    // paid (frozen). Company remainder is derived client-side, not stored.
+    case 'update_commission_payout':
+        $id = (int)($input['id'] ?? 0);
+        $alloc = $input['allocations'] ?? null;
+        if (!$id || !is_array($alloc)) {
+            echo json_encode(['success' => false, 'error' => 'id + allocations required']);
+            break;
+        }
+        $chk = $pdo->prepare("SELECT status FROM commission_payouts WHERE id = ?");
+        $chk->execute([$id]);
+        $cur = $chk->fetch();
+        if (!$cur) { echo json_encode(['success' => false, 'error' => 'payout not found']); break; }
+        if ($cur['status'] === 'paid') { echo json_encode(['success' => false, 'error' => 'payout already paid — cannot edit']); break; }
+        // Normalize: keep only rows with a real employee + a numeric percent.
+        $clean = [];
+        foreach ($alloc as $a) {
+            $emp = trim((string)($a['employee'] ?? ''));
+            if ($emp === '') continue;
+            $clean[] = [
+                'employee' => $emp,
+                'percent'  => round((float)($a['percent'] ?? 0), 2),
+                'amount'   => round((float)($a['amount'] ?? 0), 2),
+            ];
+        }
+        $st = $pdo->prepare("UPDATE commission_payouts SET allocations = ? WHERE id = ?");
+        $st->execute([json_encode($clean), $id]);
+        echo json_encode(['success' => true]);
+        break;
+
+    // Flip a payout pending ⇄ paid. Paying stamps paid_at; un-paying clears it.
+    case 'set_commission_payout_status':
+        $id = (int)($input['id'] ?? 0);
+        $status = $input['status'] ?? '';
+        if (!$id || !in_array($status, ['pending','paid'], true)) {
+            echo json_encode(['success' => false, 'error' => 'id + valid status required']);
+            break;
+        }
+        $st = $pdo->prepare("UPDATE commission_payouts SET status = ?, paid_at = " . ($status === 'paid' ? 'NOW()' : 'NULL') . " WHERE id = ?");
+        $st->execute([$status, $id]);
+        echo json_encode(['success' => true]);
+        break;
+
     // Mark a commission paid / unpaid. Used by the dashboard's payout UI.
     case 'set_commission_status':
         $id     = (int)($input['id'] ?? 0);
@@ -9706,6 +9835,7 @@ switch ($action) {
             'duplicate_workbook',
             'get_inventory', 'promote_to_sku', 'remove_sku',
             'get_commissions', 'set_commission_status', 'recompute_commissions', 'reset_commissions_pending',
+            'commit_order_commissions', 'get_commission_payouts', 'update_commission_payout', 'set_commission_payout_status',
             'update_presence', 'get_presence', 'clear_presence',
             'push_cell_value', 'pull_cell_values',
             'diagnose_workbook', 'diagnose_revisions', 'merge_recover_workbook',
