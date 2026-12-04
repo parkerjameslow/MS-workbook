@@ -7522,7 +7522,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .crm-card-onboard-btn:hover { background: rgba(167,139,250,0.32); color: #ddd6fe; }
 
-    .shipment-cards { display: flex; flex-direction: column; gap: 6px; }
+    .shipment-cards { display: flex; flex-direction: column; gap: 12px; }
     .shipment-card {
       background: var(--surface2);
       border: 1px solid var(--border);
@@ -7587,7 +7587,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     /* ── Shipment list card v2 (header · timeline · 3-col footer) ───────── */
     .ship-card2 {
-      background: var(--surface2); border: 1px solid var(--border);
+      background: var(--surface); border: 1px solid var(--border);
       border-radius: var(--radius); cursor: pointer; overflow: hidden;
       transition: box-shadow 0.15s, border-color 0.15s;
     }
@@ -7653,7 +7653,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .sc2-btn.danger { background: rgba(239,68,68,0.12); border-color: transparent; color: #b91c1c; }
     .sc2-btn.danger:hover { background: #b91c1c; color: #fff; }
     /* ── Order card v2 (Pre-Production + In Production) ─────────────────── */
-    .ord-card2 { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; overflow: hidden; transition: box-shadow 0.15s, border-color 0.15s; }
+    .ord-card2 { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; overflow: hidden; transition: box-shadow 0.15s, border-color 0.15s; }
     .ord-card2:hover { box-shadow: var(--shadow); border-color: var(--accent); }
     .ord-card2.has-change-request { border-color: rgba(99,102,241,0.5); box-shadow: 0 0 0 1px rgba(99,102,241,0.15); }
     .oc2-header { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; }
@@ -11085,7 +11085,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
     <!-- Hero Header -->
     <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
-      <div style="width:48px; height:48px; border-radius:12px; background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #a855f7)); flex-shrink:0;"></div>
       <div>
         <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Sample Requests</h1>
         <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Track all sample requests across your workbooks</p>
@@ -11152,7 +11151,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
     <!-- Hero Header -->
     <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
-      <div style="width:48px; height:48px; border-radius:12px; background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #10b981)); flex-shrink:0;"></div>
       <div>
         <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">RFQ Queue</h1>
         <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Workbooks submitted for quote review — oldest first</p>
@@ -11219,9 +11217,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div id="view-waiting-client" class="view">
   <main class="container">
     <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:20px; padding:24px 0 8px; flex-wrap:wrap;">
-      <div style="width:44px; height:44px; border-radius:12px; background:rgba(162,28,175,0.10); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a21caf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
-      </div>
       <div style="min-width:0;">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Waiting for client</h1>
@@ -11241,9 +11236,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div id="view-unstaged" class="view">
   <main class="container">
     <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:20px; padding:24px 0 8px; flex-wrap:wrap;">
-      <div style="width:44px; height:44px; border-radius:12px; background:rgba(107,114,128,0.14); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-      </div>
       <div style="min-width:0;">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Unstaged</h1>
@@ -11274,7 +11266,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
     <!-- Hero Header -->
     <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
-      <div style="width:48px; height:48px; border-radius:12px; background:linear-gradient(135deg, #5b6fcc, color-mix(in srgb, #5b6fcc 60%, #10b981)); flex-shrink:0;"></div>
       <div>
         <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Ready for Review</h1>
         <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Workbooks Karen has finished and pushed back for Jackson + Parker — oldest first</p>
@@ -11337,9 +11328,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 ═══════════════════════════════════════════════════════════════════════ -->
 <div id="view-shipments" class="view">
   <main class="container">
-    <div class="section-card">
-      <div class="section-header" style="display:flex; align-items:center; gap:10px;">
-        <span class="section-title" style="margin-right:auto;">Shipments</span>
+    <!-- Minimal action row — free-standing cards on the subtle background,
+         no boxed section-card wrapper; the app bar already shows the title. -->
+    <div style="display:flex; align-items:center; gap:10px; padding:20px 0 16px; flex-wrap:wrap;">
+      <div style="margin-left:auto; display:flex; gap:10px; align-items:center;">
         <!-- Shipping Calendar — moved here from the left nav. -->
         <button type="button" onclick="location.hash='#/calendar'" title="Open the Shipping Calendar — Order + Shipment ETAs"
           style="padding:7px 14px; font-size:13px; font-weight:700; font-family:inherit; border:1px solid #E8751A; border-radius:6px; background:#E8751A; color:#fff; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:7px;">
@@ -11348,14 +11340,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </button>
         <button class="btn btn-primary" onclick="openNewShipmentModal()">+ New Shipment</button>
       </div>
-      <div class="section-body">
-        <div id="shipment-list-content">
-          <div class="shipment-list-empty">
-            <div class="shipment-list-empty-icon">🚢</div>
-            <div class="shipment-list-empty-title">No shipments yet</div>
-            <div class="shipment-list-empty-sub">Create a shipment to start consolidating workbooks into a container.</div>
-          </div>
-        </div>
+    </div>
+    <div id="shipment-list-content">
+      <div class="shipment-list-empty">
+        <div class="shipment-list-empty-icon">🚢</div>
+        <div class="shipment-list-empty-title">No shipments yet</div>
+        <div class="shipment-list-empty-sub">Create a shipment to start consolidating workbooks into a container.</div>
       </div>
     </div>
   </main>
@@ -12156,17 +12146,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <!-- Ready to Order — workbooks moved here from Samples, not yet in an
          order. Populated by renderOrdersStaging(); hidden when empty. -->
     <div id="orders-staging" style="display:none;"></div>
-    <!-- Hero header (matches Commissions / Waiting-for-client: free-standing
-         cards on the subtle background, no boxed section-card wrapper). -->
-    <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:18px; padding:24px 0 8px; flex-wrap:wrap;">
-      <div style="width:44px; height:44px; border-radius:12px; background:var(--accent-soft, rgba(79,70,229,0.12)); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-      </div>
-      <div style="min-width:0;">
-        <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Pre-Production</h1>
-        <p style="color:var(--text-muted); font-size:13px; margin:3px 0 0;">Approved orders staged for production — both reviewers sign off before an order moves to In Production.</p>
-      </div>
-      <div style="margin-left:auto; display:flex; gap:10px; align-items:center; align-self:center;">
+    <!-- Minimal action row — free-standing cards on the subtle background,
+         no boxed section-card wrapper; the app bar already shows the title. -->
+    <div style="display:flex; align-items:center; gap:10px; padding:20px 0 16px; flex-wrap:wrap;">
+      <div style="margin-left:auto; display:flex; gap:10px; align-items:center;">
         <button class="btn btn-ghost" onclick="exportAllOrdersCsv()" title="Export all orders to CSV" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Export All
@@ -12192,19 +12175,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 ══════════════════════════════════════════════════════════════════════ -->
 <div id="view-fulfillment" class="view">
   <main class="container">
-    <div class="section-card">
-      <div class="section-header" style="display:flex; align-items:center; gap:10px;">
-        <span class="section-title" style="margin-right:auto;">In Production</span>
-        <span style="font-size:11px; color:var(--text-muted); font-weight:600;">Confirmed orders awaiting shipment</span>
-      </div>
-      <div class="section-body">
-        <div id="fulfillment-list-content">
-          <div class="order-list-empty">
-            <div class="order-list-empty-icon">📦</div>
-            <div class="order-list-empty-title">Nothing In Production</div>
-            <div class="order-list-empty-sub">Once you Notify a client on an order, it shows up here ready for shipment placement.</div>
-          </div>
-        </div>
+    <!-- Minimal action row — free-standing cards on the subtle background,
+         no boxed section-card wrapper; the app bar already shows the title. -->
+    <div style="display:flex; align-items:center; gap:10px; padding:20px 0 16px; flex-wrap:wrap;">
+      <span style="margin-left:auto; font-size:12px; color:var(--text-muted); font-weight:600;">Confirmed orders awaiting shipment</span>
+    </div>
+    <div id="fulfillment-list-content">
+      <div class="order-list-empty">
+        <div class="order-list-empty-icon">📦</div>
+        <div class="order-list-empty-title">Nothing In Production</div>
+        <div class="order-list-empty-sub">Once you Notify a client on an order, it shows up here ready for shipment placement.</div>
       </div>
     </div>
   </main>
