@@ -12764,10 +12764,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <main class="container">
 
     <!-- Hero Header -->
-    <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
+    <div style="display:flex; align-items:center; gap:16px; margin-bottom:10px; padding:4px 0 0;">
       <div>
         <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Commissions</h1>
-        <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Account Manager &amp; Salesperson payouts on promoted workbooks</p>
+        <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Profit payouts committed from receiving</p>
       </div>
       <div style="margin-left:auto; display:flex; gap:10px; align-items:center;">
         <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.05em;">
