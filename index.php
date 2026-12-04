@@ -44686,10 +44686,31 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       </div>`;
 
     const allocSummary = p => {
-      const parts = (p.allocations || []).filter(a => a.employee).map(a => `${esc(a.employee)} ${(+a.percent || 0)}%`);
-      const company = (parseFloat(p.actual_profit) || 0) - allocTotal(p);
+      const profit = parseFloat(p.actual_profit) || 0;
+      const parts = (p.allocations || []).filter(a => a.employee).map(a => {
+        const amt = (a.amount != null) ? (parseFloat(a.amount) || 0) : Math.round(profit * (+a.percent || 0) / 100 * 100) / 100;
+        return `${esc(a.employee)} ${(+a.percent || 0)}% (${fmt2(amt)})`;
+      });
+      const company = profit - allocTotal(p);
       parts.push(`Company ${fmt2(company)}`);
       return parts.join(' · ');
+    };
+
+    // How long an order has sat in Pending Pay Out, as a pill that warms up
+    // (neutral → amber at 7d → red at 14d) the longer it waits.
+    const agePill = iso => {
+      if (!iso) return '';
+      const then = new Date(iso); if (isNaN(then.getTime())) return '';
+      const ms = Date.now() - then.getTime();
+      const days = Math.floor(ms / 86400000);
+      let label;
+      if (ms < 3600000) label = Math.max(1, Math.floor(ms / 60000)) + 'm';
+      else if (ms < 86400000) label = Math.floor(ms / 3600000) + 'h';
+      else label = days + 'd';
+      let bg = 'var(--surface2)', fg = 'var(--text-muted)';
+      if (days >= 14) { bg = 'rgba(185,28,28,0.12)'; fg = '#b91c1c'; }
+      else if (days >= 7) { bg = 'rgba(180,83,9,0.14)'; fg = '#b45309'; }
+      return `<span title="In pending pay out for ${label}" style="display:inline-flex; align-items:center; gap:4px; background:${bg}; color:${fg}; font-size:11px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${label} waiting</span>`;
     };
 
     // ── Pending Pay Out ──
@@ -44698,7 +44719,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const pendRows = pend.map(p => `
       <div style="display:flex; align-items:center; gap:14px; padding:12px 16px; border-top:1px solid var(--border);">
         <div style="flex:1 1 auto; min-width:0;">
-          <div style="font-weight:600; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-weight:600; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</span>
+            ${agePill(p.committed_at)}
+          </div>
           <div style="font-size:12px; color:var(--text-muted);">${esc(p.client_name || '—')} · committed ${prettyDate(p.committed_at)}</div>
           <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${allocSummary(p)}</div>
         </div>
