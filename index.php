@@ -7690,6 +7690,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        otherwise the USD clips to "$…" and the sub spills into the actions. */
     .rfq-card .rec-wb, .review-card .rec-wb { flex-basis: 300px; }
     .rfq-card .rec-wb-item, .review-card .rec-wb-item { flex-direction: column; align-items: flex-start; gap: 2px; }
+    /* Fixed-width assignee slot so the actions column is the same width on
+       every card (an "Assign" pill vs avatars otherwise shift the whole
+       Quote column left/right). Content hugs the right, next to the button. */
+    .rfq-card .dash-assignee-slot, .review-card .dash-assignee-slot, .us-card .dash-assignee-slot {
+      flex: 0 0 108px; display: inline-flex; align-items: center; justify-content: flex-end; overflow: hidden;
+    }
     @media (max-width: 760px) {
       .wc-card .rec-wb, .rfq-card .rec-wb, .us-card .rec-wb, .review-card .rec-wb { flex-basis: 100%; }
     }
@@ -41881,7 +41887,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="rec-wb-list">${quoteMid}</div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
-            ${assignee}
+            <span class="dash-assignee-slot">${assignee}</span>
             <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${jsName}','${w.workbookId}','unstaged')" title="Move this workbook into a pipeline stage">Move… →</button>
           </div>
         </div>
@@ -42023,7 +42029,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="rec-wb-list">${quoteMid}</div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
-            ${assignee}
+            <span class="dash-assignee-slot">${assignee}</span>
             <button type="button" class="sc2-btn rfq-review-btn"
               onclick="event.stopPropagation(); submitWorkbookForReview(${r.workbookId}, '${clientEsc}', '${productEsc}', this);"
               title="Mark as ready for review — advances the workbook out of the queue and emails Jackson + Parker."
@@ -42911,7 +42917,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="rec-wb-list">${quoteMid}</div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
-            ${assignee}
+            <span class="dash-assignee-slot">${assignee}</span>
             <button type="button" class="sc2-btn" onclick="location.hash='#/client/${enc}/workbook/${r.workbookId}'" title="Open this workbook">View</button>
           </div>
         </div>
