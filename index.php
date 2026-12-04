@@ -7679,6 +7679,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rec-card-compact .sc2-header { align-items: center; }
     .rec-card-compact .sc2-sub { margin-top: 3px; }
     .rec-wb { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    /* Dashboard list cards: pin the center "Quote/Workbook" column to a
+       fixed, left-aligned width so the label + value line up vertically
+       across every card instead of drifting with the title width. */
+    .wc-card .rec-wb, .rfq-card .rec-wb, .us-card .rec-wb, .review-card .rec-wb {
+      flex: 0 0 230px; justify-content: flex-start;
+    }
+    @media (max-width: 760px) {
+      .wc-card .rec-wb, .rfq-card .rec-wb, .us-card .rec-wb, .review-card .rec-wb { flex-basis: 100%; }
+    }
     .rec-wb-lbl { font-size: 12px; color: var(--text-muted); flex: 0 0 auto; }
     .rec-wb-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .rec-wb-item { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; min-width: 0; }
@@ -11221,37 +11230,18 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       </span>
     </div>
 
-    <!-- Review Table -->
-    <div class="section-card">
-      <div class="section-header" style="display:flex; align-items:center; gap:10px;">
-        <span class="section-title" style="margin-right:auto;">Awaiting Review</span>
-      </div>
-      <div class="section-body" style="padding:0;">
-        <div class="table-scroll-wrapper">
-        <table class="dash-table" id="review-table" style="width:100%;">
-          <thead>
-            <tr>
-              <th style="text-align:center;"><input type="checkbox" id="review-head-cb" onchange="toggleAllReview(this.checked)" title="Select all" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" /></th>
-              <th>CLIENT</th>
-              <th>WORKBOOK</th>
-              <th>SENT FOR REVIEW</th>
-              <th style="text-align:right;">LINES</th>
-              <th style="text-align:right;">QTY</th>
-              <th style="text-align:right;">RMB</th>
-              <th style="text-align:right;">USD</th>
-              <th style="text-align:center;">ASSIGNEE</th>
-            </tr>
-          </thead>
-          <tbody id="review-tbody">
-            <!-- populated by JS -->
-          </tbody>
-        </table>
-        </div>
-        <div id="review-empty" style="display:none; padding:60px 20px; text-align:center;">
-          <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px;">No workbooks awaiting review</div>
-          <div style="font-size:13px; color:var(--text-muted); max-width:380px; margin:0 auto;">Workbooks appear here once Karen clicks <strong>Send for Review</strong> from the RFQ Queue or the workbook's status bar.</div>
-        </div>
-      </div>
+    <!-- Review cards — individual compact cards (same feel as Waiting for
+         client). The bulk-select toolbar replaces the old table header. -->
+    <div style="display:flex; align-items:center; gap:12px; padding:0 2px 12px; flex-wrap:wrap;">
+      <label style="display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; cursor:pointer; user-select:none;">
+        <input type="checkbox" id="review-head-cb" onchange="toggleAllReview(this.checked)" title="Select all" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
+        Select all
+      </label>
+    </div>
+    <div id="review-content"></div>
+    <div id="review-empty" style="display:none; padding:60px 20px; text-align:center;">
+      <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px;">No workbooks awaiting review</div>
+      <div style="font-size:13px; color:var(--text-muted); max-width:380px; margin:0 auto;">Workbooks appear here once Karen clicks <strong>Send for Review</strong> from the RFQ Queue or the workbook's status bar.</div>
     </div>
 
   </main>
@@ -40689,7 +40679,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         { label: 'Approved', value: counts.approved, icon: '🎉', color: '#34d399' },
       ];
       statsRow.innerHTML = statCards.map(c => `
-        <div style="background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;">
+        <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;">
           <div style="font-size:20px; font-weight:700; color:${c.color}; line-height:1.1;">${c.value}</div>
           <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; margin-top:3px;">${c.label}</div>
         </div>
@@ -41973,7 +41963,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         { label: 'Total (USD)', value: `$${totalUsd.toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}`, color: '#10b981' },
       ];
       statsRow.innerHTML = statCards.map(c => `
-        <div style="background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;">
+        <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;">
           <div style="font-size:20px; font-weight:700; color:${c.color}; line-height:1.1;">${c.value}</div>
           <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; margin-top:3px;">${c.label}</div>
         </div>
@@ -42858,7 +42848,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         { label: 'Total (USD)', value: `$${totalUsd.toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}`, color: '#10b981' },
       ];
       statsRow.innerHTML = statCards.map(c => `
-        <div style="background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;">
+        <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;">
           <div style="font-size:20px; font-weight:700; color:${c.color}; line-height:1.1;">${c.value}</div>
           <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; margin-top:3px;">${c.label}</div>
         </div>
@@ -42869,10 +42859,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   }
 
   function renderReviewTable(all) {
-    const tbody   = document.getElementById('review-tbody');
+    const host    = document.getElementById('review-content');
     const emptyEl = document.getElementById('review-empty');
-    const tableEl = document.getElementById('review-table');
-    if (!tbody) return;
+    if (!host) return;
 
     // Remember the rows on screen for the bulk-select prompt, and drop
     // any stale selections that are no longer visible.
@@ -42881,36 +42870,49 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     Array.from(_reviewSelected).forEach(id => { if (!visible.has(id)) _reviewSelected.delete(id); });
 
     if (all.length === 0) {
-      tbody.innerHTML = '';
+      host.innerHTML = '';
       if (emptyEl) emptyEl.style.display = '';
-      if (tableEl) tableEl.style.display = 'none';
       updateReviewBulkBar();
       _syncReviewHeadCb();
       return;
     }
     if (emptyEl) emptyEl.style.display = 'none';
-    if (tableEl) tableEl.style.display = '';
 
-    tbody.innerHTML = all.map(r => {
-      const wbHref = `#/client/${encodeURIComponent(r.clientName)}/workbook/${r.workbookId}`;
-      const rmb = r.totalRmb > 0 ? `¥${Math.round(r.totalRmb).toLocaleString('en-US')}` : '—';
+    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const cardsHtml = all.map(r => {
+      const enc = encodeURIComponent(r.clientName).replace(/'/g, '%27');
+      const rmb = r.totalRmb > 0 ? `¥${Math.round(r.totalRmb).toLocaleString('en-US')}` : '';
       const usd = r.totalUsd > 0 ? `$${r.totalUsd.toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}` : '—';
-      const clientEsc = String(r.clientName || '').replace(/'/g, "\\'");
       const checked = _reviewSelected.has(r.workbookId) ? 'checked' : '';
-      return `
-        <tr class="review-row" onclick="location.hash='${wbHref.substring(1)}'">
-          <td style="text-align:center;" onclick="event.stopPropagation();"><input type="checkbox" class="review-row-cb" data-wb-id="${r.workbookId}" ${checked} onclick="event.stopPropagation();" onchange="toggleReviewSelection(${r.workbookId}, this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" /></td>
-          <td><span class="review-client-name" title="${clientEsc}">${r.clientName}</span></td>
-          <td style="font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.product}</td>
-          <td style="color:var(--text-muted); font-size:12px;" title="${r.sentForReviewAt || ''}">${_rfqTimeAgo(r.sentForReviewAt)}</td>
-          <td style="text-align:right;">${r.lineItems}</td>
-          <td style="text-align:right; font-weight:600;">${r.totalQty.toLocaleString('en-US')}</td>
-          <td style="text-align:right; white-space:nowrap;">${rmb}</td>
-          <td style="text-align:right; white-space:nowrap; color:var(--success);">${usd}</td>
-          <td style="text-align:center; white-space:nowrap;" onclick="event.stopPropagation();">${(typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + r.clientName + '|' + r.workbookId) : ''}</td>
-        </tr>
-      `;
+      const subBits = [];
+      if (rmb) subBits.push(rmb);
+      subBits.push(`${r.lineItems} line${r.lineItems === 1 ? '' : 's'}`);
+      if (r.totalQty > 0) subBits.push(`${r.totalQty.toLocaleString('en-US')} units`);
+      const quoteMid = r.totalUsd > 0
+        ? `<div class="rec-wb-item" style="cursor:default;"><span class="rec-wb-name" style="color:var(--success);">${usd}</span><span class="rec-wb-ord">${subBits.join(' · ')}</span></div>`
+        : `<span style="display:inline-block; padding:3px 10px; border-radius:99px; background:rgba(217,119,6,0.12); color:#d97706; font-size:11px; font-weight:600; white-space:nowrap;">No total yet</span>`;
+      const assignee = (typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + r.clientName + '|' + r.workbookId) : '';
+      return `<div class="ship-card2 rec-card-compact review-card" data-search="${esc((r.product + ' ' + r.clientName).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${r.workbookId}'">
+        <div class="sc2-header">
+          <label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; flex:0 0 auto;" title="Select for bulk move">
+            <input type="checkbox" class="review-row-cb" data-wb-id="${r.workbookId}" ${checked} onclick="event.stopPropagation();" onchange="toggleReviewSelection(${r.workbookId}, this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
+          </label>
+          <div class="sc2-id">
+            <div class="sc2-title-row"><span class="sc2-title">${esc(r.product)}</span></div>
+            <div class="sc2-sub">${esc(r.clientName)} · ${esc(_rfqTimeAgo(r.sentForReviewAt))}</div>
+          </div>
+          <div class="rec-wb">
+            <span class="rec-wb-lbl">Quote</span>
+            <div class="rec-wb-list">${quoteMid}</div>
+          </div>
+          <div class="sc2-actions" onclick="event.stopPropagation();">
+            ${assignee}
+            <button type="button" class="sc2-btn" onclick="location.hash='#/client/${enc}/workbook/${r.workbookId}'" title="Open this workbook">View</button>
+          </div>
+        </div>
+      </div>`;
     }).join('');
+    host.innerHTML = `<div style="display:flex; flex-direction:column; gap:12px;">${cardsHtml}</div>`;
     updateReviewBulkBar();
     _syncReviewHeadCb();
   }
