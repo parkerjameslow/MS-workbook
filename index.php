@@ -11183,18 +11183,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       </span>
     </div>
 
-    <!-- Pill filter tabs (count rides on each). Keep .status-filter-btn so
-         filterSamples() still toggles the active state; .sample-tab styles it. -->
-    <div class="sample-tabs">
-      <button class="sample-tab status-filter-btn active" id="samples-filter-all" onclick="filterSamples('all', this)">All <span class="sample-tab-n" id="samples-tabcount-all">0</span></button>
-      <button class="sample-tab status-filter-btn" id="samples-filter-pending" onclick="filterSamples('pending', this)">Pending <span class="sample-tab-n" id="samples-tabcount-pending">0</span></button>
-      <button class="sample-tab status-filter-btn" id="samples-filter-requested" onclick="filterSamples('requested', this)">Requested <span class="sample-tab-n" id="samples-tabcount-requested">0</span></button>
-      <button class="sample-tab status-filter-btn" id="samples-filter-received" onclick="filterSamples('received', this)">Received <span class="sample-tab-n" id="samples-tabcount-received">0</span></button>
-      <button class="sample-tab status-filter-btn" id="samples-filter-approved" onclick="filterSamples('approved', this)">Approved <span class="sample-tab-n" id="samples-tabcount-approved">0</span></button>
-      <span style="margin-left:auto; display:inline-flex; gap:8px;">
-        <button class="btn btn-ghost" style="font-size:12px;" onclick="openShipStationImport()" title="Pull To-China samples from ShipStation">⇩ Import</button>
-        <button class="btn btn-primary" style="font-size:12px;" onclick="openNewToChinaSampleModal()" title="Add a standalone sample (no workbook or client required)">+ Add sample</button>
-      </span>
+    <!-- Status filter tabs removed per request. Keep the add/import actions. -->
+    <div class="sample-tabs" style="justify-content:flex-end;">
+      <button class="btn btn-ghost" style="font-size:12px;" onclick="openShipStationImport()" title="Pull To-China samples from ShipStation">⇩ Import</button>
+      <button class="btn btn-primary" style="font-size:12px;" onclick="openNewToChinaSampleModal()" title="Add a standalone sample (no workbook or client required)">+ Add sample</button>
     </div>
 
     <!-- From China / To China render as self-contained groups of separated
@@ -46934,13 +46926,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       counts[st] = (counts[st] || 0) + 1;
     });
 
-    const filterBar = `<div class="ship-filter-bar">
-      ${['all','planning','booked','in_transit','waiting_arrival'].map(s =>
-        `<button class="ship-filter-btn${_shipFilter === s ? ' active' : ''}" onclick="filterShipments('${s}', this)">
-          ${filterLabels[s]}${counts[s] ? ` <span style="opacity:0.7">(${counts[s]})</span>` : ''}
-        </button>`
-      ).join('')}
-    </div>`;
+    // (Status filter bar removed per request — the list shows every active
+    // shipment directly, sorted by status.)
 
     function buildCard(id) {
       const s      = shipmentData[id];
@@ -47173,7 +47160,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       .filter(id => _shipFilter === 'all' || shipmentData[id].status === _shipFilter)
       .sort((a, b) => STATUS_ORDER.indexOf(shipmentData[a].status) - STATUS_ORDER.indexOf(shipmentData[b].status));
 
-    let html = filterBar;
+    let html = '';
 
     if (active.length > 0) {
       html += `<div class="shipment-cards">${active.map(buildCard).join('')}</div>`;
@@ -59465,14 +59452,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       counts[st] = (counts[st] || 0) + 1;
     });
 
-    const filterBar = `<div class="order-filter-bar">
-      ${['all','attention','draft','confirmed','in_production','complete'].map(s => {
-        const isAttention = s === 'attention';
-        return `<button class="order-filter-btn${isAttention ? ' attention-btn' : ''}${_orderFilter === s ? ' active' : ''}" onclick="filterOrders('${s}', this)">
-          ${filterLabels[s]}${counts[s] ? ` <span style="opacity:0.7">(${counts[s]})</span>` : ''}
-        </button>`;
-      }).join('')}
-    </div>`;
+    // (Status filter bar removed per request — the queue shows every order
+    // directly; filtering by status is no longer surfaced here.)
 
     // (KPI summary row removed per request — the cards sit directly under
     // the app-bar title with no stat strip.)
@@ -59903,7 +59884,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return STATUS_ORDER.indexOf(orderData[a].status) - STATUS_ORDER.indexOf(orderData[b].status);
     });
 
-    let html = filterBar;
+    let html = '';
 
     if (active.length > 0) {
       html += `<div class="order-cards">${active.map(buildOrderCard).join('')}</div>`;
