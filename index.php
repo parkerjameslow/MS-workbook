@@ -768,6 +768,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       margin: 0 auto;
       padding: 32px 32px 60px;
     }
+    /* Shared dashboard toolbar — a fixed-height action row at the top of every
+       dashboard so the first card starts at the SAME vertical position no
+       matter which left-nav screen you're on (seamless dash-to-dash). Holds
+       search / add / select-all controls, or sits empty as a spacer. */
+    .dash-toolbar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      min-height: 40px; padding: 0 2px; margin: 0 0 16px; box-sizing: border-box;
+    }
 
     /* ── Karen Legend ────────────────────────────────────────────────────── */
     .legend {
@@ -11184,7 +11192,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     </div>
 
     <!-- Status filter tabs removed per request. Keep the add/import actions. -->
-    <div class="sample-tabs" style="justify-content:flex-end;">
+    <div class="dash-toolbar" style="justify-content:flex-end;">
       <button class="btn btn-ghost" style="font-size:12px;" onclick="openShipStationImport()" title="Pull To-China samples from ShipStation">⇩ Import</button>
       <button class="btn btn-primary" style="font-size:12px;" onclick="openNewToChinaSampleModal()" title="Add a standalone sample (no workbook or client required)">+ Add sample</button>
     </div>
@@ -11210,7 +11218,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
     <!-- RFQ cards — individual compact cards (same feel as Waiting for
          client). The bulk-select toolbar replaces the old table header. -->
-    <div style="display:flex; align-items:center; gap:12px; padding:0 2px 12px; flex-wrap:wrap;">
+    <div class="dash-toolbar">
       <label style="display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; cursor:pointer; user-select:none;">
         <input type="checkbox" id="rfq-queue-head-cb" onchange="toggleAllRfqQueue(this.checked)" title="Select all" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
         Select all
@@ -11242,7 +11250,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <!-- ═══ VIEW: WAITING FOR CLIENT — quotes sent, awaiting client approval ═══ -->
 <div id="view-waiting-client" class="view">
   <main class="container">
-    <div style="display:flex; align-items:center; gap:14px; padding:4px 0 14px; flex-wrap:wrap;">
+    <div class="dash-toolbar">
       <div style="margin-left:auto; position:relative; align-self:center;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="waiting-client-search" type="text" placeholder="Search product or client" oninput="_filterWaitingClient(this.value)" style="width:230px; max-width:60vw; padding:9px 12px 9px 34px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font-size:13px; outline:none;">
@@ -11254,7 +11262,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
 <div id="view-unstaged" class="view">
   <main class="container">
-    <div style="display:flex; align-items:center; gap:14px; padding:4px 0 14px; flex-wrap:wrap;">
+    <div class="dash-toolbar">
       <div style="margin-left:auto; position:relative; align-self:center;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="unstaged-search" type="text" placeholder="Search product or client" oninput="_filterUnstaged(this.value)" style="width:230px; max-width:60vw; padding:9px 12px 9px 34px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font-size:13px; outline:none;">
@@ -11289,7 +11297,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
     <!-- Review cards — individual compact cards (same feel as Waiting for
          client). The bulk-select toolbar replaces the old table header. -->
-    <div style="display:flex; align-items:center; gap:12px; padding:0 2px 12px; flex-wrap:wrap;">
+    <div class="dash-toolbar">
       <label style="display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; cursor:pointer; user-select:none;">
         <input type="checkbox" id="review-head-cb" onchange="toggleAllReview(this.checked)" title="Select all" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
         Select all
@@ -11311,7 +11319,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <main class="container">
     <!-- Minimal action row — free-standing cards on the subtle background,
          no boxed section-card wrapper; the app bar already shows the title. -->
-    <div style="display:flex; align-items:center; gap:10px; padding:20px 0 16px; flex-wrap:wrap;">
+    <div class="dash-toolbar">
       <div style="margin-left:auto; display:flex; gap:10px; align-items:center;">
         <!-- Shipping Calendar — moved here from the left nav. -->
         <button type="button" onclick="location.hash='#/calendar'" title="Open the Shipping Calendar — Order + Shipment ETAs"
@@ -11340,6 +11348,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 ══════════════════════════════════════════════════════════════════════ -->
 <div id="view-receiving" class="view">
   <main class="container">
+    <div class="dash-toolbar"></div>
     <div id="receiving-list-content"></div>
   </main>
 </div><!-- /#view-receiving -->
@@ -12135,7 +12144,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <div id="orders-staging" style="display:none;"></div>
     <!-- Minimal action row — free-standing cards on the subtle background,
          no boxed section-card wrapper; the app bar already shows the title. -->
-    <div style="display:flex; align-items:center; gap:10px; padding:20px 0 16px; flex-wrap:wrap;">
+    <div class="dash-toolbar">
       <div style="margin-left:auto; display:flex; gap:10px; align-items:center;">
         <button class="btn btn-ghost" onclick="exportAllOrdersCsv()" title="Export all orders to CSV" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -12164,7 +12173,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <main class="container">
     <!-- Minimal action row — free-standing cards on the subtle background,
          no boxed section-card wrapper; the app bar already shows the title. -->
-    <div style="display:flex; align-items:center; gap:10px; padding:20px 0 16px; flex-wrap:wrap;">
+    <div class="dash-toolbar">
       <span style="margin-left:auto; font-size:12px; color:var(--text-muted); font-weight:600;">Confirmed orders awaiting shipment</span>
     </div>
     <div id="fulfillment-list-content">
