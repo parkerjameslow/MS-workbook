@@ -8118,8 +8118,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       padding: 4px 14px;
     }
     .oc-wb-count { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-muted); margin-bottom: 2px; }
-    .oc-wb-row { display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
-    .oc-wb-row .oc-wb-prices { margin-left: auto; }   /* prices stay right; pill + assignee stay together on the left */
+    .oc-wb-row { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+    .oc-wb-row .oc-wb-prices { margin-left: auto; }   /* prices stay right; wrap to a 2nd line before bleeding into the next column */
     .oc-wb-assignee { flex: 0 0 auto; display: inline-flex; align-items: center; }
     /* Subtle circular margin badge to the LEFT of a workbook pill — the actual
        margin the Sale Per implied when the order was confirmed. */
@@ -57568,16 +57568,22 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return `<div class="pl-done-badge" title="${String(t).replace(/"/g, '&quot;')}">✓ DONE</div>`;
   }
   // Clickable toggle pill for the order/shipment detail pages.
-  function _doneDetailToggleHtml(kind, id) {
+  function _doneDetailToggleHtml(kind, id, big) {
     const done = _entityIsDone(kind, id);
     const obj = _entityDoneObj(kind, id);
     let when = '';
     try { if (done && obj && obj.doneAt) when = ' · ' + new Date(obj.doneAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); } catch (_) {}
     const by = (done && obj && obj.doneBy) ? (' by ' + String(obj.doneBy)) : '';
+    // `big` renders the toggle at the shared 34px card-button height with an
+    // 8px radius so it lines up with the sc2-btn row on the order cards; the
+    // default compact pill is used in detail headers / CRM modal slots.
+    const sz = big
+      ? 'height:34px; box-sizing:border-box; padding:0 12px; border-radius:8px;'
+      : 'padding:3px 11px; border-radius:99px;';
     if (done) {
-      return `<button type="button" onclick="event.stopPropagation(); _toggleEntityDone('${kind}','${id}')" title="Marked DONE${by}${when} — click to undo" style="display:inline-flex; align-items:center; gap:5px; padding:3px 11px; border-radius:99px; background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.5); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; cursor:pointer;">✓ DONE${when}</button>`;
+      return `<button type="button" onclick="event.stopPropagation(); _toggleEntityDone('${kind}','${id}')" title="Marked DONE${by}${when} — click to undo" style="${sz} display:inline-flex; align-items:center; gap:5px; background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.5); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; cursor:pointer;">✓ DONE${when}</button>`;
     }
-    return `<button type="button" onclick="event.stopPropagation(); _toggleEntityDone('${kind}','${id}')" title="Mark this ${kind} DONE so the whole team sees it" style="display:inline-flex; align-items:center; gap:5px; padding:3px 11px; border-radius:99px; background:transparent; color:var(--text-muted); border:1px dashed var(--border); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; cursor:pointer;">○ Mark DONE</button>`;
+    return `<button type="button" onclick="event.stopPropagation(); _toggleEntityDone('${kind}','${id}')" title="Mark this ${kind} DONE so the whole team sees it" style="${sz} display:inline-flex; align-items:center; gap:5px; background:transparent; color:var(--text-muted); border:1px dashed var(--border); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; cursor:pointer;">○ Mark DONE</button>`;
   }
   function _toggleEntityDone(kind, id) {
     const obj = _entityDoneObj(kind, id);
@@ -58987,11 +58993,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // runs under it. Overrides the global gray chevron, which is tuned for
     // full-size selects and collided with this compact pill's longer labels.
     const _caretUrl = `url(data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='${encodeURIComponent(fg)}'%20stroke-width='2.6'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpolyline%20points='6%209%2012%2015%2018%209'/%3E%3C/svg%3E)`;
-    return `<span style="position:relative; display:inline-flex; margin-top:6px; align-self:flex-start;">
+    return `<span style="position:relative; display:inline-flex; margin:0; align-self:center;">
       <select onclick="event.stopPropagation();"
               onchange="event.stopPropagation(); onOrderCardShipToChange('${o.id}', this.value)"
               title="Pick where this order ships to"
-              style="appearance:none; -webkit-appearance:none; -moz-appearance:none; box-sizing:border-box; height:22px; line-height:20px; padding:0 26px 0 10px; border-radius:11px; background-color:${bg}; background-image:${_caretUrl}; background-repeat:no-repeat; background-position:right 8px center; background-size:11px; color:${fg}; border:1px solid ${bd}; font-size:11px; font-weight:600; white-space:nowrap; cursor:pointer; font-family:inherit; vertical-align:middle;">
+              style="appearance:none; -webkit-appearance:none; -moz-appearance:none; box-sizing:border-box; height:24px; line-height:22px; padding:0 26px 0 10px; border-radius:12px; background-color:${bg}; background-image:${_caretUrl}; background-repeat:no-repeat; background-position:right 8px center; background-size:11px; color:${fg}; border:1px solid ${bd}; font-size:11px; font-weight:600; white-space:nowrap; cursor:pointer; font-family:inherit; vertical-align:middle;">
         ${opt('',             'Ship to…')}
         ${opt('pyvot',        'Ship to: Pyvot')}
         ${opt('marketsculpt', 'Ship to: MarketSculpt')}
@@ -59071,13 +59077,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       ? _prodEta.dateFmt
       : '';
     const pills = [];
-    pills.push(`<span style="display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border-radius:9px; background:rgba(16,185,129,0.10); color:#10b981; border:1px solid rgba(16,185,129,0.30); font-size:10px; font-weight:700; letter-spacing:0.05em; white-space:nowrap;"><span style="text-transform:uppercase;">Notified</span><span style="text-transform:none; letter-spacing:0;">${notifiedFmt}</span></span>`);
+    pills.push(`<span style="height:24px; box-sizing:border-box; display:inline-flex; align-items:center; gap:5px; padding:0 10px; border-radius:12px; background:rgba(16,185,129,0.12); color:#10b981; border:1px solid rgba(16,185,129,0.35); font-size:11px; font-weight:700; letter-spacing:0.04em; white-space:nowrap;"><span style="text-transform:uppercase;">Notified</span><span style="text-transform:none; letter-spacing:0;">${notifiedFmt}</span></span>`);
     if (fulfillmentDateFmt) {
       const _leadNote = agMaxLead > 0 ? ` <span style="text-transform:none; letter-spacing:0; opacity:0.8;">(${agMaxLead} day lead)</span>` : '';
       pills.push(`<span style="display:inline-flex; align-items:center; gap:5px; color:#3b82f6; font-size:10px; font-weight:700; letter-spacing:0.05em; white-space:nowrap;" title="Production ETA — ${(_prodEta ? _prodEta.leadDays : agMaxLead)} business days (no weekends) from the day it moved into Production"><span style="text-transform:uppercase;">Production ETA</span><span style="text-transform:none; letter-spacing:0;">${fulfillmentDateFmt}</span>${_leadNote}</span>`);
     }
     // Team-wide DONE toggle — rendered in the header actions (not the pills row).
-    const doneBtn = (typeof _doneDetailToggleHtml === 'function') ? _doneDetailToggleHtml('order', String(id)) : '';
+    const doneBtn = (typeof _doneDetailToggleHtml === 'function') ? _doneDetailToggleHtml('order', String(id), true) : '';
 
     // Workbook pills — same RMB + USD layout as the Orders card so
     // the operator sees both currencies inline regardless of which
@@ -59115,7 +59121,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return `<div class="oc-wb-row">
         ${marginBadge}
         <span class="oc-wb-pill" onclick="event.stopPropagation(); _wbBackHash='#/fulfillment'; _wbBackLabel='Back to In Production'; location.hash='${href}'">${prod}</span>
-        <span class="oc-wb-assignee" onclick="event.stopPropagation();">${(typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + e.clientName + '|' + e.workbookId, true) : ''}</span>
         ${priceStr}
       </div>`;
     }).join('');
@@ -59598,7 +59603,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               : '';
             return `<div class="oc-wb-row">
               <span class="oc-wb-pill" onclick="event.stopPropagation(); _wbBackHash='#/orders'; _wbBackLabel='Back to Orders'; location.hash='${href}'">${prod}</span>
-              <span class="oc-wb-assignee" onclick="event.stopPropagation();">${(typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + key, true) : ''}</span>
               ${priceStr}
             </div>`;
           }).join('');
@@ -59655,7 +59659,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const arrives = new Date(today.getTime() + agMaxLead * 86400000);
-        leadBadge = `<span style="display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:9px; background:rgba(232,117,26,0.10); color:var(--accent); border:1px solid rgba(232,117,26,0.30); font-size:10px; font-weight:700; letter-spacing:0.05em; white-space:nowrap;" title="${agMaxLead}-day lead → projected arrival ${_fmtCardDate(arrives)} if order placed today"><span style="text-transform:uppercase;">${agMaxLead} day lead</span><span style="opacity:0.5;">·</span><span style="text-transform:none; letter-spacing:0; font-variant-numeric:tabular-nums;">${_fmtCardDateMD(arrives)}</span></span>`;
+        leadBadge = `<span style="height:24px; box-sizing:border-box; display:inline-flex; align-items:center; gap:6px; padding:0 10px; border-radius:12px; background:rgba(232,117,26,0.10); color:var(--accent); border:1px solid rgba(232,117,26,0.30); font-size:11px; font-weight:700; letter-spacing:0.04em; white-space:nowrap;" title="${agMaxLead}-day lead → projected arrival ${_fmtCardDate(arrives)} if order placed today"><span style="text-transform:uppercase;">${agMaxLead} day lead</span><span style="opacity:0.5;">·</span><span style="text-transform:none; letter-spacing:0; font-variant-numeric:tabular-nums;">${_fmtCardDateMD(arrives)}</span></span>`;
       }
       const leadBlock = leadBadge
         ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">${leadBadge}</div>`
@@ -60317,7 +60321,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const title = hasInv ? 'Finalized invoice uploaded — click to view, replace, or review details' : 'Open client invoice details for accounting';
     return `<button onclick="event.stopPropagation(); openOrderAccountingModal('${id}')"
         title="${title}"
-        style="margin-bottom:10px; display:inline-flex; align-items:center; gap:6px; background:${bg}; border:1px solid ${col}; color:${col}; border-radius:8px; padding:6px 12px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;">
+        style="height:34px; box-sizing:border-box; display:inline-flex; align-items:center; gap:6px; background:${bg}; border:1px solid ${col}; color:${col}; border-radius:8px; padding:0 12px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;">
         ${hasInv ? checkIcon : fileIcon}
         Accounting
       </button>`;
