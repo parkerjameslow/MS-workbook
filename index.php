@@ -8636,9 +8636,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           <span>Factories</span>
         </a>
 
-        <!-- Commissions — no nav badge per operator preference. -->
+        <!-- Commissions — badge shows orders still awaiting pay out. -->
         <a id="nav-commissions-link" href="#/commissions" onclick="event.preventDefault(); location.hash='#/commissions'" class="nav-flat-link">
           <span>Commissions</span>
+          <span class="nav-badge" id="badge-commissions"></span>
         </a>
 
         <a id="nav-reports-link" href="#/reports" onclick="event.preventDefault(); location.hash='#/reports'" class="nav-flat-link">
@@ -44555,13 +44556,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     rebuildCommissionsNav();
   }
 
-  // Commissions left-nav badge intentionally NOT populated — the
-  // pending-count noise wasn't useful enough to justify the visual
-  // weight in the sidebar. Function kept as a no-op so existing
-  // callers (setCommissionPaid / loadCommissions) don't error.
+  // Commissions left-nav badge = count of orders still in Pending Pay Out
+  // (committed but not yet paid). Hidden when there are none.
   function rebuildCommissionsNav() {
     const badge = document.getElementById('badge-commissions');
-    if (badge) badge.innerHTML = '';
+    if (!badge) return;
+    const n = (Array.isArray(commissionPayoutsData) ? commissionPayoutsData : [])
+      .filter(p => p && p.status === 'pending').length;
+    badge.textContent = n > 0 ? String(n) : '';
+    badge.style.display = n > 0 ? '' : 'none';
   }
 
   // Selected year for the "Earnings over time" card. null = pick the most
@@ -45006,6 +45009,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       }
       closePayoutDetail();
       renderCommissionsDashboard();
+      try { rebuildCommissionsNav(); } catch (_) {}
       if (typeof _msToast === 'function') _msToast(thenPay ? 'Marked paid.' : 'Split saved.', 'success');
     } catch (e) {
       if (typeof _msToast === 'function') _msToast('Could not save: ' + (e.message || e), 'error');
@@ -45020,6 +45024,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (p) { p.status = paid ? 'paid' : 'pending'; p.paid_at = paid ? new Date().toISOString() : null; }
       closePayoutDetail();
       renderCommissionsDashboard();
+      try { rebuildCommissionsNav(); } catch (_) {}
     } catch (e) { if (typeof _msToast === 'function') _msToast('Could not update: ' + (e.message || e), 'error'); }
   }
 
@@ -45401,6 +45406,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     rebuildReviewNav();
     if (typeof _updatePipelineNavBadge === 'function') _updatePipelineNavBadge();
     if (typeof rebuildPipelineNav === 'function') rebuildPipelineNav();
+    // Load committed payouts in the background so the Commissions nav badge
+    // (orders still awaiting pay out) shows without opening the dashboard.
+    if (typeof loadCommissionPayouts === 'function') {
+      loadCommissionPayouts().then(() => { try { rebuildCommissionsNav(); } catch (_) {} }).catch(() => {});
+    }
     restoreNavSectionStates();
     // Default landing after login = the Recent Workbooks dashboard (Parker's
     // choice — same place the Market Sculpt logo goes). Only when arriving with
@@ -49463,10 +49473,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <td style="text-align:right; color:var(--text-muted);" title="${r.inner > 0 && r.outer > 0 ? r.inner + ' inner × ' + r.outer + ' outer' : 'Carton fields not set on this workbook'}">${fmt(r.masterPack)}</td>
           <td style="text-align:right; color:var(--text-muted);">${fmt(r.totalCartons)}</td>
           <td class="rcv-recv rcv-recv-edge" style="text-align:right;">
-            <input type="number" min="0" step="1" data-received-idx="${idx}"
-                   value="${r.qty > 0 ? r.qty : ''}"
-                   placeholder="${r.qty > 0 ? r.qty : '0'}"
+            <input type="text" inputmode="numeric" data-received-idx="${idx}"
+                   value="${r.qty > 0 ? r.qty.toLocaleString('en-US') : ''}"
+                   placeholder="${r.qty > 0 ? r.qty.toLocaleString('en-US') : '0'}"
                    oninput="_recAuditRowChanged(${idx})"
+                   onblur="_recQtyFormat(${idx})"
                    class="rcv-input rcv-qty-input" />
             <span id="rec-var-${idx}" class="rcv-match"></span>
           </td>
@@ -49493,6 +49504,22 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     try { _recFinRecalc(); } catch (_) {}
   }
 
+  // Received-qty fields are comma-formatted text inputs (number inputs can't
+  // show thousands separators). Strip the commas to read the real number.
+  function _recQtyNum(el) {
+    return parseFloat(String((el && el.value) || '').replace(/[^0-9.\-]/g, '')) || 0;
+  }
+  // Reformat a received-qty input with thousands commas (on blur, so the caret
+  // isn't disturbed mid-typing). Empty stays empty.
+  function _recQtyFormat(idx) {
+    const inp = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
+    if (!inp) return;
+    const raw = String(inp.value || '').replace(/[^0-9.\-]/g, '');
+    if (raw === '' || raw === '-') { inp.value = ''; return; }
+    const n = parseFloat(raw);
+    if (!isNaN(n)) inp.value = n.toLocaleString('en-US');
+  }
+
   // Live variance badge for one audit row as the operator types the received
   // qty. Highlights the input + shows ▲/▼ delta; drives the modal summary.
   function _recAuditRowChanged(idx) {
@@ -49502,7 +49529,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const inp  = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
     const badge = document.getElementById('rec-var-' + idx);
     const expected = Number(row.qty) || 0;
-    const received = inp ? (parseFloat(inp.value) || 0) : 0;
+    const received = inp ? _recQtyNum(inp) : 0;
     const diff = received - expected;
     if (badge) {
       if (diff === 0) { badge.innerHTML = '&#10003; Matches'; badge.style.color = '#16a34a'; }
@@ -49527,7 +49554,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     let n = 0;
     (_receivedModalCtx.rows || []).forEach((r, idx) => {
       const inp = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
-      const received = inp ? (parseFloat(inp.value) || 0) : 0;
+      const received = inp ? _recQtyNum(inp) : 0;
       if (received !== (Number(r.qty) || 0)) n++;
     });
     // Footer status line reflects the clean / discrepancy state.
@@ -49581,7 +49608,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     let sumCharged = 0, sumProfit = 0, sumShipping = 0;
     const body = rows.map((r, idx) => {
       const inp = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
-      const received = inp ? (parseFloat(inp.value) || 0) : (r.qty || 0);
+      const received = inp ? _recQtyNum(inp) : (r.qty || 0);
       const disc = received - (r.qty || 0);
       sumCharged += r.charged || 0; sumProfit += r.profit || 0; sumShipping += r.shipping || 0;
       const discCell = disc === 0
@@ -49640,19 +49667,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const btn  = document.getElementById('rec-commit-comm-btn');
     const hint = document.getElementById('rec-commit-comm-hint');
     if (!btn || !_receivedModalCtx) return;
-    // Already committed this receipt? Show the committed state and stop.
-    const s = shipmentData[_receivedModalCtx.shipmentId];
-    if (s && s.commissionsCommittedAt) {
-      btn.disabled = true;
-      btn.style.cursor = 'default';
-      btn.style.opacity = '1';
-      btn.style.borderColor = '#15803d';
-      btn.style.background = '#dcfce7';
-      btn.style.color = '#15803d';
-      btn.innerHTML = '✓ Commissions committed';
-      if (hint) hint.textContent = 'Recorded to Pending Pay Out on the Commissions dashboard.';
-      return;
-    }
     const rows = _receivedModalCtx.rows || [];
     const qtyFilled = rows.every((r, idx) => {
       const inp = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
@@ -49710,9 +49724,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const res = await apiCall('commit_order_commissions', { payouts });
       if (!res || !res.success) throw new Error(res && res.error ? res.error : 'commit failed');
       if (s) { s.commissionsCommittedAt = new Date().toISOString(); try { saveShipments(); } catch (_) {} }
-      try { _recUpdateCommitBtn(); } catch (_) {}
       if (typeof loadCommissionPayouts === 'function') { try { await loadCommissionPayouts(); } catch (_) {} }
+      try { rebuildCommissionsNav(); } catch (_) {}
       const total = payouts.reduce((a, p) => a + p.actual_profit, 0);
+      // Reset the button to its normal enabled state (re-committing is allowed
+      // and idempotent on the server for payouts that aren't paid yet).
+      if (btn) { btn.disabled = false; btn.style.cursor = 'pointer'; btn.innerHTML = 'Commit commissions'; }
+      try { _recUpdateCommitBtn(); } catch (_) {}
       if (typeof _msToast === 'function') _msToast(`Committed ${payouts.length} order${payouts.length === 1 ? '' : 's'} · $${total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} actual profit → Pending Pay Out.`, 'success');
     } catch (e) {
       if (btn) { btn.disabled = false; btn.style.cursor = 'pointer'; btn.innerHTML = 'Commit commissions'; }
@@ -49739,7 +49757,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     (ctx.rows || []).forEach((r, idx) => {
       const qtyInp  = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
       const noteInp = document.querySelector(`#received-audit-tbody input[data-received-note-idx="${idx}"]`);
-      const receivedQty = qtyInp ? (parseFloat(qtyInp.value) || 0) : 0;
+      const receivedQty = qtyInp ? _recQtyNum(qtyInp) : 0;
       const note = noteInp ? (noteInp.value || '').trim() : '';
       audit.push({
         product: r.product,
