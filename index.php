@@ -11141,42 +11141,23 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <!-- Stats Row -->
     <div id="rfq-stats-row" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:20px;"></div>
 
-    <!-- RFQ Table -->
-    <div class="section-card">
-      <div class="section-header" style="display:flex; align-items:center; gap:10px;">
-        <span class="section-title" style="margin-right:auto;">Submitted RFQs</span>
-        <div id="rfq-queue-bulk-bar" style="display:none; align-items:center; gap:10px;">
-          <strong style="font-size:13px; color:var(--accent);"><span id="rfq-queue-bulk-count">0</span> selected</strong>
-          <button class="btn btn-ghost" style="font-size:12px; padding:6px 12px;" onclick="clearRfqQueueSelection()">Clear</button>
-          <button class="btn btn-primary" style="font-size:12px; padding:6px 14px;" onclick="openBulkReviewPrompt()">Send to Review</button>
-        </div>
+    <!-- RFQ cards — individual compact cards (same feel as Waiting for
+         client). The bulk-select toolbar replaces the old table header. -->
+    <div style="display:flex; align-items:center; gap:12px; padding:0 2px 12px; flex-wrap:wrap;">
+      <label style="display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; cursor:pointer; user-select:none;">
+        <input type="checkbox" id="rfq-queue-head-cb" onchange="toggleAllRfqQueue(this.checked)" title="Select all" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
+        Select all
+      </label>
+      <div id="rfq-queue-bulk-bar" style="display:none; align-items:center; gap:10px; margin-left:auto;">
+        <strong style="font-size:13px; color:var(--accent);"><span id="rfq-queue-bulk-count">0</span> selected</strong>
+        <button class="btn btn-ghost" style="font-size:12px; padding:6px 12px;" onclick="clearRfqQueueSelection()">Clear</button>
+        <button class="btn btn-primary" style="font-size:12px; padding:6px 14px;" onclick="openBulkReviewPrompt()">Send to Review</button>
       </div>
-      <div class="section-body" style="padding:0;">
-        <div class="table-scroll-wrapper">
-        <table class="dash-table" id="rfq-table" style="width:100%;">
-          <thead>
-            <tr>
-              <th style="text-align:center;"><input type="checkbox" id="rfq-queue-head-cb" onchange="toggleAllRfqQueue(this.checked)" title="Select all" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" /></th>
-              <th>CLIENT</th>
-              <th>WORKBOOK</th>
-              <th>SUBMITTED</th>
-              <th style="text-align:right;">LINES</th>
-              <th style="text-align:right;">QTY</th>
-              <th style="text-align:right;">RMB</th>
-              <th style="text-align:right;">USD</th>
-              <th style="text-align:right; padding-right:18px;">ACTION</th>
-            </tr>
-          </thead>
-          <tbody id="rfq-tbody">
-            <!-- populated by JS -->
-          </tbody>
-        </table>
-        </div>
-        <div id="rfq-empty" style="display:none; padding:60px 20px; text-align:center;">
-          <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px;">No RFQs in the queue</div>
-          <div style="font-size:13px; color:var(--text-muted); max-width:360px; margin:0 auto;">Workbooks appear here when they're set to <strong>Quote Submitted</strong> and sent via the <strong>RFQ</strong> button on the status bar.</div>
-        </div>
-      </div>
+    </div>
+    <div id="rfq-content"></div>
+    <div id="rfq-empty" style="display:none; padding:60px 20px; text-align:center;">
+      <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px;">No RFQs in the queue</div>
+      <div style="font-size:13px; color:var(--text-muted); max-width:360px; margin:0 auto;">Workbooks appear here when they're set to <strong>Quote Submitted</strong> and sent via the <strong>RFQ</strong> button on the status bar.</div>
     </div>
 
   </main>
@@ -41871,82 +41852,52 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return;
     }
     const _rfqNum = v => parseFloat(String(v == null ? '' : v).replace(/,/g, '')) || 0;
-    const US_AV = [
-      { fg:'#2563eb', bg:'rgba(37,99,235,0.14)' },
-      { fg:'#db2777', bg:'rgba(219,39,119,0.14)' },
-      { fg:'#16a34a', bg:'rgba(22,163,74,0.14)' },
-      { fg:'#d97706', bg:'rgba(217,119,6,0.16)' },
-      { fg:'#7c3aed', bg:'rgba(124,58,237,0.14)' },
-      { fg:'#0891b2', bg:'rgba(8,145,178,0.14)' },
-      { fg:'#e11d48', bg:'rgba(225,29,72,0.14)' }
-    ];
-    const _usHash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
     const _fmtD = iso => { const dt = new Date(iso); return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); };
-    const groups = {};
-    all.forEach(w => { (groups[w.clientName] = groups[w.clientName] || []).push(w); });
-    const clientMostRecent = cn => groups[cn].reduce((m, w) => Math.max(m, w.ts ? new Date(w.ts).getTime() : 0), 0);
-    const clientCount = Object.keys(groups).length;
-    const th = 'padding:11px 16px;font-size:11px;font-weight:600;color:var(--text-muted);text-align:left;white-space:nowrap;';
-    // Newest client first; one unified card, each client its own separated group.
-    const orderedClients = Object.keys(groups).sort((a, b) => clientMostRecent(b) - clientMostRecent(a));
-    const body = orderedClients.map((cn, gi) => {
+    const clientSet = {};
+    all.forEach(w => { clientSet[w.clientName] = 1; });
+    const clientCount = Object.keys(clientSet).length;
+    // Flat, newest-first individual cards (same feel as Waiting for client).
+    const flat = all.slice().sort((a, b) => (b.ts ? new Date(b.ts).getTime() : 0) - (a.ts ? new Date(a.ts).getTime() : 0));
+    const cardsHtml = flat.map(w => {
+      const cn = w.clientName;
       const jsName = String(cn).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
       const enc = encodeURIComponent(cn).replace(/'/g, '%27');
-      const av = US_AV[_usHash(cn) % US_AV.length];
-      const initial = esc((cn.trim()[0] || '?').toUpperCase());
-      const n = groups[cn].length;
-      const grpHead = `<tr class="us-grp" data-grp="g${gi}" style="background:var(--surface2);border-top:${gi === 0 ? '0' : '1px'} solid var(--border);">
-        <td style="padding:9px 16px;" colspan="7">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <span style="width:26px;height:26px;border-radius:7px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;background:${av.bg};color:${av.fg};">${initial}</span>
-            <span style="font-weight:700;color:var(--text);font-size:13px;">${esc(cn)}</span>
-            <span style="font-size:12px;color:var(--text-muted);font-weight:600;">${n} workbook${n === 1 ? '' : 's'}</span>
+      const d = w.detail;
+      let qty = 0; (d.rfqItems || []).forEach(p => { const vs = Array.isArray(p.variants) ? p.variants.filter(v => v && (v.variant || v.qty)) : []; (vs.length ? vs : [p]).forEach(r => { qty += _rfqNum(r.qty); }); });
+      const total = parseFloat(d.pricingClientQuoteTotal) || 0;
+      const checked = _unstagedSelected.has(w.key) ? 'checked' : '';
+      const assignee = (typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + w.key) : '';
+      const ago = (typeof _rfqTimeAgo === 'function') ? _rfqTimeAgo(w.ts) : '';
+      const metaLine = `${esc(cn)} · ${_fmtD(w.ts)}${ago && ago !== '—' ? ` · ${esc(ago)}` : ''}`;
+      const quoteMid = total > 0
+        ? `<div class="rec-wb-item" style="cursor:default;"><span class="rec-wb-name">$${total.toLocaleString('en-US', { minimumFractionDigits:3, maximumFractionDigits:3 })}</span>${qty > 0 ? `<span class="rec-wb-ord">${qty.toLocaleString('en-US')} units</span>` : ''}</div>`
+        : `<span style="display:inline-block; padding:3px 10px; border-radius:99px; background:rgba(217,119,6,0.12); color:#d97706; font-size:11px; font-weight:600; white-space:nowrap;">No total yet</span>`;
+      return `<div class="ship-card2 rec-card-compact us-card" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'">
+        <div class="sc2-header">
+          <label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; flex:0 0 auto;" title="Select for bulk move">
+            <input type="checkbox" ${checked} onclick="event.stopPropagation();" onchange="toggleUnstagedSelection('${jsName}|${w.workbookId}', this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
+          </label>
+          <div class="sc2-id">
+            <div class="sc2-title-row"><span class="sc2-title">${esc(w.product)}</span></div>
+            <div class="sc2-sub">${metaLine}</div>
           </div>
-        </td>
-      </tr>`;
-      const rows = groups[cn].slice().sort((a, b) => (b.ts ? new Date(b.ts).getTime() : 0) - (a.ts ? new Date(a.ts).getTime() : 0)).map(w => {
-        const d = w.detail;
-        let qty = 0; (d.rfqItems || []).forEach(p => { const vs = Array.isArray(p.variants) ? p.variants.filter(v => v && (v.variant || v.qty)) : []; (vs.length ? vs : [p]).forEach(r => { qty += _rfqNum(r.qty); }); });
-        const total = parseFloat(d.pricingClientQuoteTotal) || 0;
-        const checked = _unstagedSelected.has(w.key) ? 'checked' : '';
-        const assignee = (typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + w.key) : '';
-        const totalCell = total > 0
-          ? `<span style="font-weight:700;color:var(--text);">$${total.toLocaleString('en-US', { minimumFractionDigits:3, maximumFractionDigits:3 })}</span>`
-          : `<span style="display:inline-block;padding:3px 10px;border-radius:99px;background:rgba(217,119,6,0.12);color:#d97706;font-size:11px;font-weight:600;white-space:nowrap;">No total yet</span>`;
-        return `<tr class="us-row" data-grp="g${gi}" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" style="cursor:pointer;border-top:1px solid var(--border);" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
-          <td style="padding:13px 16px;text-align:center;" onclick="event.stopPropagation();"><input type="checkbox" ${checked} onchange="toggleUnstagedSelection('${jsName}|${w.workbookId}', this.checked)" /></td>
-          <td style="padding:13px 16px;font-weight:700;color:var(--text);">${esc(w.product)}</td>
-          <td style="padding:13px 16px;white-space:nowrap;" title="${esc(w.ts||'')}">
-            <div style="color:var(--text);font-size:13px;">${_fmtD(w.ts)}</div>
-            <div style="font-size:12px;color:var(--text-muted);margin-top:1px;">${esc((typeof _rfqTimeAgo === 'function') ? _rfqTimeAgo(w.ts) : '')}</div>
-          </td>
-          <td style="padding:13px 16px;text-align:right;font-weight:700;color:var(--text);white-space:nowrap;">${qty > 0 ? qty.toLocaleString('en-US') : '—'}</td>
-          <td style="padding:13px 16px;text-align:right;white-space:nowrap;">${totalCell}</td>
-          <td style="padding:13px 16px;white-space:nowrap;" onclick="event.stopPropagation();">${assignee}</td>
-          <td style="padding:13px 16px;text-align:right;white-space:nowrap;" onclick="event.stopPropagation();"><button onclick="event.stopPropagation(); openStageMoveModal('${jsName}','${w.workbookId}','unstaged')" style="font-size:12px;font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);white-space:nowrap;cursor:pointer;" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text)'">Move… →</button></td>
-        </tr>`;
-      }).join('');
-      return grpHead + rows;
+          <div class="rec-wb">
+            <span class="rec-wb-lbl">Workbook</span>
+            <div class="rec-wb-list">${quoteMid}</div>
+          </div>
+          <div class="sc2-actions" onclick="event.stopPropagation();">
+            ${assignee}
+            <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${jsName}','${w.workbookId}','unstaged')" title="Move this workbook into a pipeline stage">Move… →</button>
+          </div>
+        </div>
+      </div>`;
     }).join('');
     host.dataset.clients = String(clientCount);
-    host.innerHTML = `<div style="border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden;">
-      <div style="overflow-x:auto;"><table style="width:100%;min-width:720px;border-collapse:collapse;font-size:13px;">
-        <thead><tr style="border-bottom:1px solid var(--border);">
-          <th style="${th}width:40px;"></th>
-          <th style="${th}">Product</th>
-          <th style="${th}">Updated</th>
-          <th style="${th}text-align:right;">Qty</th>
-          <th style="${th}text-align:right;">Quote total</th>
-          <th style="${th}">Assignee</th>
-          <th style="${th}"></th>
-        </tr></thead>
-        <tbody id="us-tbody">${body}</tbody>
-      </table></div>
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--border);font-size:12px;color:var(--text-muted);">
+    host.innerHTML = `<div style="display:flex; flex-direction:column; gap:12px;">${cardsHtml}</div>
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 2px 0; font-size:12px; color:var(--text-muted);">
         <span id="us-foot-count">${all.length} of ${all.length} workbook${all.length === 1 ? '' : 's'} across ${clientCount} client${clientCount === 1 ? '' : 's'}</span>
         <span>Newest first</span>
-      </div>
-    </div>`;
+      </div>`;
     const _sq = document.getElementById('unstaged-search');
     if (_sq && _sq.value.trim()) _filterUnstaged(_sq.value);
   }
@@ -41955,25 +41906,27 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // whole client group headers when none of their rows match.
   function _filterUnstaged(q) {
     q = String(q || '').trim().toLowerCase();
-    const tb = document.getElementById('us-tbody'); if (!tb) return;
-    const rows = tb.querySelectorAll('tr.us-row');
-    const shownByGrp = {};
+    const host = document.getElementById('unstaged-content'); if (!host) return;
+    const cards = host.querySelectorAll('.us-card');
+    const clientsShown = {};
     let shown = 0;
-    rows.forEach(r => {
-      const hit = !q || (r.getAttribute('data-search') || '').indexOf(q) >= 0;
-      r.style.display = hit ? '' : 'none';
-      if (hit) { shown++; const g = r.getAttribute('data-grp'); shownByGrp[g] = (shownByGrp[g] || 0) + 1; }
+    cards.forEach(c => {
+      const hit = !q || (c.getAttribute('data-search') || '').indexOf(q) >= 0;
+      c.style.display = hit ? '' : 'none';
+      if (hit) {
+        shown++;
+        const parts = (c.getAttribute('data-search') || '').split(' ');
+        // client name is everything after the product in data-search; use the
+        // sub-line instead for an accurate client tally.
+        const sub = c.querySelector('.sc2-sub');
+        const cn = sub ? (sub.textContent.split('·')[0] || '').trim().toLowerCase() : '';
+        if (cn) clientsShown[cn] = 1;
+      }
     });
-    let clientsShown = 0;
-    tb.querySelectorAll('tr.us-grp').forEach(h => {
-      const g = h.getAttribute('data-grp');
-      const on = (shownByGrp[g] || 0) > 0;
-      h.style.display = on ? '' : 'none';
-      if (on) clientsShown++;
-    });
-    const total = rows.length;
+    const total = cards.length;
     const fc = document.getElementById('us-foot-count');
-    if (fc) fc.textContent = shown + ' of ' + total + ' workbook' + (total === 1 ? '' : 's') + ' across ' + clientsShown + ' client' + (clientsShown === 1 ? '' : 's');
+    const nClients = Object.keys(clientsShown).length;
+    if (fc) fc.textContent = shown + ' of ' + total + ' workbook' + (total === 1 ? '' : 's') + ' across ' + nClients + ' client' + (nClients === 1 ? '' : 's');
   }
 
   function _rfqTimeAgo(iso) {
@@ -42031,56 +41984,61 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   }
 
   function renderRfqTable(all) {
-    const tbody   = document.getElementById('rfq-tbody');
+    const host    = document.getElementById('rfq-content');
     const emptyEl = document.getElementById('rfq-empty');
-    const tableEl = document.getElementById('rfq-table');
-    if (!tbody) return;
+    if (!host) return;
 
     if (all.length === 0) {
-      tbody.innerHTML = '';
+      host.innerHTML = '';
       if (emptyEl) emptyEl.style.display = '';
-      if (tableEl) tableEl.style.display = 'none';
       return;
     }
     if (emptyEl) emptyEl.style.display = 'none';
-    if (tableEl) tableEl.style.display = '';
 
     _rfqQueueRows = all;  // remembered for the bulk-review prompt
 
-    tbody.innerHTML = all.map(r => {
-      const wbHref = `#/client/${encodeURIComponent(r.clientName)}/workbook/${r.workbookId}`;
+    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const cardsHtml = all.map(r => {
+      const enc = encodeURIComponent(r.clientName).replace(/'/g, '%27');
       const _checked = _rfqQueueSelected.has(r.workbookId) ? 'checked' : '';
-      const rmb = r.totalRmb > 0 ? `¥${Math.round(r.totalRmb).toLocaleString('en-US')}` : '—';
+      const rmb = r.totalRmb > 0 ? `¥${Math.round(r.totalRmb).toLocaleString('en-US')}` : '';
       const usd = r.totalUsd > 0 ? `$${r.totalUsd.toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}` : '—';
-      // Whole row is the affordance to open the workbook so Karen can
-      // edit it. Client name is intentionally non-navigable here — the
-      // RFQ Queue is a workspace, not a client-browsing surface.
       const clientEsc  = String(r.clientName || '').replace(/'/g, "\\'");
       const productEsc = String(r.product || '').replace(/'/g, "\\'");
-      return `
-        <tr class="rfq-row" style="cursor:pointer;" onclick="location.hash='${wbHref.substring(1)}'">
-          <td style="text-align:center;" onclick="event.stopPropagation();"><input type="checkbox" class="rfq-queue-cb" data-wb-id="${r.workbookId}" ${_checked} onclick="event.stopPropagation();" onchange="toggleRfqQueueSelection(${r.workbookId}, this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" /></td>
-          <td><span class="rfq-client-name" title="${clientEsc}">${r.clientName}</span></td>
-          <td style="font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.product}</td>
-          <td style="color:var(--text-muted); font-size:12px;" title="${r.sentToRfqAt || ''}">${_rfqTimeAgo(r.sentToRfqAt)}</td>
-          <td style="text-align:right;">${r.lineItems}</td>
-          <td style="text-align:right; font-weight:600;">${r.totalQty.toLocaleString('en-US')}</td>
-          <td style="text-align:right; white-space:nowrap;">${rmb}</td>
-          <td style="text-align:right; white-space:nowrap; color:var(--success);">${usd}</td>
-          <td style="text-align:right; white-space:nowrap; padding-right:18px;">
-            <span style="display:inline-flex; align-items:center; gap:12px; justify-content:flex-end;">
-              ${(typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + r.clientName + '|' + r.workbookId) : ''}
-              <button class="btn rfq-review-btn"
-                onclick="event.stopPropagation(); submitWorkbookForReview(${r.workbookId}, '${clientEsc}', '${productEsc}', this);"
-                title="Mark as ready for review — advances the workbook out of the queue and emails Jackson + Parker."
-                style="font-size:11px; padding:7px 14px; white-space:nowrap; background:var(--accent); color:#fff; border:none; border-radius:7px; cursor:pointer; font-weight:600;">
-                Send for Review
-              </button>
-            </span>
-          </td>
-        </tr>
-      `;
+      // Center "Quote" column — USD (green) over an RMB · line · qty sub.
+      const subBits = [];
+      if (rmb) subBits.push(rmb);
+      subBits.push(`${r.lineItems} line${r.lineItems === 1 ? '' : 's'}`);
+      if (r.totalQty > 0) subBits.push(`${r.totalQty.toLocaleString('en-US')} units`);
+      const quoteMid = r.totalUsd > 0
+        ? `<div class="rec-wb-item" style="cursor:default;"><span class="rec-wb-name" style="color:var(--success);">${usd}</span><span class="rec-wb-ord">${subBits.join(' · ')}</span></div>`
+        : `<span style="display:inline-block; padding:3px 10px; border-radius:99px; background:rgba(217,119,6,0.12); color:#d97706; font-size:11px; font-weight:600; white-space:nowrap;">No total yet</span>`;
+      const assignee = (typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + r.clientName + '|' + r.workbookId) : '';
+      return `<div class="ship-card2 rec-card-compact rfq-card" data-search="${esc((r.product + ' ' + r.clientName).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${r.workbookId}'">
+        <div class="sc2-header">
+          <label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; flex:0 0 auto;" title="Select for bulk send">
+            <input type="checkbox" class="rfq-queue-cb" data-wb-id="${r.workbookId}" ${_checked} onclick="event.stopPropagation();" onchange="toggleRfqQueueSelection(${r.workbookId}, this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
+          </label>
+          <div class="sc2-id">
+            <div class="sc2-title-row"><span class="sc2-title">${esc(r.product)}</span></div>
+            <div class="sc2-sub">${esc(r.clientName)} · ${esc(_rfqTimeAgo(r.sentToRfqAt))}</div>
+          </div>
+          <div class="rec-wb">
+            <span class="rec-wb-lbl">Quote</span>
+            <div class="rec-wb-list">${quoteMid}</div>
+          </div>
+          <div class="sc2-actions" onclick="event.stopPropagation();">
+            ${assignee}
+            <button type="button" class="sc2-btn rfq-review-btn"
+              onclick="event.stopPropagation(); submitWorkbookForReview(${r.workbookId}, '${clientEsc}', '${productEsc}', this);"
+              title="Mark as ready for review — advances the workbook out of the queue and emails Jackson + Parker."
+              style="background:var(--accent); border-color:var(--accent); color:#fff;">Send for Review</button>
+          </div>
+        </div>
+      </div>`;
     }).join('');
+    host.innerHTML = `<div style="display:flex; flex-direction:column; gap:12px;">${cardsHtml}</div>`;
+    if (typeof _syncRfqQueueHeadCb === 'function') _syncRfqQueueHeadCb();
   }
 
   // Hover affordance for the now-clickable RFQ Queue rows. Adds a
@@ -42131,7 +42089,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _syncRfqQueueHeadCb();
   }
   function toggleAllRfqQueue(checked) {
-    document.querySelectorAll('#rfq-tbody .rfq-queue-cb').forEach(cb => {
+    document.querySelectorAll('#rfq-content .rfq-queue-cb').forEach(cb => {
       cb.checked = checked;
       const id = parseInt(cb.getAttribute('data-wb-id'), 10);
       if (!isFinite(id)) return;
@@ -42141,7 +42099,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   }
   function clearRfqQueueSelection() {
     _rfqQueueSelected.clear();
-    document.querySelectorAll('#rfq-tbody .rfq-queue-cb').forEach(cb => { cb.checked = false; });
+    document.querySelectorAll('#rfq-content .rfq-queue-cb').forEach(cb => { cb.checked = false; });
     const h = document.getElementById('rfq-queue-head-cb'); if (h) { h.checked = false; h.indeterminate = false; }
     _updateRfqQueueBulkBar();
   }
@@ -42154,7 +42112,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   }
   function _syncRfqQueueHeadCb() {
     const h = document.getElementById('rfq-queue-head-cb'); if (!h) return;
-    const rows = document.querySelectorAll('#rfq-tbody .rfq-queue-cb');
+    const rows = document.querySelectorAll('#rfq-content .rfq-queue-cb');
     if (!rows.length) { h.checked = false; h.indeterminate = false; return; }
     let n = 0; rows.forEach(cb => { if (cb.checked) n++; });
     if (n === 0)                 { h.checked = false; h.indeterminate = false; }
