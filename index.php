@@ -44662,18 +44662,18 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const badge = document.getElementById('commissions-count-badge');
     if (badge) { const n = visible.filter(p => p.status === 'pending').length; badge.textContent = `${n} pending`; }
 
-    const statCard = (label, value, sub, color) => `
-      <div class="section-card" style="padding:16px 18px; min-width:0;">
+    const statCard = (label, value, sub, color, onclick) => `
+      <div class="section-card" style="padding:16px 18px; min-width:0; ${onclick ? 'cursor:pointer;' : ''}" ${onclick ? `onclick="${onclick}"` : ''}>
         <div style="font-size:12px; font-weight:500; color:var(--text-muted);">${label}</div>
         <div style="font-size:22px; font-weight:700; color:${color || 'var(--text)'}; margin-top:6px; font-variant-numeric:tabular-nums;">${value}</div>
-        ${sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">${sub}</div>` : ''}
+        ${sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">${sub}${onclick ? ` <span style="color:var(--accent); font-weight:600;">· view ›</span>` : ''}</div>` : ''}
       </div>`;
     const kpi = `
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px,1fr)); gap:12px; margin-bottom:18px;">
         ${statCard('Total earned', fmt2(totalEarned), 'Committed at receipt')}
         ${statCard('Pending pay out', fmt2(pendingPay), 'Committed, not yet paid', 'var(--accent)')}
         ${statCard('Paid out', fmt2(paidOut), 'Marked paid', '#15803d')}
-        ${statCard('Potential in pipeline', fmt2(potential), 'Profit on orders in production')}
+        ${statCard('Potential in pipeline', fmt2(potential), 'Profit on orders in production', null, 'openPipelineProfitModal()')}
       </div>`;
 
     const allocSummary = p => {
@@ -44773,6 +44773,72 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       ids.forEach(id => { try { _buildFulfillmentCard(id); } catch (_) {} });
       return ids.reduce((s, id) => s + (parseFloat(_fulfillmentExtById[id]) || 0), 0);
     } catch (_) { return 0; }
+  }
+
+  // The In-Production orders behind the "Potential in pipeline" figure, each
+  // with its profit — reuses the exact per-card EXT (_fulfillmentExtById).
+  function _commPipelineProfitItems() {
+    let ids = [];
+    try {
+      if (typeof _orderIsInFulfillment === 'function') ids = Object.keys(orderData).filter(id => _orderIsInFulfillment(orderData[id]));
+    } catch (_) {}
+    ids.forEach(id => { try { _buildFulfillmentCard(id); } catch (_) {} });
+    return ids.map(id => {
+      const o = orderData[id] || {};
+      let client = '';
+      const e = (o.entries || [])[0];
+      if (e) client = e.clientName || '';
+      return {
+        id,
+        name: (typeof _orderDisplayName === 'function') ? _orderDisplayName(o) : (o.name || ('Order #' + id)),
+        client,
+        profit: parseFloat(_fulfillmentExtById[id]) || 0,
+      };
+    }).sort((a, b) => b.profit - a.profit);
+  }
+  function closePipelineProfitModal() {
+    const ov = document.getElementById('pipeline-profit-overlay');
+    if (ov) ov.remove();
+  }
+  function openPipelineProfitModal() {
+    const fmt2 = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const items = _commPipelineProfitItems();
+    const total = items.reduce((s, i) => s + i.profit, 0);
+    const rows = items.map(i => `
+      <div style="display:flex; align-items:center; gap:14px; padding:11px 16px; border-top:1px solid var(--border); cursor:pointer;" onclick="closePipelineProfitModal(); location.hash='#/order/${i.id}'">
+        <div style="flex:1 1 auto; min-width:0;">
+          <div style="font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(i.name)}</div>
+          <div style="font-size:12px; color:var(--text-muted);">${esc(i.client || '—')}</div>
+        </div>
+        <div style="font-weight:700; color:${i.profit < 0 ? '#b91c1c' : '#15803d'}; font-variant-numeric:tabular-nums; white-space:nowrap;">${fmt2(i.profit)}</div>
+      </div>`).join('');
+    let ov = document.getElementById('pipeline-profit-overlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'pipeline-profit-overlay';
+      ov.className = 'modal-overlay';
+      ov.style.cssText = 'display:flex; align-items:center; justify-content:center; z-index:1200;';
+      ov.onclick = (e) => { if (e.target === ov) closePipelineProfitModal(); };
+      document.body.appendChild(ov);
+    }
+    ov.innerHTML = `
+      <div class="modal" style="max-width:560px; width:94%; display:flex; flex-direction:column; max-height:calc(100vh - 48px);">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:1px solid var(--border);">
+          <div>
+            <div style="font-size:18px; font-weight:600; color:var(--text);">Potential in pipeline</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${items.length} order${items.length === 1 ? '' : 's'} in production</div>
+          </div>
+          <button type="button" class="btn btn-ghost" style="padding:4px 10px;" onclick="closePipelineProfitModal()">✕</button>
+        </div>
+        <div style="overflow-y:auto;">
+          ${items.length ? rows : `<div style="padding:28px 16px; text-align:center; color:var(--text-muted); font-size:13px;">Nothing in production right now.</div>`}
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:14px 18px; border-top:2px solid var(--border);">
+          <span style="font-size:13px; font-weight:600; color:var(--text);">Total potential profit</span>
+          <span style="font-size:19px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(total)}</span>
+        </div>
+      </div>`;
   }
 
   // ── Pending Pay Out detail modal ───────────────────────────────────────
