@@ -49174,14 +49174,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return _recDateKey(a).localeCompare(_recDateKey(b));
     });
 
-    const header = `
-      <div class="rec-head" style="justify-content:flex-end; padding-top:0;">
-        <div class="rec-kpis">
-          <div class="rec-kpi"><div class="rec-kpi-lbl">Awaiting</div><div class="rec-kpi-val">${awaiting}</div></div>
-          <div class="rec-kpi"><div class="rec-kpi-lbl">Delivered</div><div class="rec-kpi-val" style="color:#15803d;">${deliveredCount}</div></div>
-          <div class="rec-kpi${needsReview ? ' alert' : ''}"><div class="rec-kpi-lbl">Needs review</div><div class="rec-kpi-val"${needsReview ? ' style="color:#b91c1c;"' : ''}>${needsReview}</div></div>
-        </div>
-      </div>`;
+    // (KPI tiles removed per request — cards sit directly under the app bar.)
+    const header = '';
 
     // (Status filter tabs removed per request — the list shows every active
     // shipment, needs-review first.)
