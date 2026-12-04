@@ -3140,11 +3140,24 @@ function ms_order_card_client(array $items, float $rate): string {
     $rows = '';
     foreach ($items as $itm) {
         $isFee    = !empty($itm['isFee']);
+        // Sub-component row (combine member / variant) — indented, qty only,
+        // no price, no amount. Mirrors the Client Quote table.
+        if (!empty($itm['isSub'])) {
+            $sName = (string)($itm['item'] ?? '');
+            $sQty  = (float)($itm['qty'] ?? 0);
+            $rows .= '<tr><td style="padding:9px 4px 9px 22px;vertical-align:top;border-top:1px solid #f1f3f7;"><div style="font-size:13px;color:#6b7280;"><span style="color:#b6bdd0;margin-right:6px;">&#8627;</span>' . htmlspecialchars($sName !== '' ? $sName : '(unnamed)') . '</div></td>'
+                   . '<td style="padding:9px 16px;font-size:12.5px;color:#9ba3c0;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #f1f3f7;">' . ($sQty > 0 ? number_format($sQty) : '') . '</td>'
+                   . '<td style="padding:9px 2px 9px 16px;border-top:1px solid #f1f3f7;"></td></tr>';
+            continue;
+        }
         $title    = $isFee ? (string)($itm['item'] ?? 'Fee') : (string)($itm['product'] ?? '');
         $sub      = (string)($itm['sub'] ?? ($isFee ? (string)($itm['feeDesc'] ?? '') : ''));
         $qty      = (float)($itm['qty'] ?? 0);
         $priceRmb = (float)($itm['priceRmb'] ?? 0);
         if (!$isFee && $title === '' && $sub === '' && $qty <= 0 && $priceRmb <= 0) continue;
+        $badge   = (!$isFee && !empty($itm['combinedN']))
+            ? ' <span style="display:inline-block;margin-left:7px;padding:1px 7px;border-radius:9px;background:#eef2ff;color:#4f46e5;font-size:10px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;vertical-align:middle;">Combined &middot; ' . (int)$itm['combinedN'] . '</span>'
+            : '';
         $subHtml = $sub !== '' ? '<div style="margin-top:3px;font-size:12.5px;color:#6b7280;line-height:1.45;">' . htmlspecialchars($sub) . '</div>' : '';
         if ($isFee) {
             $billed = !empty($itm['feeBilled']);
@@ -3156,10 +3169,13 @@ function ms_order_card_client(array $items, float $rate): string {
             continue;
         }
         $unit     = ($priceRmb > 0 && $rate > 0) ? $priceRmb / $rate : 0;
-        $tot      = ($unit > 0 && $qty > 0) ? $unit * $qty : 0;
+        // Prefer the committed line total (exact; kit qty × unit can drift).
+        $tot      = (isset($itm['lineTotal']) && (float)$itm['lineTotal'] > 0)
+                      ? (float)$itm['lineTotal']
+                      : (($unit > 0 && $qty > 0) ? $unit * $qty : 0);
         $qtyPrice = ($qty > 0 && $unit > 0) ? number_format($qty) . ' &times; $' . number_format($unit, 2) : '&mdash;';
         $amtFmt   = $tot > 0 ? '$' . number_format($tot, 2) : '&mdash;';
-        $rows .= '<tr><td style="padding:14px 4px 14px 2px;vertical-align:top;border-top:1px solid #eef0f4;"><div style="font-size:15px;font-weight:700;color:#1a1d2e;">' . htmlspecialchars($title) . '</div>' . $subHtml . '</td>'
+        $rows .= '<tr><td style="padding:14px 4px 14px 2px;vertical-align:top;border-top:1px solid #eef0f4;"><div style="font-size:15px;font-weight:700;color:#1a1d2e;">' . htmlspecialchars($title) . $badge . '</div>' . $subHtml . '</td>'
                . '<td style="padding:14px 16px;font-size:13.5px;color:#6b7280;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">' . $qtyPrice . '</td>'
                . '<td style="padding:14px 2px 14px 16px;font-size:15px;font-weight:700;color:#1a1d2e;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">' . $amtFmt . '</td></tr>';
     }
@@ -8124,6 +8140,13 @@ switch ($action) {
                     is_array($entry['clientLines'] ?? null) ? $entry['clientLines'] : [],
                     function ($l) { return is_array($l); }
                 );
+                // Client QUOTE lines (combined/kit parent + sub-components,
+                // qty-only, NO per-item price). Preferred for the email so we
+                // don't expose a per-line-item cost.
+                $quoteLines = array_filter(
+                    is_array($entry['clientQuoteLines'] ?? null) ? $entry['clientQuoteLines'] : [],
+                    function ($l) { return is_array($l); }
+                );
                 // Count distinct named RFQ items in this workbook. When
                 // there's >1, variant labels need to be prefixed with
                 // their parent item name ("Large Bag · Blue") so the
@@ -8172,7 +8195,7 @@ switch ($action) {
                                 'isVariant' => true,
                             ];
                             $orderItems[] = $row;
-                            if (empty($clientLines)) $clientCardItems[] = $row;
+                            if (empty($clientLines) && empty($quoteLines)) $clientCardItems[] = $row;
                         }
                     } else {
                         $iq = $stripNum($rfqItem['qty'] ?? 0);
@@ -8187,14 +8210,52 @@ switch ($action) {
                             'isVariant' => false,
                         ];
                         $orderItems[] = $row;
-                        if (empty($clientLines)) $clientCardItems[] = $row;
+                        if (empty($clientLines) && empty($quoteLines)) $clientCardItems[] = $row;
                     }
                 }
-                // Client-card rows from the per-item Client Price
-                // Breakdown (one row per line at its own price). Only
-                // when present — otherwise the flat rows pushed above
-                // already populated $clientCardItems.
-                if (!empty($clientLines)) {
+                // Client-card rows. PREFERRED: Client QUOTE lines — a
+                // combined/kit parent at its Sale Per + total, then its
+                // sub-components as qty-only rows (isSub, no price). This
+                // avoids exposing a per-line-item cost. Fallback: the
+                // per-item Client Price Breakdown. Else: the flat rows
+                // pushed above already populated $clientCardItems.
+                if (!empty($quoteLines)) {
+                    foreach ($quoteLines as $ln) {
+                        $lq   = $stripNum($ln['qty'] ?? 0);
+                        $lu   = (float)($ln['saleUnit'] ?? 0);
+                        $lt   = (float)($ln['lineTotal'] ?? 0);
+                        $name = trim((string)($ln['name'] ?? ''));
+                        $kind = (string)($ln['kind'] ?? 'line');
+                        $subs = array_filter(is_array($ln['subs'] ?? null) ? $ln['subs'] : [], function ($s) { return is_array($s); });
+                        $clientCardItems[] = [
+                            'product'    => $prod,
+                            'item'       => $name !== '' ? $name : $prod,
+                            'sub'        => ($name !== '' && $name !== $prod) ? $name : '',
+                            'sku'        => (string)($ln['sku'] ?? ''),
+                            'qty'        => $lq,
+                            // Carry the committed line total so the amount is
+                            // exact (qty × unit can drift a cent on kits).
+                            'lineTotal'  => $lt,
+                            'priceRmb'   => $lu > 0 ? ($lu * $rate) : 0,
+                            'leadTime'   => '',
+                            'isVariant'  => false,
+                            'combinedN'  => ($kind === 'kit' && count($subs)) ? count($subs) : 0,
+                        ];
+                        foreach ($subs as $s) {
+                            $clientCardItems[] = [
+                                'product'   => '',
+                                'item'      => trim((string)($s['name'] ?? '')) !== '' ? trim((string)$s['name']) : '(unnamed)',
+                                'sub'       => '',
+                                'sku'       => (string)($s['sku'] ?? ''),
+                                'qty'       => $stripNum($s['qty'] ?? 0),
+                                'priceRmb'  => 0,
+                                'leadTime'  => '',
+                                'isVariant' => false,
+                                'isSub'     => true,
+                            ];
+                        }
+                    }
+                } elseif (!empty($clientLines)) {
                     foreach ($clientLines as $ln) {
                         $lq   = $stripNum($ln['qty'] ?? 0);
                         $lu   = (float)($ln['clientUnit'] ?? 0);
@@ -8303,12 +8364,18 @@ switch ($action) {
             $t_products = count($details['entries'] ?? []);
             $t_line = 0; $t_itemsSub = 0.0; $t_feesBilled = 0.0; $t_comp = 0.0;
             foreach ($clientCardItems as $oi) {
+                if (!empty($oi['isSub'])) continue; // sub-components: no price, not a billable line
                 if (!empty($oi['isFee'])) {
                     if (!empty($oi['feeBilled'])) $t_feesBilled += (float)($oi['feeUsd'] ?? 0);
                     else                          $t_comp       += (float)($oi['feeUsdFull'] ?? 0);
                 } else {
-                    $q = (float)($oi['qty'] ?? 0); $pr = (float)($oi['priceRmb'] ?? 0);
-                    if ($q > 0 && $pr > 0 && $rate > 0) $t_itemsSub += ($pr / $rate) * $q;
+                    // Prefer the committed line total (exact) over qty × unit.
+                    if (isset($oi['lineTotal']) && (float)$oi['lineTotal'] > 0) {
+                        $t_itemsSub += (float)$oi['lineTotal'];
+                    } else {
+                        $q = (float)($oi['qty'] ?? 0); $pr = (float)($oi['priceRmb'] ?? 0);
+                        if ($q > 0 && $pr > 0 && $rate > 0) $t_itemsSub += ($pr / $rate) * $q;
+                    }
                     $t_line++;
                 }
             }

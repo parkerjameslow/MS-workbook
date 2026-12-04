@@ -7461,19 +7461,25 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        (base .crm-board min-height:70dvh), which still works. Covers all widths. */
     .app-content:has(> #view-pipeline.active) {
       height: 100vh; height: 100dvh;
+      /* min-width:0 is REQUIRED: .app-content is a flex item in the
+         .app-layout row, so without it the wide board sets a huge intrinsic
+         min-width, .app-content grows past the viewport, and its
+         overflow:hidden clips the board instead of letting it scroll
+         side to side. */
+      min-width: 0;
       display: flex; flex-direction: column; overflow: hidden;
     }
     .app-content:has(> #view-pipeline.active) > .app-header { flex: 0 0 auto; }
     .app-content:has(> #view-pipeline.active) > #view-pipeline.active {
-      flex: 1 1 auto; min-height: 0;
+      flex: 1 1 auto; min-height: 0; min-width: 0;
       display: flex; flex-direction: column; overflow: hidden;
     }
     .app-content:has(> #view-pipeline.active) > #view-pipeline.active > .container {
-      flex: 1 1 auto; min-height: 0;
+      flex: 1 1 auto; min-height: 0; min-width: 0;
       display: flex; flex-direction: column; overflow: hidden;
     }
     .app-content:has(> #view-pipeline.active) .crm-board {
-      flex: 1 1 auto; min-height: 0;
+      flex: 1 1 auto; min-height: 0; min-width: 0;
       overflow-x: auto; overflow-y: hidden;
     }
     .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
@@ -30224,13 +30230,36 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
            + `<td style="padding:14px 16px;font-size:13.5px;color:#6b7280;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">${qtyPrice}</td>`
            + `<td style="padding:14px 2px 14px 16px;font-size:${as};font-weight:700;color:${ac};text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #eef0f4;">${amt}</td></tr>`;
     };
+    // Sub-component row (combine members / variants) — qty only, no price,
+    // mirroring the Client Quote table.
+    const subRow = (name, qty) => `<tr>`
+      + `<td style="padding:8px 4px 8px 22px;vertical-align:top;border-top:1px solid #f1f3f7;"><div style="font-size:13px;color:#6b7280;"><span style="color:#b6bdd0;margin-right:6px;">↳</span>${esc(name || '(unnamed)')}</div></td>`
+      + `<td style="padding:8px 16px;font-size:12.5px;color:#9ba3c0;text-align:right;vertical-align:top;white-space:nowrap;border-top:1px solid #f1f3f7;">${qty > 0 ? qty.toLocaleString('en-US') : ''}</td>`
+      + `<td style="padding:8px 2px 8px 16px;border-top:1px solid #f1f3f7;"></td></tr>`;
     (entries || []).forEach(e => {
       const prod = e.product || '';
       const unit = e.saleUsdPerUnit || 0;
+      const qLines = Array.isArray(e.clientQuoteLines) ? e.clientQuoteLines : [];
       const cLines = Array.isArray(e.clientLines) ? e.clientLines : [];
-      if (cLines.length) {
-        // Per-item client prices (Client Price Breakdown) — each line at
-        // its OWN unit price, not a flat workbook average.
+      if (qLines.length) {
+        // Client Quote view — combined/kit parent at its Sale Per + total,
+        // with sub-components listed qty-only (NO per-item price).
+        qLines.forEach(ln => {
+          const q = num(ln.qty), u = num(ln.saleUnit);
+          const tot = (ln.lineTotal != null) ? num(ln.lineTotal) : (q * u);
+          const name = String(ln.name || '').trim();
+          const subs = Array.isArray(ln.subs) ? ln.subs : [];
+          const badge = (ln.kind === 'kit' && subs.length)
+            ? ` <span style="display:inline-block;margin-left:7px;padding:1px 7px;border-radius:9px;background:#eef2ff;color:#4f46e5;font-size:10px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;vertical-align:middle;">Combined · ${subs.length}</span>`
+            : '';
+          const sub = (name && name !== prod) ? name : '';
+          const qp = (q > 0 && u > 0) ? `${q.toLocaleString('en-US')} × ${money(u)}` : '—';
+          rows += lineRow(esc(prod) + badge, sub, qp, tot > 0 ? money(tot) : '—');
+          subs.forEach(s => { rows += subRow(String(s.name || '').trim(), num(s.qty)); });
+        });
+      } else if (cLines.length) {
+        // Per-item client prices — fallback when the quote-line cache
+        // hasn't been written yet (older workbooks).
         cLines.forEach(ln => {
           const q = num(ln.qty), u = num(ln.clientUnit);
           const tot = (ln.clientTotal != null) ? num(ln.clientTotal) : (q * u);
@@ -30413,12 +30442,23 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               clientTotal: (l.clientTotal != null) ? l.clientTotal : ((l.qty || 0) * (l.clientUnit || 0)),
             }))
           : [];
+        // Client Quote line structure (combined/kit parent + sub-components,
+        // qty-only, no per-item price). This is the PREFERRED source for the
+        // email now — it does NOT expose a per-line-item cost.
+        const clientQuoteLines = Array.isArray(detail.pricingClientQuoteLines)
+          ? detail.pricingClientQuoteLines.map(l => ({
+              name: l.name || '', sku: l.sku || '', qty: l.qty || 0,
+              saleUnit: l.saleUnit || 0, lineTotal: l.lineTotal || 0, kind: l.kind || 'line',
+              subs: Array.isArray(l.subs) ? l.subs.map(s => ({ name: s.name || '', sku: s.sku || '', qty: s.qty || 0 })) : [],
+            }))
+          : [];
         return {
           clientName: e.clientName,
           workbookId: e.workbookId,
           product:    detail.product || `Workbook #${e.workbookId}`,
           saleUsdPerUnit,
           clientLines,
+          clientQuoteLines,
           rfqItems,
           fees
         };
@@ -30445,11 +30485,18 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       let feeCount = 0, feeCompCount = 0;
       let itemsTotal = 0, feesBilledTotal = 0, feesCompTotal = 0;
       entriesWithDetail.forEach(e => {
-        // Count visible line item rows + items subtotal. Prefer the
-        // Client Price Breakdown lines (per-item prices) when present;
-        // else fall back to rfqItems × the flat saleUsdPerUnit.
+        // Count visible line item rows + items subtotal. Prefer the Client
+        // QUOTE lines (combined parents, no per-item cost); then per-item
+        // Client Price Breakdown; else rfqItems × the flat saleUsdPerUnit.
+        const qLines = Array.isArray(e.clientQuoteLines) ? e.clientQuoteLines : [];
         const cLines = Array.isArray(e.clientLines) ? e.clientLines : [];
-        if (cLines.length) {
+        if (qLines.length) {
+          lineItemCount += qLines.length;
+          qLines.forEach(ln => {
+            const t = (ln.lineTotal != null) ? (parseFloat(ln.lineTotal) || 0) : ((parseFloat(ln.qty) || 0) * (parseFloat(ln.saleUnit) || 0));
+            itemsTotal += t;
+          });
+        } else if (cLines.length) {
           lineItemCount += cLines.length;
           cLines.forEach(ln => {
             const t = (ln.clientTotal != null) ? (parseFloat(ln.clientTotal) || 0) : ((parseFloat(ln.qty) || 0) * (parseFloat(ln.clientUnit) || 0));
@@ -30493,8 +30540,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const unit = e.saleUsdPerUnit || 0;
         lines.push('');
         lines.push(`  ${e.product}`);
+        const qLines = Array.isArray(e.clientQuoteLines) ? e.clientQuoteLines : [];
         const cLines = Array.isArray(e.clientLines) ? e.clientLines : [];
-        if (cLines.length) {
+        if (qLines.length) {
+          qLines.forEach(ln => {
+            const q = parseFloat(ln.qty) || 0, u = parseFloat(ln.saleUnit) || 0;
+            const t = (ln.lineTotal != null) ? (parseFloat(ln.lineTotal) || 0) : (q * u);
+            lines.push(`    ${ln.name || 'Item'}: ${fmtQty(q)} × ${fmt$(u)} = ${fmt$(t)}`);
+            (Array.isArray(ln.subs) ? ln.subs : []).forEach(s => {
+              const sq = parseFloat(s.qty) || 0;
+              lines.push(`      ↳ ${s.name || '(unnamed)'}: ${fmtQty(sq)}`);
+            });
+          });
+        } else if (cLines.length) {
           cLines.forEach(ln => {
             const q = parseFloat(ln.qty) || 0, u = parseFloat(ln.clientUnit) || 0;
             const t = (ln.clientTotal != null) ? (parseFloat(ln.clientTotal) || 0) : (q * u);
