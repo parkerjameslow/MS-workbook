@@ -7585,6 +7585,67 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-size: 13px; font-weight: 800; border-radius: 8px; padding: 5px 14px;
       text-transform: capitalize; letter-spacing: 0.02em;
     }
+    /* ── Shipment list card v2 (header · timeline · 3-col footer) ───────── */
+    .ship-card2 {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); cursor: pointer; overflow: hidden;
+      transition: box-shadow 0.15s, border-color 0.15s;
+    }
+    .ship-card2:hover { box-shadow: var(--shadow); border-color: var(--accent); }
+    .ship-card2.has-change-request { border-color: rgba(99,102,241,0.5); box-shadow: 0 0 0 1px rgba(99,102,241,0.15); }
+    .sc2-header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+    .sc2-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft, rgba(79,70,229,0.12)); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+    .sc2-id { flex: 1 1 auto; min-width: 0; }
+    .sc2-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .sc2-title { font-size: 16px; font-weight: 700; color: var(--text); }
+    .sc2-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+    .sc2-status .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+    .sc2-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+    .sc2-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
+    .sc2-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
+    .sc2-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .sc2-btn.is-done { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.4); color: #15803d; }
+    .sc2-timeline { display: flex; padding: 16px 18px 18px; border-top: 1px solid var(--border); gap: 4px; }
+    .sc2-stop { flex: 1 1 0; min-width: 0; }
+    .sc2-stop:last-child { flex: 0 0 auto; }
+    .sc2-track { display: flex; align-items: center; height: 14px; margin-bottom: 8px; }
+    .sc2-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--surface2); border: 2px solid var(--border); flex: 0 0 auto; }
+    .sc2-line { flex: 1 1 auto; height: 2px; background: var(--border); }
+    .sc2-stop.done .sc2-dot { background: var(--accent); border-color: var(--accent); }
+    .sc2-stop.current .sc2-dot { background: var(--surface2); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft, rgba(79,70,229,0.15)); }
+    .sc2-stop.done .sc2-line { background: var(--accent); }
+    .sc2-stop-lbl { font-size: 11px; color: var(--text-muted); }
+    .sc2-stop-date { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 1px; }
+    .sc2-rel { font-size: 11px; font-weight: 600; color: var(--accent); }
+    .sc2-grid { display: grid; grid-template-columns: 1.15fr 1fr 1.15fr; border-top: 1px solid var(--border); }
+    .sc2-col { padding: 14px 16px; min-width: 0; }
+    .sc2-col + .sc2-col { border-left: 1px solid var(--border); }
+    .sc2-col-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 11px; }
+    .sc2-kv { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; font-size: 13px; }
+    .sc2-k { flex: 0 0 64px; color: var(--text-muted); font-size: 12px; }
+    .sc2-v { flex: 1 1 auto; min-width: 0; color: var(--text); font-weight: 600; }
+    .sc2-pill-soft { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 99px; background: var(--accent-soft, rgba(79,70,229,0.12)); color: var(--accent); font-size: 12px; font-weight: 600; }
+    .sc2-order { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; margin-bottom: 7px; transition: border-color 0.12s; }
+    .sc2-order:hover { border-color: var(--accent); }
+    .sc2-order-ico { width: 30px; height: 30px; border-radius: 7px; background: var(--surface2); color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+    .sc2-order-name { font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sc2-order-sub { font-size: 12px; color: var(--text-muted); }
+    .sc2-chev { color: var(--text-muted); flex: 0 0 auto; }
+    .sc2-metrics { display: flex; gap: 16px; }
+    .sc2-metric { flex: 1 1 0; min-width: 0; }
+    .sc2-metric-lbl { font-size: 12px; color: var(--text-muted); }
+    .sc2-metric-val { font-size: 14px; color: var(--text); margin-top: 2px; }
+    .sc2-metric-val strong { font-weight: 700; }
+    .sc2-metric-unit { color: var(--text-muted); font-weight: 500; font-size: 12px; }
+    .sc2-bar { height: 5px; border-radius: 999px; background: var(--surface2); overflow: hidden; margin: 7px 0 4px; }
+    .sc2-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+    .sc2-metric-sub { font-size: 11px; color: var(--text-muted); }
+    @media (max-width: 880px) {
+      .sc2-grid { grid-template-columns: 1fr; }
+      .sc2-col + .sc2-col { border-left: none; border-top: 1px solid var(--border); }
+      .sc2-timeline { flex-wrap: wrap; gap: 12px; }
+      .sc2-stop { flex: 1 1 140px; }
+    }
     .shipment-container-tag {
       font-size: 10px; color: var(--text-muted); font-weight: 500; white-space: nowrap;
     }
@@ -46932,42 +46993,144 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // Renders for any shipment with a method set; port row only
       // adds when port data is filled (ocean shipments).
       const _shippingInfoBlock = _renderShipmentInfoBlock(s);
-      return `<div class="shipment-card${shipHasChangeRequest ? ' has-change-request' : ''}" onclick="location.hash='#/shipment/${id}'">
-        <div class="sc-left">
-          <span class="sc-title">${s.name}</span>
-          ${_shipStatusBadge(s)}
-          ${typeof _doneDetailToggleHtml === 'function' ? _doneDetailToggleHtml('shipment', String(id)) : ''}
-          ${_etaHtml}
-          ${_shippingInfoBlock}
-          ${_trackingStrip}
+
+      // ── v2 card (header · timeline · 3-col footer) ──────────────────────
+      const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      const boxIcon = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
+      const fileIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+      const checkIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+
+      // Header status chip
+      const SM = { planning:{l:'Planning',c:'#6b7280'}, booked:{l:'Booked',c:'#f59e0b'}, in_transit:{l:'In transit',c:'#4f46e5'}, waiting_arrival:{l:'Waiting arrival',c:'#b45309'}, delivered:{l:'Delivered',c:'#15803d'}, received:{l:'Received',c:'#16a34a'} };
+      const sm = SM[s.status] || { l: s.status, c: '#6b7280' };
+      const statusChip = `<span class="sc2-status" style="color:${sm.c};"><span class="dot" style="background:${sm.c};"></span>${esc(sm.l)}</span>`;
+      const _subEtaRaw = s.eta || s.portArrivalDate || _trkEta || '';
+      const _subEta = _subEtaRaw ? _fmtShortDate(_subEtaRaw) : '';
+      const subLine = `${_subEta ? `ETA ${_subEta} · ` : ''}${wbCount} order${wbCount !== 1 ? 's' : ''}`;
+
+      // Actions
+      const _done = (typeof _entityIsDone === 'function') ? _entityIsDone('shipment', String(id)) : false;
+      const markDoneBtn = `<button type="button" class="sc2-btn${_done ? ' is-done' : ''}" onclick="event.stopPropagation(); _toggleEntityDone('shipment','${id}')" title="${_done ? 'Marked done — click to undo' : 'Mark this shipment done'}">${checkIcon}${_done ? 'Done' : 'Mark done'}</button>`;
+      const moveBtns = orderEntries.map(e => {
+        const order = orderData[e.orderId];
+        if (!order) return '';
+        const lbl = orderEntries.length > 1 ? `← ${esc(order.clientName)}` : '← Move to production';
+        return `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); moveOrderBackToProduction(${e.orderId})" title="Move ${esc(order.clientName)} – ${esc(order.name)} back to In Production">${lbl}</button>`;
+      }).join('');
+      const statusSelect = `<select class="ship-status-badge ship-status-${s.status}"
+              onclick="event.stopPropagation();"
+              onchange="event.stopPropagation(); onShipmentCardStatusChange('${id}', this.value, this);"
+              title="Change shipment status">
+          <option value="planning"        ${s.status === 'planning'        ? 'selected' : ''}>Planning</option>
+          <option value="booked"          ${s.status === 'booked'          ? 'selected' : ''}>Booked</option>
+          <option value="in_transit"      ${s.status === 'in_transit'      ? 'selected' : ''}>In Transit</option>
+          <option value="waiting_arrival" ${s.status === 'waiting_arrival' ? 'selected' : ''}>Waiting Arrival</option>
+          <option value="delivered"       ${s.status === 'delivered'       ? 'selected' : ''}>Delivered</option>
+          <option value="received"        ${s.status === 'received'        ? 'selected' : ''}>Received</option>
+        </select>`;
+
+      // Timeline
+      const relDays = iso => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+        if (!m) return '';
+        const d = new Date(+m[1], +m[2] - 1, +m[3]);
+        const today = new Date(); today.setHours(0,0,0,0);
+        const diff = Math.round((d - today) / 86400000);
+        if (diff === 0) return 'today';
+        if (diff > 0) return `in ${diff} day${diff !== 1 ? 's' : ''}`;
+        return `${-diff} day${-diff !== 1 ? 's' : ''} ago`;
+      };
+      const _shipDate   = s.portShipDate || '';
+      const _arriveDate = s.portArrivalDate || s.eta || _trkEta || '';
+      const _relDate    = s.portArrivalDate ? _computeReleaseDateLabel(s.portArrivalDate) : '';
+      const stops = [
+        { lbl: 'Shipped', date: _shipDate ? _fmtMidDate(_shipDate) : '—' },
+        { lbl: s.portLocation ? `Arrives · ${_SHIP_PORT_LABELS[s.portLocation] || s.portLocation}` : 'Arrives', date: _arriveDate ? _fmtMidDate(_arriveDate) : '—', rel: relDays(_arriveDate) },
+      ];
+      if (_relDate) stops.push({ lbl: 'Release', date: _relDate });
+      const progMap = { planning:0, booked:0, in_transit:1, waiting_arrival:1, delivered:9, received:9 };
+      const prog = progMap[s.status] != null ? progMap[s.status] : 0;
+      const stopState = i => i < prog ? 'done' : (i === prog ? 'current' : 'future');
+      const timelineHtml = (_shipDate || _arriveDate || _relDate)
+        ? `<div class="sc2-timeline">${stops.map((st, i) => `
+            <div class="sc2-stop ${stopState(i)}">
+              <div class="sc2-track"><span class="sc2-dot"></span>${i < stops.length - 1 ? '<span class="sc2-line"></span>' : ''}</div>
+              <div class="sc2-stop-lbl">${esc(st.lbl)}</div>
+              <div class="sc2-stop-date">${esc(st.date)}${st.rel ? ` <span class="sc2-rel">${esc(st.rel)}</span>` : ''}</div>
+            </div>`).join('')}</div>`
+        : '';
+
+      // Shipping column
+      const methodMeta = SHIPPING_METHODS[s.shippingMethod];
+      const methodVal = methodMeta ? `<span class="sc2-pill-soft">${esc(methodMeta.label)} · ${esc(methodMeta.carrier)}</span>` : '<span style="color:var(--text-muted);">—</span>';
+      const portVal = s.portLocation ? esc(_SHIP_PORT_LABELS[s.portLocation] || s.portLocation) : '<span style="color:var(--text-muted);">—</span>';
+      const carrierUrls = {
+        ups:    `https://www.ups.com/track?tracknum=${encodeURIComponent(s.trackingNumber || '')}`,
+        fedex:  `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(s.trackingNumber || '')}`,
+        dhl:    `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(s.trackingNumber || '')}`,
+        cosco:  `https://elines.coscoshipping.com/ebusiness/cargoTracking?trackingType=BILLOFLADING&number=${encodeURIComponent(s.trackingNumber || '')}`,
+        matson: `https://www.matson.com/track-your-shipment.html?searchType=bookingNo&searchValue=${encodeURIComponent(s.trackingNumber || '')}`,
+      };
+      const trkVal = (s.carrier && s.trackingNumber)
+        ? `<span style="display:inline-flex; align-items:center; gap:7px; flex-wrap:wrap;"><span style="padding:2px 7px; border-radius:5px; background:${_carrierColor(s.carrier)}; color:#fff; font-weight:800; font-size:9px; letter-spacing:0.04em; text-transform:uppercase;">${esc(_carrierLabel(s.carrier))}</span><a href="${carrierUrls[s.carrier] || '#'}" target="_blank" rel="noopener" onclick="event.stopPropagation();" style="font-family:'SF Mono',Consolas,monospace; font-size:12px; color:var(--accent); text-decoration:none;">${esc(s.trackingNumber)} ↗</a></span>`
+        : '<span style="color:var(--text-muted);">—</span>';
+      const shippingCol = `<div class="sc2-col">
+        <div class="sc2-col-title">Shipping</div>
+        <div class="sc2-kv"><span class="sc2-k">Method</span><span class="sc2-v">${methodVal}</span></div>
+        <div class="sc2-kv"><span class="sc2-k">Port</span><span class="sc2-v">${portVal}</span></div>
+        <div class="sc2-kv" style="margin-bottom:0;"><span class="sc2-k">Tracking</span><span class="sc2-v">${trkVal}</span></div>
+      </div>`;
+
+      // Orders column
+      const orderCards = orderEntries.length
+        ? orderEntries.map(e => {
+            const order = orderData[e.orderId];
+            if (!order) return '';
+            const crTag = order.changeRequested ? ` <span style="background:#fff7ed; border:1px solid #fed7aa; color:#E8751A; font-size:9px; font-weight:700; text-transform:uppercase; padding:1px 5px; border-radius:10px;">⚑ Hold</span>` : '';
+            return `<div class="sc2-order" onclick="event.stopPropagation(); location.hash='#/order/${e.orderId}'">
+              <span class="sc2-order-ico">${fileIcon}</span>
+              <div style="flex:1 1 auto; min-width:0;">
+                <div class="sc2-order-name">${esc(order.clientName)}${crTag}</div>
+                <div class="sc2-order-sub">${esc(order.name)}</div>
+              </div>
+              <span class="sc2-chev">›</span>
+            </div>`;
+          }).join('')
+        : '<span style="font-size:12px; color:var(--text-muted); font-style:italic;">No orders added</span>';
+      const ordersCol = `<div class="sc2-col"><div class="sc2-col-title">Orders · ${wbCount}</div>${orderCards}</div>`;
+
+      // Container load column
+      const metric = (lbl, valHtml, pct) => {
+        const over = pct > 100;
+        return `<div class="sc2-metric">
+          <div class="sc2-metric-lbl">${lbl}</div>
+          <div class="sc2-metric-val">${valHtml}</div>
+          <div class="sc2-bar"><div class="sc2-bar-fill" style="width:${Math.max(0, Math.min(100, pct))}%;${over ? ' background:#ef4444;' : ''}"></div></div>
+          <div class="sc2-metric-sub"${over ? ' style="color:#ef4444; font-weight:600;"' : ''}>${pct}% full</div>
+        </div>`;
+      };
+      const loadCol = `<div class="sc2-col">
+        <div class="sc2-col-title">Container load</div>
+        <div class="sc2-metrics">
+          ${metric('Volume', `<strong>${tot.cbm}</strong> <span class="sc2-metric-unit">/ ${spec.cbm} CBM</span>`, cbmPct)}
+          ${metric('Weight', `<strong>${tot.kg.toLocaleString('en-US')}</strong> <span class="sc2-metric-unit">kg</span>`, kgPct)}
+          ${metric('Pallets', `<strong>${tot.pallets}</strong> <span class="sc2-metric-unit">pallet${tot.pallets !== 1 ? 's' : ''}</span>`, palletPct)}
         </div>
-        <div class="sc-wb-list">
-          <div class="sc-wb-count">${wbCount} order${wbCount !== 1 ? 's' : ''}</div>
-          ${wbPills}
-        </div>
-        <div class="sc-right-wrap">
-          <div class="sc-stats-row">
-            <span${cbmOver ? ` style="${overStyle}"` : ''}><span class="sc-stat-inline"${cbmOver ? ` style="${overStyle}"` : ''}>${tot.cbm}/${spec.cbm}</span> CBM (${cbmPct}%)</span>
-            <span class="sc-divider">|</span>
-            <span${kgOver ? ` style="${overStyle}"` : ''}><span class="sc-stat-inline"${kgOver ? ` style="${overStyle}"` : ''}>${tot.kg.toLocaleString('en-US')}</span> kg (${kgPct}%)</span>
-            <span class="sc-divider">|</span>
-            <span${palOver ? ` style="${overStyle}"` : ''}><span class="sc-stat-inline"${palOver ? ` style="${overStyle}"` : ''}>${tot.pallets}</span> pallet${tot.pallets !== 1 ? 's' : ''} (${palletPct}%)</span>
+      </div>`;
+
+      return `<div class="ship-card2${shipHasChangeRequest ? ' has-change-request' : ''}" onclick="location.hash='#/shipment/${id}'">
+        <div class="sc2-header">
+          <span class="sc2-icon">${boxIcon}</span>
+          <div class="sc2-id">
+            <div class="sc2-title-row"><span class="sc2-title">${esc(s.name)}</span>${statusChip}</div>
+            <div class="sc2-sub">${subLine}</div>
           </div>
-          <div class="sc-right">
-            <select class="ship-status-badge ship-status-${s.status}"
-                    onclick="event.stopPropagation();"
-                    onchange="event.stopPropagation(); onShipmentCardStatusChange('${id}', this.value, this);"
-                    title="Change shipment status">
-              <option value="planning"        ${s.status === 'planning'        ? 'selected' : ''}>Planning</option>
-              <option value="booked"          ${s.status === 'booked'          ? 'selected' : ''}>Booked</option>
-              <option value="in_transit"      ${s.status === 'in_transit'      ? 'selected' : ''}>In Transit</option>
-              <option value="waiting_arrival" ${s.status === 'waiting_arrival' ? 'selected' : ''}>Waiting Arrival</option>
-              <option value="delivered"       ${s.status === 'delivered'       ? 'selected' : ''}>Delivered</option>
-              <option value="received"        ${s.status === 'received'        ? 'selected' : ''}>Received</option>
-            </select>
-            ${moveBackStack}
+          <div class="sc2-actions" onclick="event.stopPropagation();">
+            ${markDoneBtn}${moveBtns}${statusSelect}
           </div>
         </div>
+        ${timelineHtml}
+        <div class="sc2-grid">${shippingCol}${ordersCol}${loadCol}</div>
       </div>`;
     }
 
