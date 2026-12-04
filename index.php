@@ -49185,20 +49185,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
       </div>`;
 
-    const tabs = [
-      { k: 'all',          l: 'All',          n: awaiting },
-      { k: 'needs_review', l: 'Needs review', n: needsReview, alert: true },
-      { k: 'in_transit',   l: 'In transit',   n: inTransit },
-      { k: 'delivered',    l: 'Delivered',    n: deliveredCount },
-    ];
-    const tabsHtml = tabs.map(t => `<button type="button" class="rec-tab${_recTab === t.k ? ' active' : ''}${t.alert && t.n ? ' alert' : ''}" onclick="filterReceivingTab('${t.k}')">${t.l}<span class="rec-tab-count">${t.n}</span></button>`).join('');
-
+    // (Status filter tabs removed per request — the list shows every active
+    // shipment, needs-review first.)
     const cards = shown.length
       ? `<div style="display:flex; flex-direction:column; gap:12px;">${shown.map(_recCard).join('')}</div>`
-      : `<div class="rec-panel" style="padding:34px 16px; text-align:center; color:var(--text-muted); font-size:13px;">${activeIds.length === 0 ? 'Nothing waiting. Once a shipment is marked <strong>Delivered</strong> in Shipments, it lands here for receipt + audit.' : 'No shipments in this tab.'}</div>`;
+      : `<div class="rec-panel" style="padding:34px 16px; text-align:center; color:var(--text-muted); font-size:13px;">Nothing waiting. Once a shipment is marked <strong>Delivered</strong> in Shipments, it lands here for receipt + audit.</div>`;
 
-    const panel = `<div class="rec-panel" style="margin-bottom:14px;"><div class="rec-tabs">${tabsHtml}</div></div>
-    ${cards}
+    const panel = `${cards}
     <div class="rec-foot">Needs review first, then by arrival date.</div>`;
 
     let html = header + panel;
