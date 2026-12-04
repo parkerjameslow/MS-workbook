@@ -57574,16 +57574,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     let when = '';
     try { if (done && obj && obj.doneAt) when = ' · ' + new Date(obj.doneAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); } catch (_) {}
     const by = (done && obj && obj.doneBy) ? (' by ' + String(obj.doneBy)) : '';
-    // `big` renders the toggle at the shared 34px card-button height with an
-    // 8px radius so it lines up with the sc2-btn row on the order cards; the
-    // default compact pill is used in detail headers / CRM modal slots.
-    const sz = big
-      ? 'height:34px; box-sizing:border-box; padding:0 12px; border-radius:8px;'
-      : 'padding:3px 11px; border-radius:99px;';
-    if (done) {
-      return `<button type="button" onclick="event.stopPropagation(); _toggleEntityDone('${kind}','${id}')" title="Marked DONE${by}${when} — click to undo" style="${sz} display:inline-flex; align-items:center; gap:5px; background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.5); font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; cursor:pointer;">✓ DONE${when}</button>`;
-    }
-    return `<button type="button" onclick="event.stopPropagation(); _toggleEntityDone('${kind}','${id}')" title="Mark this ${kind} DONE so the whole team sees it" style="${sz} display:inline-flex; align-items:center; gap:5px; background:transparent; color:var(--text-muted); border:1px dashed var(--border); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; cursor:pointer;">○ Mark DONE</button>`;
+    // Unified look: the same .sc2-btn + circle-check used by the shipments
+    // card's Mark-done button, so every Mark-done reads identically (sentence
+    // case, solid border; green `is-done` state once marked).
+    const checkIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+    const title = done ? `Marked done${by}${when} — click to undo` : `Mark this ${kind} done so the whole team sees it`;
+    return `<button type="button" class="sc2-btn${done ? ' is-done' : ''}" onclick="event.stopPropagation(); _toggleEntityDone('${kind}','${id}')" title="${title}">${checkIcon}${done ? ('Done' + when) : 'Mark done'}</button>`;
   }
   function _toggleEntityDone(kind, id) {
     const obj = _entityDoneObj(kind, id);
