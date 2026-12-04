@@ -44439,6 +44439,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
 
   function filterCommissionsByEmployee(v) { _commEmployeeFilter = v; renderCommissionsDashboard(); }
   function filterCommissionsByRole(v)     { _commRoleFilter     = v; renderCommissionsDashboard(); }
+  // Completed (paid-out) archive on the Commissions dashboard — collapsed by
+  // default so it stays out of the way until the operator wants to review it.
+  let _commCompletedOpen = false;
+  function toggleCommCompleted() { _commCompletedOpen = !_commCompletedOpen; renderCommissionsDashboard(); }
 
   // Which employees have their per-client / per-workbook breakdown expanded
   // on the scoreboard. Survives re-renders triggered by filter changes.
@@ -44771,9 +44775,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           : `<div class="section-card" style="padding:22px 16px; text-align:center; color:var(--text-muted); font-size:13px;">No commissions committed yet.</div>`}
       </div>`;
 
-    // ── Paid out (reporting) ──
+    // ── Completed (paid-out, collapsible archive) ──
     const paid = visible.filter(p => p.status === 'paid')
       .sort((a, b) => String(b.paid_at || '').localeCompare(String(a.paid_at || '')));
+    const paidTotal = paid.reduce((s, p) => s + (parseFloat(p.actual_profit) || 0), 0);
     const paidRows = paid.map(p => `
       <div style="display:flex; align-items:center; gap:14px; padding:12px 16px; border-top:1px solid var(--border);">
         <div style="flex:1 1 auto; min-width:0;">
@@ -44785,13 +44790,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
         <button type="button" class="btn btn-ghost" style="font-size:12px; padding:7px 14px; border:1px solid var(--border);" onclick="openPayoutDetail(${p.id})">View</button>
       </div>`).join('');
-    const paidSection = paid.length ? `
+    const open = _commCompletedOpen;
+    const completedSection = paid.length ? `
       <div class="section-card">
-        <div style="padding:14px 16px;"><span style="font-size:15px; font-weight:600; color:var(--text);">Paid out</span></div>
-        ${paidRows}
+        <div onclick="toggleCommCompleted()" style="padding:14px 16px; display:flex; align-items:center; gap:10px; cursor:pointer;">
+          <span style="font-size:13px; color:var(--text-muted); transform:rotate(${open ? '90' : '0'}deg); transition:transform 0.12s; display:inline-block;">▸</span>
+          <span style="font-size:15px; font-weight:600; color:var(--text);">Completed</span>
+          <span style="font-size:12px; color:var(--text-muted);">${paid.length} paid out</span>
+          <span style="margin-left:auto; font-size:13px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(paidTotal)}</span>
+        </div>
+        ${open ? paidRows : ''}
       </div>` : '';
 
-    host.innerHTML = kpi + pendingSection + empSection + paidSection;
+    host.innerHTML = kpi + pendingSection + empSection + completedSection;
   }
 
   // Sum of profit on orders currently In Production — the pipeline the
