@@ -7659,9 +7659,32 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .oc2-header { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; }
     .oc2-id { flex: 1 1 auto; min-width: 0; }
     .oc2-pills { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-    .oc2-actions { display: flex; flex-direction: column; gap: 7px; align-items: flex-end; flex: 0 0 auto; }
+    .oc2-actions { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 0 auto; }
     .oc2-total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 11px; }
+    .oc2-total-lbl { font-size: 13px; font-weight: 600; color: var(--text); flex: 0 0 auto; }
     .oc2-total-val { font-size: 20px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+    /* Order value column — labels left, figures flush right */
+    .oc2-value-col .sc2-kv { justify-content: space-between; }
+    .oc2-value-col .sc2-v { flex: 0 1 auto; text-align: right; font-variant-numeric: tabular-nums; }
+    .oc2-value-col .oc2-ext { margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .oc2-ext .sc2-k { font-weight: 700; }
+    .oc2-ext-val { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; font-weight: 700; }
+    .oc2-margin { color: var(--text-muted); font-weight: 600; font-size: 11px; white-space: nowrap; }
+    /* Receiving compact card — title+status / meta / Workbook ref / actions */
+    .rec-card-compact .sc2-header { align-items: center; }
+    .rec-card-compact .sc2-sub { margin-top: 3px; }
+    .rec-wb { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .rec-wb-lbl { font-size: 12px; color: var(--text-muted); flex: 0 0 auto; }
+    .rec-wb-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .rec-wb-item { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; min-width: 0; }
+    .rec-wb-item:hover .rec-wb-name { color: var(--accent); }
+    .rec-wb-ico { color: var(--text-muted); display: inline-flex; flex: 0 0 auto; }
+    .rec-wb-name { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rec-wb-ord { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    @media (max-width: 760px) {
+      .rec-card-compact .sc2-header { flex-wrap: wrap; }
+      .rec-wb { justify-content: flex-start; order: 3; flex-basis: 100%; }
+    }
     @media (max-width: 880px) {
       .ord-card2 .sc2-grid { grid-template-columns: 1fr; }
       .ord-card2 .sc2-col + .sc2-col { border-left: none; border-top: 1px solid var(--border); }
@@ -49400,71 +49423,51 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const wbCount = orderEntries.length;
 
     const _arriveDate = s.portArrivalDate || s.eta || tk.eta || '';
+    const subEta = _arriveDate ? _fmtShortDate(_arriveDate) : '';
 
-    // Shipping column
+    // Compact meta line — client · ETA · method · carrier.
     const methodMeta = SHIPPING_METHODS[s.shippingMethod];
-    const methodVal = methodMeta ? `<span class="sc2-pill-soft">${esc(methodMeta.label)} · ${esc(methodMeta.carrier)}</span>` : '<span style="color:var(--text-muted);">—</span>';
-    const portVal = s.portLocation ? esc(_SHIP_PORT_LABELS[s.portLocation] || s.portLocation) : '<span style="color:var(--text-muted);">—</span>';
-    const carrierUrls = {
-      ups:   `https://www.ups.com/track?tracknum=${encodeURIComponent(s.trackingNumber || '')}`,
-      fedex: `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(s.trackingNumber || '')}`,
-      dhl:   `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(s.trackingNumber || '')}`,
-    };
-    const trkVal = (s.carrier && s.trackingNumber)
-      ? `<span style="display:inline-flex; align-items:center; gap:7px; flex-wrap:wrap;"><span style="padding:2px 7px; border-radius:5px; background:${_carrierColor(s.carrier)}; color:#fff; font-weight:800; font-size:9px; letter-spacing:0.04em; text-transform:uppercase;">${esc(_carrierLabel(s.carrier))}</span><a href="${carrierUrls[s.carrier] || '#'}" target="_blank" rel="noopener" onclick="event.stopPropagation();" style="font-family:'SF Mono',Consolas,monospace; font-size:12px; color:var(--accent); text-decoration:none;">${esc(s.trackingNumber)} ↗</a></span>`
-      : '<span style="color:var(--text-muted);">—</span>';
-    const shippingCol = `<div class="sc2-col">
-      <div class="sc2-col-title">Shipping</div>
-      <div class="sc2-kv"><span class="sc2-k">Method</span><span class="sc2-v">${methodVal}</span></div>
-      <div class="sc2-kv"><span class="sc2-k">Port</span><span class="sc2-v">${portVal}</span></div>
-      <div class="sc2-kv" style="margin-bottom:0;"><span class="sc2-k">Tracking</span><span class="sc2-v">${trkVal}</span></div>
-    </div>`;
+    const metaParts = [esc(client), subEta ? `ETA ${subEta}` : 'No ETA'];
+    if (methodMeta) {
+      if (methodMeta.label) metaParts.push(esc(methodMeta.label));
+      if (methodMeta.carrier && methodMeta.carrier !== methodMeta.label) metaParts.push(esc(methodMeta.carrier));
+    }
+    const metaLine = metaParts.join(' · ');
 
-    // Orders column
-    const fileIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
-    const orderCards = orderEntries.length
+    // Workbook / order reference column (center) — one row per order on
+    // the shipment, click-through to the order detail.
+    const fileIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+    const wbRefs = orderEntries.length
       ? orderEntries.map(e => {
           const order = orderData[e.orderId];
           if (!order) return '';
-          return `<div class="sc2-order" onclick="event.stopPropagation(); location.hash='#/order/${e.orderId}'">
-            <span class="sc2-order-ico">${fileIcon}</span>
-            <div style="flex:1 1 auto; min-width:0;"><div class="sc2-order-name">${esc(order.clientName)}</div><div class="sc2-order-sub">${esc(order.name)}</div></div>
-            <span class="sc2-chev">›</span>
+          return `<div class="rec-wb-item" onclick="event.stopPropagation(); location.hash='#/order/${e.orderId}'" title="Open ${esc(order.name)}">
+            <span class="rec-wb-ico">${fileIcon}</span>
+            <span class="rec-wb-name">${esc(order.clientName)}</span>
+            <span class="rec-wb-ord">${esc(order.name)}</span>
           </div>`;
         }).join('')
       : '<span style="font-size:12px; color:var(--text-muted); font-style:italic;">No orders</span>';
-    const ordersCol = `<div class="sc2-col"><div class="sc2-col-title">Orders · ${wbCount}</div>${orderCards}</div>`;
 
-    // Container load column
-    const metric = (lbl, valHtml, pct) => {
-      const over = pct > 100;
-      return `<div class="sc2-metric"><div class="sc2-metric-lbl">${lbl}</div><div class="sc2-metric-val">${valHtml}</div><div class="sc2-bar"><div class="sc2-bar-fill" style="width:${Math.max(0, Math.min(100, pct))}%;${over ? ' background:#ef4444;' : ''}"></div></div><div class="sc2-metric-sub"${over ? ' style="color:#ef4444; font-weight:600;"' : ''}>${pct}% full</div></div>`;
-    };
-    const loadCol = `<div class="sc2-col">
-      <div class="sc2-col-title">Container load</div>
-      <div class="sc2-metrics">
-        ${metric('Volume', `<strong>${tot.cbm}</strong> <span class="sc2-metric-unit">/ ${spec.cbm} CBM</span>`, cbmPct)}
-        ${metric('Weight', `<strong>${tot.kg.toLocaleString('en-US')}</strong> <span class="sc2-metric-unit">kg</span>`, kgPct)}
-        ${metric('Pallets', `<strong>${tot.pallets}</strong> <span class="sc2-metric-unit">pallet${tot.pallets !== 1 ? 's' : ''}</span>`, palletPct)}
-      </div>
-    </div>`;
-
-    const subEta = _arriveDate ? _fmtShortDate(_arriveDate) : '';
-    const subLine = `${subEta ? `ETA ${subEta} · ` : ''}${esc(client)} · ${wbCount} order${wbCount !== 1 ? 's' : ''}`;
-
-    return `<div class="ship-card2" style="${flagged ? 'border-left:3px solid #ef4444;' : ''}" onclick="location.hash='#/shipment/${id}'">
+    return `<div class="ship-card2 rec-card-compact" onclick="location.hash='#/shipment/${id}'">
       <div class="sc2-header">
         <div class="sc2-id">
-          <div class="sc2-title-row"><span class="sc2-title">${esc(s.name || ('Shipment #' + id))}</span></div>
-          <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span class="sc2-status" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span><span>${subLine}</span></div>
+          <div class="sc2-title-row">
+            <span class="sc2-title">${esc(s.name || ('Shipment #' + id))}</span>
+            <span class="sc2-status" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span>
+          </div>
+          <div class="sc2-sub">${metaLine}</div>
           ${flagged ? `<div class="rec-review-note" style="margin-top:4px;">⚠ ${discCount} line${discCount === 1 ? '' : 's'} need${discCount === 1 ? 's' : ''} review</div>` : ''}
+        </div>
+        <div class="rec-wb">
+          <span class="rec-wb-lbl">Workbook</span>
+          <div class="rec-wb-list">${wbRefs}</div>
         </div>
         <div class="sc2-actions" onclick="event.stopPropagation();">
           <button type="button" class="sc2-btn" onclick="location.hash='#/shipment/${id}'" title="Open this shipment's detail page">View</button>
           <button type="button" class="sc2-btn ${flagged ? 'danger' : 'primary'}" onclick="openReceivedModal('${id}','receiving')" title="${flagged ? 'Reopen the audit to fix or acknowledge the discrepancy' : 'Confirm received quantities'}">${flagged ? 'Review discrepancy' : 'Receive'}</button>
         </div>
       </div>
-      <div class="sc2-grid" style="border-top:1px solid var(--border);">${shippingCol}${ordersCol}${loadCol}</div>
     </div>`;
   }
 
@@ -59177,14 +59180,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     </div>`;
     const volVal = agCbm > 0 ? `<strong>${fmtCbmT(agCbm)}</strong> <span class="sc2-metric-unit">/ ${cbmCapT} CBM</span>` : '—';
 
+    const marginStr = (profitHasData && agPrice > 0) ? `<span class="oc2-margin">${((profitT / agPrice) * 100).toFixed(1)}% margin</span>` : '';
     return `<div class="ord-card2${o.changeRequested ? ' has-change-request' : ''}" onclick="location.hash='#/order/${id}'">
       <div class="oc2-header">
         <div class="oc2-id">
           <div class="sc2-title-row">
             <span class="sc2-title" style="display:inline-flex; align-items:center; gap:6px; max-width:100%;"><span style="overflow:hidden; text-overflow:ellipsis;">${_orderDisplayName(o)}</span>${_orderRenamePencil(id)}</span>
+            <span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span>
           </div>
-          <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span><span>${o.clientName || ''}</span> ${_orderCardShipToBadge(o)}</div>
-          <div class="oc2-pills">${pills.join('')}</div>
+          <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span>${o.clientName || ''}</span> ${_orderCardShipToBadge(o)} ${pills.join('')}</div>
         </div>
         <div class="oc2-actions" onclick="event.stopPropagation();">
           ${doneBtn}
@@ -59198,14 +59202,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <div class="sc2-col-title">Workbooks · ${wbCount}</div>
           ${wbPills || '<span style="font-size:12px; color:var(--text-muted); font-style:italic;">None</span>'}
         </div>
-        <div class="sc2-col">
-          <div class="sc2-col-title">Order value</div>
-          <div class="oc2-total"><span class="sc2-k" style="flex:0 0 auto;">Total</span><span class="oc2-total-val">${usdStr}</span></div>
-          <div class="sc2-kv"><span class="sc2-k">Price</span><span class="sc2-v">${fmtUsdT(agPrice)}</span></div>
+        <div class="sc2-col oc2-value-col">
+          <div class="oc2-total"><span class="oc2-total-lbl">Order value</span><span class="oc2-total-val">${usdStr}</span></div>
           <div class="sc2-kv"><span class="sc2-k">Cost</span><span class="sc2-v">${fmtUsdT(agCostProduct)}</span></div>
           <div class="sc2-kv"><span class="sc2-k">Shipping</span><span class="sc2-v">${fmtUsdT(agShipping)}</span></div>
           <div class="sc2-kv"><span class="sc2-k">Fees</span><span class="sc2-v" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span></div>
-          <div class="sc2-kv" style="margin-bottom:0;" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only."><span class="sc2-k">EXT</span><span class="sc2-v" style="color:${profitColor};">${profitHtml}</span></div>
+          <div class="sc2-kv oc2-ext" style="margin-bottom:0;" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only."><span class="sc2-k">EXT</span><span class="sc2-v oc2-ext-val">${marginStr}<span style="color:${profitColor};">${profitHtml}</span></span></div>
         </div>
         <div class="sc2-col">
           <div class="sc2-col-title">Load</div>
@@ -59889,24 +59891,31 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       </div>`;
       const volVal = agCbm > 0 ? `<strong>${fmtCbmT(agCbm)}</strong> <span class="sc2-metric-unit">/ ${cbmCapT} CBM</span>` : '—';
       const bothReviewed = !!o.reviewKaren && !!o.reviewJackson;
-      const mkCb = (who, label, on) => `<label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; white-space:nowrap;"><input type="checkbox" ${on ? 'checked' : ''} onclick="event.stopPropagation();" onchange="toggleOrderReview('${id}','${who}',this.checked)" style="width:14px; height:14px; accent-color:var(--accent); cursor:pointer; margin:0;"> ${label}</label>`;
-      const reviewBlock = `<div style="display:flex; flex-direction:column; gap:5px; align-items:flex-end;">
-          <span style="font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted);">Review required</span>
+      const _revAvatar = (name) => {
+        const sw = (typeof _employeeSwatch === 'function') ? _employeeSwatch(name) : { fill: 'var(--accent)' };
+        const initial = (name || '?').trim().charAt(0).toUpperCase();
+        return `<span style="width:20px; height:20px; border-radius:50%; background:${sw && sw.fill ? sw.fill : 'var(--accent)'}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; flex:0 0 auto;">${initial}</span>`;
+      };
+      const mkCb = (who, label, on) => `<label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--text); cursor:pointer; white-space:nowrap;"><input type="checkbox" ${on ? 'checked' : ''} onclick="event.stopPropagation();" onchange="toggleOrderReview('${id}','${who}',this.checked)" style="width:14px; height:14px; accent-color:var(--accent); cursor:pointer; margin:0;">${_revAvatar(label)} ${label}</label>`;
+      const reviewBlock = `<div style="display:inline-flex; align-items:center; gap:10px;">
+          <span style="font-size:11px; font-weight:600; color:var(--text-muted);">Review</span>
           ${mkCb('karen', 'Karen', o.reviewKaren)}
           ${mkCb('jackson', 'Jackson', o.reviewJackson)}
-        </div>
-        <button type="button" class="sc2-btn${bothReviewed ? ' primary' : ''}" ${bothReviewed ? '' : 'disabled'} onclick="event.stopPropagation(); moveOrderToProduction('${id}')" style="${bothReviewed ? '' : 'opacity:0.55; cursor:not-allowed;'}" title="${bothReviewed ? 'Move this order into In Production' : 'Both Karen and Jackson must review first'}">+ Move to production</button>`;
+          <button type="button" class="sc2-btn${bothReviewed ? ' primary' : ''}" ${bothReviewed ? '' : 'disabled'} onclick="event.stopPropagation(); moveOrderToProduction('${id}')" style="${bothReviewed ? '' : 'opacity:0.55; cursor:not-allowed;'}" title="${bothReviewed ? 'Move this order into In Production' : 'Both Karen and Jackson must review first'}">Move to production →</button>
+        </div>`;
       const dupBtn = `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); openDuplicateOrderModal('${id}')" title="Duplicate this order into a fresh re-runnable copy"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Duplicate</button>`;
 
+      const marginStr = (profitHasData && agPrice > 0) ? `<span class="oc2-margin">${((profitT / agPrice) * 100).toFixed(1)}% margin</span>` : '';
       return `<div class="ord-card2${o.changeRequested ? ' has-change-request' : ''}" onclick="location.hash='#/order/${id}'">
         <div class="oc2-header">
           <div class="oc2-id">
             <div class="sc2-title-row">
               <span class="sc2-title" style="display:inline-flex; align-items:center; gap:6px; max-width:100%;"><span style="overflow:hidden; text-overflow:ellipsis;">${_orderDisplayName(o)}</span>${_orderRenamePencil(id)}</span>
+              <span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span>
               ${changeBadge}
             </div>
-            <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span><span>${o.clientName || ''}</span> ${_orderCardShipToBadge(o)}</div>
-            <div class="oc2-pills">${leadBadge}${deadlineBadge}${orderByBadge}</div>
+            <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span>${o.clientName || ''}</span> ${_orderCardShipToBadge(o)} ${leadBadge}</div>
+            <div class="oc2-pills">${deadlineBadge}${orderByBadge}</div>
           </div>
           <div class="oc2-actions" onclick="event.stopPropagation();">
             ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
@@ -59919,14 +59928,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="sc2-col-title">Workbooks · ${wbCount}</div>
             ${wbPills}
           </div>
-          <div class="sc2-col">
-            <div class="sc2-col-title">Order value</div>
-            <div class="oc2-total"><span class="sc2-k" style="flex:0 0 auto;">Total</span><span class="oc2-total-val">${usdStr}</span></div>
-            <div class="sc2-kv"><span class="sc2-k">Price</span><span class="sc2-v">${fmtUsdT(agPrice)}</span></div>
+          <div class="sc2-col oc2-value-col">
+            <div class="oc2-total"><span class="oc2-total-lbl">Order value</span><span class="oc2-total-val">${usdStr}</span></div>
             <div class="sc2-kv"><span class="sc2-k">Cost</span><span class="sc2-v">${fmtUsdT(agCostProduct)}</span></div>
             <div class="sc2-kv"><span class="sc2-k">Shipping</span><span class="sc2-v">${fmtUsdT(agShipping)}</span></div>
             <div class="sc2-kv"><span class="sc2-k">Fees</span><span class="sc2-v" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span></div>
-            <div class="sc2-kv" style="margin-bottom:0;" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only."><span class="sc2-k">EXT</span><span class="sc2-v" style="color:${profitColor};">${profitHtml}</span></div>
+            <div class="sc2-kv oc2-ext" style="margin-bottom:0;" title="Sale revenue minus all cost (product + shipping + fees). Operator-internal only."><span class="sc2-k">EXT</span><span class="sc2-v oc2-ext-val">${marginStr}<span style="color:${profitColor};">${profitHtml}</span></span></div>
           </div>
           <div class="sc2-col">
             <div class="sc2-col-title">Load</div>
