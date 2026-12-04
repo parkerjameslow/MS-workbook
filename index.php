@@ -45076,7 +45076,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <input type="number" min="0" max="100" step="0.1" value="${a.percent}" data-alloc-idx="${i}" data-alloc-field="percent" ${isPaid ? 'disabled' : ''} class="rcv-input" style="width:78px; text-align:right;" oninput="_payoutDetailLiveRecalc()" />
           <span style="color:var(--text-muted);">%</span>
         </span>
-        <span style="width:110px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums;" data-alloc-amt="${i}">${fmt2(profit * (parseFloat(a.percent) || 0) / 100)}</span>
+        <span style="flex:0 0 120px; width:120px; text-align:right; white-space:nowrap; font-weight:600; font-variant-numeric:tabular-nums;" data-alloc-amt="${i}">${fmt2(profit * (parseFloat(a.percent) || 0) / 100)}</span>
         ${isPaid ? '' : `<button type="button" class="btn btn-ghost" style="padding:4px 8px; font-size:12px;" onclick="_payoutRemoveAlloc(${i})">✕</button>`}
       </div>`).join('');
     const bodyHtml = `
