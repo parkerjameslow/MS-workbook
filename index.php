@@ -44349,6 +44349,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // ══════════════════════════════════════════════════════════════════════
   let commissionsData = [];          // [{id, role, employee, client_total_usd, commission_amount, status, ...}]
   let commissionPayoutsData = [];    // receipt-committed payouts: [{id, order_id, order_name, client_name, actual_profit, allocations:[{employee,percent,amount}], status, committed_at, paid_at}]
+  let _commEmployeeRoster = [];      // every team member's name, so "By employee" lists everyone even at $0
   let _commEmployeeFilter = 'all';   // 'all' | 'Parker Low' | 'Jackson Hollberg'
   let _commRoleFilter     = 'all';   // 'all' | 'account_manager' | 'salesperson'
 
@@ -44410,6 +44411,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // Receipt-committed payouts drive the KPIs, Pending Pay Out and the
       // per-employee scoreboard now — load them alongside.
       await loadCommissionPayouts();
+      // Team roster so "By employee" lists everyone, even at $0.
+      try {
+        const u = await apiCall('get_users');
+        if (u && u.success) _commEmployeeRoster = (u.data || [])
+          .map(x => (x.display_name || x.username || '').trim())
+          .filter(Boolean);
+      } catch (_) { /* fall back to whoever has allocations */ }
     } catch (e) { console.error('[commissions] loadCommissions failed', e); }
     // Repaint the left-nav badge as soon as data is in memory so the
     // pending-commission count appears without waiting for the
@@ -44709,7 +44717,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       </div>`;
 
     // ── By employee (no roles) ──
+    // Seed every known team member at $0 so the list shows everyone even
+    // before anything is committed. The employee filter narrows to one.
     const empMap = {};
+    (_commEmployeeRoster || []).forEach(name => {
+      if (empFilter && name !== empFilter) return;
+      if (!empMap[name]) empMap[name] = { total: 0, pending: 0, paid: 0 };
+    });
     payouts.forEach(p => {
       (p.allocations || []).forEach(a => {
         if (!a.employee) return;
