@@ -12093,7 +12093,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
      from their own views.
 ══════════════════════════════════════════════════════════════════════ -->
 <div id="view-pipeline" class="view">
-  <main class="container" style="max-width:none; padding:0 16px 16px;">
+  <main class="container" style="max-width:100%; padding:0 16px 16px;">
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 0 8px; position:relative; z-index:1;">
       <h1 style="font-size:18px; font-weight:700; color:var(--text); margin:0;">Pipeline</h1>
       <!-- Filters sit on the LEFT, right after the title. Right-aligning them
