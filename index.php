@@ -44563,8 +44563,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (!badge) return;
     const n = (Array.isArray(commissionPayoutsData) ? commissionPayoutsData : [])
       .filter(p => p && p.status === 'pending').length;
-    badge.textContent = n > 0 ? String(n) : '';
-    badge.style.display = n > 0 ? '' : 'none';
+    // Inside a nav-flat-link the outer .nav-badge is forced transparent, so the
+    // count has to ride on an inner .nav-badge-pill (which carries the accent
+    // background). Empty innerHTML → :empty keeps the badge hidden.
+    badge.innerHTML = n > 0 ? `<span class="nav-badge-pill">${n}</span>` : '';
   }
 
   // Selected year for the "Earnings over time" card. null = pick the most
