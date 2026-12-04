@@ -7476,10 +7476,18 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .app-content:has(> #view-pipeline.active) > #view-pipeline.active > .container {
       flex: 1 1 auto; min-height: 0; min-width: 0;
+      /* max-width:100% is REQUIRED alongside min-width:0. As a column-flex
+         item its width comes from cross-axis stretch, but stretch loses to
+         the board's max-content width here, so the container (and the board
+         inside it) blew out to the full width of all columns and the whole
+         thing overflowed sideways instead of the board scrolling. A hard
+         max-width:100% clamps it to the parent so .crm-board's overflow-x
+         actually has room to scroll. */
+      max-width: 100%;
       display: flex; flex-direction: column; overflow: hidden;
     }
     .app-content:has(> #view-pipeline.active) .crm-board {
-      flex: 1 1 auto; min-height: 0; min-width: 0;
+      flex: 1 1 auto; min-height: 0; min-width: 0; max-width: 100%;
       overflow-x: auto; overflow-y: hidden;
     }
     .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
@@ -8436,11 +8444,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <img src="assets/logo.png" alt="Market Sculpt" />
   </a>
 
-  <!-- Add buttons at top -->
-  <div style="padding: 0 10px 10px; display: flex; flex-direction: column; gap: 5px;">
-    <button class="sidebar-add-btn" onclick="openNewWorkbookModal()">+ Add Workbook</button>
-  </div>
-  <hr style="border:none; border-top:1px solid var(--border); margin: 0 0 6px;" />
+  <hr style="border:none; border-top:1px solid var(--border); margin: 8px 0 6px;" />
 
   <!-- Search — now sits above the Workbook Pipeline link. -->
   <div style="padding: 0 10px 8px;">
