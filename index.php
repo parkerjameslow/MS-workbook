@@ -47178,8 +47178,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return `<div class="ship-card2${shipHasChangeRequest ? ' has-change-request' : ''}" onclick="location.hash='#/shipment/${id}'">
         <div class="sc2-header">
           <div class="sc2-id">
-            <div class="sc2-title-row"><span class="sc2-title">${esc(s.name)}</span>${statusChip}</div>
-            <div class="sc2-sub">${subLine}</div>
+            <div class="sc2-title-row"><span class="sc2-title">${esc(s.name)}</span></div>
+            <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">${statusChip}<span>${subLine}</span></div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
             ${markDoneBtn}${moveBtns}${statusSelect}
@@ -49399,35 +49399,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const orderEntries = entries.filter(e => e.orderId);
     const wbCount = orderEntries.length;
 
-    // Timeline
-    const relDays = iso => {
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
-      if (!m) return '';
-      const d = new Date(+m[1], +m[2] - 1, +m[3]);
-      const today = new Date(); today.setHours(0,0,0,0);
-      const diff = Math.round((d - today) / 86400000);
-      if (diff === 0) return 'today';
-      if (diff > 0) return `in ${diff} day${diff !== 1 ? 's' : ''}`;
-      return `${-diff} day${-diff !== 1 ? 's' : ''} ago`;
-    };
-    const _shipDate   = s.portShipDate || '';
     const _arriveDate = s.portArrivalDate || s.eta || tk.eta || '';
-    const _relDate    = s.portArrivalDate ? _computeReleaseDateLabel(s.portArrivalDate) : '';
-    const stops = [
-      { lbl: 'Shipped', date: _shipDate ? _fmtMidDate(_shipDate) : '—' },
-      { lbl: s.portLocation ? `Arrives · ${_SHIP_PORT_LABELS[s.portLocation] || s.portLocation}` : 'Arrives', date: _arriveDate ? _fmtMidDate(_arriveDate) : '—', rel: relDays(_arriveDate) },
-    ];
-    if (_relDate) stops.push({ lbl: 'Release', date: _relDate });
-    const prog = trkDelivered ? 9 : 1;
-    const stopState = i => i < prog ? 'done' : (i === prog ? 'current' : 'future');
-    const timelineHtml = (_shipDate || _arriveDate || _relDate)
-      ? `<div class="sc2-timeline">${stops.map((st, i) => `
-          <div class="sc2-stop ${stopState(i)}">
-            <div class="sc2-track"><span class="sc2-dot"></span>${i < stops.length - 1 ? '<span class="sc2-line"></span>' : ''}</div>
-            <div class="sc2-stop-lbl">${esc(st.lbl)}</div>
-            <div class="sc2-stop-date">${esc(st.date)}${st.rel ? ` <span class="sc2-rel">${esc(st.rel)}</span>` : ''}</div>
-          </div>`).join('')}</div>`
-      : '';
 
     // Shipping column
     const methodMeta = SHIPPING_METHODS[s.shippingMethod];
@@ -49483,8 +49455,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return `<div class="ship-card2" style="${flagged ? 'border-left:3px solid #ef4444;' : ''}" onclick="location.hash='#/shipment/${id}'">
       <div class="sc2-header">
         <div class="sc2-id">
-          <div class="sc2-title-row"><span class="sc2-title">${esc(s.name || ('Shipment #' + id))}</span><span class="sc2-status" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span></div>
-          <div class="sc2-sub">${subLine}</div>
+          <div class="sc2-title-row"><span class="sc2-title">${esc(s.name || ('Shipment #' + id))}</span></div>
+          <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span class="sc2-status" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span><span>${subLine}</span></div>
           ${flagged ? `<div class="rec-review-note" style="margin-top:4px;">⚠ ${discCount} line${discCount === 1 ? '' : 's'} need${discCount === 1 ? 's' : ''} review</div>` : ''}
         </div>
         <div class="sc2-actions" onclick="event.stopPropagation();">
@@ -49492,8 +49464,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <button type="button" class="sc2-btn ${flagged ? 'danger' : 'primary'}" onclick="openReceivedModal('${id}','receiving')" title="${flagged ? 'Reopen the audit to fix or acknowledge the discrepancy' : 'Confirm received quantities'}">${flagged ? 'Review discrepancy' : 'Receive'}</button>
         </div>
       </div>
-      ${timelineHtml}
-      <div class="sc2-grid">${shippingCol}${ordersCol}${loadCol}</div>
+      <div class="sc2-grid" style="border-top:1px solid var(--border);">${shippingCol}${ordersCol}${loadCol}</div>
     </div>`;
   }
 
@@ -59211,9 +59182,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <div class="oc2-id">
           <div class="sc2-title-row">
             <span class="sc2-title" style="display:inline-flex; align-items:center; gap:6px; max-width:100%;"><span style="overflow:hidden; text-overflow:ellipsis;">${_orderDisplayName(o)}</span>${_orderRenamePencil(id)}</span>
-            <span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span>
           </div>
-          <div class="sc2-sub" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${o.clientName || ''} ${_orderCardShipToBadge(o)}</div>
+          <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span><span>${o.clientName || ''}</span> ${_orderCardShipToBadge(o)}</div>
           <div class="oc2-pills">${pills.join('')}</div>
         </div>
         <div class="oc2-actions" onclick="event.stopPropagation();">
@@ -59933,10 +59903,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <div class="oc2-id">
             <div class="sc2-title-row">
               <span class="sc2-title" style="display:inline-flex; align-items:center; gap:6px; max-width:100%;"><span style="overflow:hidden; text-overflow:ellipsis;">${_orderDisplayName(o)}</span>${_orderRenamePencil(id)}</span>
-              <span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span>
               ${changeBadge}
             </div>
-            <div class="sc2-sub" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${o.clientName || ''} ${_orderCardShipToBadge(o)}</div>
+            <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span class="sc2-status" style="color:${os.c};"><span class="dot" style="background:${os.c};"></span>${os.l}</span><span>${o.clientName || ''}</span> ${_orderCardShipToBadge(o)}</div>
             <div class="oc2-pills">${leadBadge}${deadlineBadge}${orderByBadge}</div>
           </div>
           <div class="oc2-actions" onclick="event.stopPropagation();">
