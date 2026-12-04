@@ -44654,7 +44654,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const payouts = Array.isArray(commissionPayoutsData) ? commissionPayoutsData.slice() : [];
     const matchesEmp = p => !empFilter || (p.allocations || []).some(a => a.employee === empFilter);
     const visible = payouts.filter(matchesEmp);
-    const allocTotal = p => (p.allocations || []).reduce((s, a) => s + (parseFloat(a.amount) || 0), 0);
 
     // ── KPIs (committed-only) ──
     let totalEarned = 0, pendingPay = 0, paidOut = 0;
@@ -44685,17 +44684,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         ${statCard('Potential in pipeline', fmt2(potential), 'Profit on orders in production', null, 'openPipelineProfitModal()')}
       </div>`;
 
-    const allocSummary = p => {
-      const profit = parseFloat(p.actual_profit) || 0;
-      const parts = (p.allocations || []).filter(a => a.employee).map(a => {
-        const amt = (a.amount != null) ? (parseFloat(a.amount) || 0) : Math.round(profit * (+a.percent || 0) / 100 * 100) / 100;
-        return `${esc(a.employee)} ${(+a.percent || 0)}% (${fmt2(amt)})`;
-      });
-      const company = profit - allocTotal(p);
-      parts.push(`Company ${fmt2(company)}`);
-      return parts.join(' · ');
-    };
-
     // How long an order has sat in Pending Pay Out, as a pill that warms up
     // (neutral → amber at 7d → red at 14d) the longer it waits.
     const agePill = iso => {
@@ -44713,25 +44701,75 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return `<span title="In pending pay out for ${label}" style="display:inline-flex; align-items:center; gap:4px; background:${bg}; color:${fg}; font-size:11px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${label} waiting</span>`;
     };
 
+    // Shared Pending / Completed row: icon chip · identity · split bar + legend
+    // · actual profit · open. mode = 'pending' | 'paid'.
+    const initialOf = name => (String(name || '?').trim()[0] || '?').toUpperCase();
+    const payoutRow = (p, mode) => {
+      const profit = parseFloat(p.actual_profit) || 0;
+      const allocs = (p.allocations || []).filter(a => a.employee).map(a => {
+        const pct = +a.percent || 0;
+        const amt = (a.amount != null) ? (parseFloat(a.amount) || 0) : Math.round(profit * pct / 100 * 100) / 100;
+        return { employee: a.employee, percent: pct, amount: amt };
+      });
+      const allocPct = allocs.reduce((s, a) => s + a.percent, 0);
+      const companyPct = Math.max(0, Math.round((100 - allocPct) * 100) / 100);
+      const companyAmt = profit - allocs.reduce((s, a) => s + a.amount, 0);
+
+      const segs = allocs.map(a => `<div style="width:${Math.max(0, Math.min(100, a.percent))}%; background:${_employeeSwatch(a.employee)};"></div>`).join('');
+      const bar = `<div style="display:flex; height:7px; border-radius:999px; overflow:hidden; background:var(--surface2);">${segs}</div>`;
+
+      const legendItem = (bg, fg, initial, label, amt) => `
+        <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+          <span style="width:22px; height:22px; border-radius:50%; background:${bg}; color:${fg}; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:10px; flex:0 0 auto;">${initial}</span>
+          <div style="min-width:0;">
+            <div style="font-size:11px; color:var(--text-muted); white-space:nowrap;">${label}</div>
+            <div style="font-size:13px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums;">${fmt2(amt)}</div>
+          </div>
+        </div>`;
+      const legend = `
+        <div style="display:flex; align-items:center; gap:18px; margin-top:9px; flex-wrap:wrap;">
+          ${allocs.map(a => legendItem(_employeeSwatch(a.employee), '#fff', esc(initialOf(a.employee)), `${esc(a.employee)} · ${a.percent}%`, a.amount)).join('')}
+          ${legendItem('var(--surface2)', 'var(--text-muted)', 'MS', `Company · ${companyPct}%`, companyAmt)}
+        </div>`;
+
+      const dateLine = (mode === 'paid')
+        ? `Paid ${prettyDate(p.paid_at)}`
+        : `Committed ${prettyDate(p.committed_at)}`;
+      const iconChip = `
+        <span style="width:40px; height:40px; border-radius:10px; background:var(--accent-soft, rgba(79,70,229,0.12)); color:var(--accent); display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        </span>`;
+      const clientPill = p.client_name ? `<span style="background:var(--surface2); color:var(--text-muted); font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${esc(p.client_name)}</span>` : '';
+
+      return `
+      <div style="display:flex; align-items:center; gap:16px; padding:14px 16px; border-top:1px solid var(--border); flex-wrap:wrap;">
+        ${iconChip}
+        <div style="flex:0 0 auto; min-width:160px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-weight:700; font-size:14px; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</span>
+            ${mode === 'paid' ? '' : agePill(p.committed_at)}
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; margin-top:5px; flex-wrap:wrap;">
+            ${clientPill}
+            <span style="font-size:12px; color:var(--text-muted);">${dateLine}</span>
+          </div>
+        </div>
+        <div style="flex:1 1 220px; min-width:200px;">
+          ${bar}
+          ${legend}
+        </div>
+        <div style="text-align:right; white-space:nowrap; flex:0 0 auto;">
+          <div style="font-size:11px; color:var(--text-muted);">Actual profit</div>
+          <div style="font-size:18px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(profit)}</div>
+        </div>
+        <button type="button" class="btn btn-ghost" style="font-size:12px; padding:7px 14px; border:1px solid var(--border); flex:0 0 auto;" onclick="openPayoutDetail(${p.id})">${mode === 'paid' ? 'View' : 'Open'}</button>
+      </div>`;
+    };
+
     // ── Pending Pay Out ──
     const pend = visible.filter(p => p.status === 'pending')
       .sort((a, b) => String(b.committed_at || '').localeCompare(String(a.committed_at || '')));
-    const pendRows = pend.map(p => `
-      <div style="display:flex; align-items:center; gap:14px; padding:12px 16px; border-top:1px solid var(--border);">
-        <div style="flex:1 1 auto; min-width:0;">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span style="font-weight:600; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</span>
-            ${agePill(p.committed_at)}
-          </div>
-          <div style="font-size:12px; color:var(--text-muted);">${esc(p.client_name || '—')} · committed ${prettyDate(p.committed_at)}</div>
-          <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${allocSummary(p)}</div>
-        </div>
-        <div style="text-align:right; white-space:nowrap;">
-          <div style="font-size:11px; color:var(--text-muted);">Actual profit</div>
-          <div style="font-size:16px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(p.actual_profit)}</div>
-        </div>
-        <button type="button" class="btn btn-ghost" style="font-size:12px; padding:7px 14px; border:1px solid var(--border);" onclick="openPayoutDetail(${p.id})">Open</button>
-      </div>`).join('');
+    const pendRows = pend.map(p => payoutRow(p, 'pending')).join('');
     const pendingSection = `
       <div class="section-card" style="margin-bottom:18px;">
         <div style="padding:14px 16px; display:flex; align-items:center; gap:10px;">
@@ -44761,7 +44799,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       });
     });
     const emps = Object.entries(empMap).sort((a, b) => b[1].total - a[1].total);
-    const initialOf = name => (String(name || '?').trim()[0] || '?').toUpperCase();
     const empCards = emps.map(([name, v]) => {
       const paidPct = v.total > 0 ? Math.max(0, Math.min(100, (v.paid / v.total) * 100)) : 0;
       return `
@@ -44803,17 +44840,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const paid = visible.filter(p => p.status === 'paid')
       .sort((a, b) => String(b.paid_at || '').localeCompare(String(a.paid_at || '')));
     const paidTotal = paid.reduce((s, p) => s + (parseFloat(p.actual_profit) || 0), 0);
-    const paidRows = paid.map(p => `
-      <div style="display:flex; align-items:center; gap:14px; padding:12px 16px; border-top:1px solid var(--border);">
-        <div style="flex:1 1 auto; min-width:0;">
-          <div style="font-weight:600; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</div>
-          <div style="font-size:12px; color:var(--text-muted);">${esc(p.client_name || '—')} · paid ${prettyDate(p.paid_at)} · ${allocSummary(p)}</div>
-        </div>
-        <div style="text-align:right; white-space:nowrap;">
-          <div style="font-size:16px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(p.actual_profit)}</div>
-        </div>
-        <button type="button" class="btn btn-ghost" style="font-size:12px; padding:7px 14px; border:1px solid var(--border);" onclick="openPayoutDetail(${p.id})">View</button>
-      </div>`).join('');
+    const paidRows = paid.map(p => payoutRow(p, 'paid')).join('');
     const open = _commCompletedOpen;
     const completedSection = paid.length ? `
       <div class="section-card">
