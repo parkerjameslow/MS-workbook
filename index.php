@@ -7693,7 +7693,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     /* Fixed-width assignee slot so the actions column is the same width on
        every card (an "Assign" pill vs avatars otherwise shift the whole
        Quote column left/right). Content hugs the right, next to the button. */
-    .rfq-card .dash-assignee-slot, .review-card .dash-assignee-slot, .us-card .dash-assignee-slot {
+    .rfq-card .dash-assignee-slot, .review-card .dash-assignee-slot, .us-card .dash-assignee-slot, .sample-card .dash-assignee-slot {
       flex: 0 0 108px; display: inline-flex; align-items: center; justify-content: flex-end; overflow: hidden;
     }
     @media (max-width: 760px) {
@@ -7709,6 +7709,62 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     @media (max-width: 760px) {
       .rec-card-compact .sc2-header { flex-wrap: wrap; }
       .rec-wb { justify-content: flex-start; order: 3; flex-basis: 100%; }
+    }
+    /* ---- Sample Requests: pill tabs + separated row-cards ---- */
+    .sample-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .sample-tab {
+      display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px;
+      border: 1px solid var(--border); border-radius: 20px; background: var(--surface);
+      color: var(--text-muted); font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: all .12s ease;
+    }
+    .sample-tab:hover { border-color: var(--accent); color: var(--text); }
+    .sample-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .sample-tab-n {
+      display: inline-flex; align-items: center; justify-content: center; min-width: 20px;
+      height: 18px; padding: 0 6px; border-radius: 9px; font-size: 11px; font-weight: 700;
+      background: var(--surface2); color: var(--text-muted);
+    }
+    .sample-tab.active .sample-tab-n { background: rgba(255,255,255,0.25); color: #fff; }
+    .samples-sec { margin-bottom: 20px; }
+    .samples-card-list { display: flex; flex-direction: column; gap: 10px; }
+    .sample-card { background: var(--surface); margin-bottom: 0; }
+    .sample-card .sc2-header { gap: 12px; }
+    .sample-av {
+      flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700;
+    }
+    .sample-cb { flex: 0 0 auto; display: inline-flex; align-items: center; }
+    .sample-col { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+    .sample-col.sample-qty { flex-basis: 64px; }
+    .sample-col.sample-status { flex-basis: 128px; align-items: center; }
+    .sample-col.sample-track { flex-basis: 128px; align-items: center; }
+    .sample-col.sample-ship { flex-basis: auto; align-items: flex-end; }
+    .sample-k { font-size: 11px; color: var(--text-muted); }
+    .sample-v { font-size: 14px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+    .sample-track-btn {
+      font-size: 11px; font-weight: 700; border-radius: 8px; padding: 6px 10px;
+      border: 1px solid var(--border); cursor: pointer; white-space: nowrap;
+    }
+    .sample-icons { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; }
+    .sample-ic {
+      position: relative; display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; border-radius: 8px; color: var(--text-muted); cursor: pointer;
+      transition: all .12s ease;
+    }
+    .sample-ic:hover { background: var(--surface2); color: var(--text); }
+    .sample-ic.has-notes { color: var(--accent); }
+    .sample-ic-n {
+      position: absolute; top: -2px; right: -2px; min-width: 15px; height: 15px; padding: 0 3px;
+      border-radius: 8px; background: var(--accent); color: #fff; font-size: 9px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .sample-notes { border-top: 1px solid var(--border); padding: 0 16px 12px; }
+    @media (max-width: 760px) {
+      .sample-card .sc2-header { flex-wrap: wrap; }
+      .sample-card .sc2-id { flex-basis: calc(100% - 100px); }
+      .sample-col, .sample-card .dash-assignee-slot { flex-basis: auto; }
     }
     @media (max-width: 880px) {
       .ord-card2 .sc2-grid { grid-template-columns: 1fr; }
@@ -11103,9 +11159,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div id="view-samples" class="view">
   <main class="container">
 
-    <!-- Stats Row -->
-    <div id="samples-stats-row" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:20px;"></div>
-
     <!-- Bulk-action bar — appears when 1+ samples are checked. The
          operator can deselect everything in one click or kick off a
          bulk action (Create Shipment + carrier/tracking). Sticky just
@@ -11122,31 +11175,22 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       </span>
     </div>
 
-    <!-- Samples Table -->
-    <div class="section-card">
-      <div class="section-header" style="display:flex; align-items:center; gap:10px;">
-        <span class="section-title" style="margin-right:auto;">All Sample Requests</span>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <button class="status-filter-btn active" id="samples-filter-all" onclick="filterSamples('all', this)">All</button>
-          <button class="status-filter-btn" id="samples-filter-pending" onclick="filterSamples('pending', this)">Pending</button>
-          <button class="status-filter-btn" id="samples-filter-requested" onclick="filterSamples('requested', this)">Requested</button>
-          <button class="status-filter-btn" id="samples-filter-received" onclick="filterSamples('received', this)">Received</button>
-          <button class="status-filter-btn" id="samples-filter-approved" onclick="filterSamples('approved', this)">Approved</button>
-          <!-- Direction is now shown as two collapsible sections (From China /
-               To China) in the table body, so the old direction filter chips
-               were removed to avoid two competing controls. -->
-        </div>
-      </div>
-      <div class="section-body" style="padding:2px 4px 6px;">
-        <!-- From China / To China render as self-contained cards (header →
-             divider → grid) via renderSamplesTable. Column headers live inside
-             each expanded card, not floating above collapsed ones. -->
-        <div id="samples-sections"></div>
-        <div id="samples-empty" style="display:none; padding:60px 20px; text-align:center;">
-          <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px;">No sample requests yet</div>
-          <div style="font-size:13px; color:var(--text-muted); max-width:320px; margin:0 auto;">Check the <strong>Sample</strong> checkbox on RFQ line items in any workbook to track them here.</div>
-        </div>
-      </div>
+    <!-- Pill filter tabs (count rides on each). Keep .status-filter-btn so
+         filterSamples() still toggles the active state; .sample-tab styles it. -->
+    <div class="sample-tabs">
+      <button class="sample-tab status-filter-btn active" id="samples-filter-all" onclick="filterSamples('all', this)">All <span class="sample-tab-n" id="samples-tabcount-all">0</span></button>
+      <button class="sample-tab status-filter-btn" id="samples-filter-pending" onclick="filterSamples('pending', this)">Pending <span class="sample-tab-n" id="samples-tabcount-pending">0</span></button>
+      <button class="sample-tab status-filter-btn" id="samples-filter-requested" onclick="filterSamples('requested', this)">Requested <span class="sample-tab-n" id="samples-tabcount-requested">0</span></button>
+      <button class="sample-tab status-filter-btn" id="samples-filter-received" onclick="filterSamples('received', this)">Received <span class="sample-tab-n" id="samples-tabcount-received">0</span></button>
+      <button class="sample-tab status-filter-btn" id="samples-filter-approved" onclick="filterSamples('approved', this)">Approved <span class="sample-tab-n" id="samples-tabcount-approved">0</span></button>
+    </div>
+
+    <!-- From China / To China render as self-contained groups of separated
+         row-cards (header → cards) via renderSamplesTable. -->
+    <div id="samples-sections"></div>
+    <div id="samples-empty" style="display:none; padding:60px 20px; text-align:center;">
+      <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px;">No sample requests yet</div>
+      <div style="font-size:13px; color:var(--text-muted); max-width:320px; margin:0 auto;">Check the <strong>Sample</strong> checkbox on RFQ line items in any workbook to track them here.</div>
     </div>
 
   </main>
@@ -40676,26 +40720,17 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Update samples badge in nav (delegate to canonical function for consistent logic)
     rebuildSamplesNav();
 
-    // Stats row — counts span workbook samples + standalone To-China refs.
-    const statsRow = document.getElementById('samples-stats-row');
-    if (statsRow) {
-      const counts = { pending: 0, requested: 0, received: 0, approved: 0 };
-      allSamples.forEach(s => { if (counts[s.status] !== undefined) counts[s.status]++; });
-      standalone.forEach(s => { const st = s.status || 'pending'; if (counts[st] !== undefined) counts[st]++; });
-      const statCards = [
-        { label: 'Total Samples', value: totalCount, icon: '◆', color: 'var(--accent)' },
-        { label: 'Pending', value: counts.pending, icon: '⏳', color: '#6b93ff' },
-        { label: 'Requested', value: counts.requested, icon: '📦', color: '#f59e0b' },
-        { label: 'Received', value: counts.received, icon: '✅', color: '#4ade80' },
-        { label: 'Approved', value: counts.approved, icon: '🎉', color: '#34d399' },
-      ];
-      statsRow.innerHTML = statCards.map(c => `
-        <div style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;">
-          <div style="font-size:20px; font-weight:700; color:${c.color}; line-height:1.1;">${c.value}</div>
-          <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; margin-top:3px;">${c.label}</div>
-        </div>
-      `).join('');
-    }
+    // Status counts (span workbook samples + standalone To-China refs) now
+    // ride on the pill filter tabs instead of a separate stats row.
+    const counts = { pending: 0, requested: 0, received: 0, approved: 0 };
+    allSamples.forEach(s => { if (counts[s.status] !== undefined) counts[s.status]++; });
+    standalone.forEach(s => { const st = s.status || 'pending'; if (counts[st] !== undefined) counts[st]++; });
+    const _setTabN = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = String(n); };
+    _setTabN('samples-tabcount-all', totalCount);
+    _setTabN('samples-tabcount-pending', counts.pending);
+    _setTabN('samples-tabcount-requested', counts.requested);
+    _setTabN('samples-tabcount-received', counts.received);
+    _setTabN('samples-tabcount-approved', counts.approved);
 
     renderSamplesTable(allSamples);
   }
@@ -40755,14 +40790,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       to:   { line: '#6b93ff', bar: 'rgba(107,147,255,0.09)', pill: 'rgba(107,147,255,0.16)' },
     };
     // Column-header row — lives INSIDE each expanded card, not floating above.
-    const colHead = `<thead><tr>
-      <th style="text-align:center;"><input type="checkbox" onchange="toggleAllSamplesSelection(this.checked)" title="Select all visible samples" /></th>
-      <th>Item</th><th>Client</th>
-      <th style="text-align:right;">Qty</th>
-      <th style="text-align:center;">Direction</th><th style="text-align:center;">Status</th><th style="text-align:center;">Tracking</th><th style="text-align:center;">Assignee</th>
-    </tr></thead>`;
-
-    // Each section is a self-contained card: header bar → divider → grid.
+    // Each section = a plain group header + a column of separated row-cards.
     const sectionCard = (which, label, rows) => {
       const open = !_samplesSectionCollapsed[which];
       const a = ACCENT[which];
@@ -40783,23 +40811,21 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
              <button onclick="event.stopPropagation(); openNewToChinaSampleModal();" style="font-size:11px; font-weight:700; color:#fff; background:${a.line}; border:none; border-radius:8px; padding:6px 12px; cursor:pointer;">+ New To-China Sample</button>
            </span>`
         : '';
-      const head = `<div onclick="toggleSamplesSection('${which}')" style="cursor:pointer; display:flex; align-items:center; gap:11px; flex-wrap:wrap; padding:14px 16px; background:${a.bar};">
+      const head = `<div onclick="toggleSamplesSection('${which}')" style="cursor:pointer; display:flex; align-items:center; gap:11px; flex-wrap:wrap; padding:6px 2px 12px;">
         <span style="color:${a.line}; font-size:12px; flex:0 0 auto; width:10px;">${open ? '▾' : '▸'}</span>
         <span style="font-weight:800; font-size:13px; letter-spacing:0.05em; text-transform:uppercase; color:${a.line}; flex:0 0 auto;">${label}</span>
         <span style="font-size:11px; font-weight:800; color:${a.line}; background:${a.pill}; border-radius:12px; padding:2px 11px; flex:0 0 auto;">${rows.length}</span>
-        ${hasMeta
-          ? `<span style="display:inline-flex; gap:9px; align-items:center; flex-wrap:wrap;">${metaBits.join('')}</span>`
-          : `<span style="font-size:11px; color:var(--text-muted);">none yet</span>`}
+        ${hasMeta ? `<span style="display:inline-flex; gap:9px; align-items:center; flex-wrap:wrap;">${metaBits.join('')}</span>` : ''}
         ${newBtn}
       </div>`;
       let body = '';
       if (open) {
         const inner = rows.length
-          ? rows.map(s => _sampleRowHtml(s, _compOf(s), esc, '')).join('')
-          : `<tr><td colspan="8" style="padding:18px; text-align:center; color:var(--text-muted); font-size:13px;">No ${which === 'from' ? 'inbound' : 'outbound'} samples${_samplesFilter !== 'all' ? ' in this status' : ''}.</td></tr>`;
-        body = `<div style="border-top:1px solid var(--border);"><div class="table-scroll-wrapper"><table class="samples-grid${which === 'to' ? ' samples-grid--ship' : ''}">${colHead}<tbody>${inner}</tbody></table></div></div>`;
+          ? rows.map(s => _sampleRowHtml(s, _compOf(s), esc, which)).join('')
+          : `<div style="padding:22px; text-align:center; color:var(--text-muted); font-size:13px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);">No ${which === 'from' ? 'inbound' : 'outbound'} samples${_samplesFilter !== 'all' ? ' in this status' : ''}.</div>`;
+        body = `<div class="samples-card-list">${inner}</div>`;
       }
-      return `<div class="samples-sec-card" style="border-left:4px solid ${a.line};">${head}${body}</div>`;
+      return `<div class="samples-sec" style="margin-bottom:20px;">${head}${body}</div>`;
     };
 
     host.innerHTML = sectionCard('from', '← From China', fromRows) + sectionCard('to', '→ To China', toRows);
@@ -40807,70 +40833,92 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _syncSamplesHeaderCheckbox();
   }
 
-  // One sample row (+ an inline notes row for workbook samples). Shared by
-  // both From/To China sections. `s.standalone` rows are dashboard-created
-  // To-China references with no workbook/price.
-  function _sampleRowHtml(s, compKey, esc, rowAccent) {
+  // Client → avatar color (stable hash). Mirrors the Unstaged palette.
+  const _SAMPLE_AVP = [
+    ['#2563eb','rgba(37,99,235,0.14)'], ['#db2777','rgba(219,39,119,0.14)'],
+    ['#16a34a','rgba(22,163,74,0.14)'], ['#d97706','rgba(217,119,6,0.16)'],
+    ['#7c3aed','rgba(124,58,237,0.14)'], ['#0891b2','rgba(8,145,178,0.14)'],
+    ['#e11d48','rgba(225,29,72,0.14)']
+  ];
+  function _sampleAvatar(name, esc) {
+    const s = String(name || '?');
+    let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    const [fg, bg] = _SAMPLE_AVP[h % _SAMPLE_AVP.length];
+    const initial = esc((s.trim()[0] || '?').toUpperCase());
+    return `<span class="sample-av" style="background:${bg}; color:${fg};">${initial}</span>`;
+  }
+
+  // One sample as a separated row-card (checkbox · avatar · item/client · Qty ·
+  // status · track · assignee · notes/delete). Grouped under From/To China.
+  function _sampleRowHtml(s, compKey, esc, which) {
     const sc = SAMPLE_STATUS_COLORS[s.status] || SAMPLE_STATUS_COLORS.pending;
     const checked = _samplesSelected.has(compKey) ? 'checked' : '';
-    // A thin accent rail on the first cell ties each row to its section's color.
-    const railCss = rowAccent ? `box-shadow: inset 3px 0 0 ${rowAccent};` : '';
+    const railCol = which === 'to' ? '#6b93ff' : '#E8751A';
     const clientHref = `#/client/${encodeURIComponent(s.clientName)}`;
-    const clientCell = s.clientName
-      ? `<span class="inv-client-chip" style="${_clientChipStyle(s.clientName)}" onclick="event.stopPropagation(); location.hash='${clientHref.substring(1)}'" title="${esc(s.clientName)}">${esc(s.clientName)}</span>`
+    const avatar = _sampleAvatar(s.clientName || s.item, esc);
+    const clientSub = s.clientName
+      ? `<span onclick="event.stopPropagation(); location.hash='${clientHref.substring(1)}'" style="cursor:pointer;" title="Open ${esc(s.clientName)}">${esc(s.clientName)}</span>`
       : `<span style="color:var(--text-muted);">—</span>`;
     const _statusOpts = SAMPLE_STATUSES.map(st => `<option value="${st}" ${st === s.status ? 'selected' : ''}>${SAMPLE_STATUS_LABELS[st]}</option>`).join('');
+    const statusSel = (onchange) => `<select class="sample-status-sel" onclick="event.stopPropagation();" onchange="${onchange}" style="background:${sc.bg}; border:1px solid ${sc.border}; color:${sc.text}; border-radius:20px; padding:4px 10px; font-size:11px; font-weight:600; cursor:pointer; outline:none; -webkit-appearance:none; text-align:center; max-width:100%;">${_statusOpts}</select>`;
+    const qtyNum = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/,/g,'')); return isFinite(n) && n > 0 ? n.toLocaleString('en-US') : '—'; };
 
     if (s.standalone) {
-      const refChip = `<span style="display:inline-flex; align-items:center; gap:4px; background:rgba(107,147,255,0.10); border:1px solid rgba(107,147,255,0.30); color:#6b93ff; border-radius:20px; padding:2px 10px; font-size:11px; font-weight:600;">Reference</span>`;
-      const dirPill = `<span style="display:inline-block; background:${SAMPLE_DIR_STYLES.to.bg}; border:1px solid ${SAMPLE_DIR_STYLES.to.border}; color:${SAMPLE_DIR_STYLES.to.text}; border-radius:20px; padding:3px 10px; font-size:11px; font-weight:600;">→ To China</span>`;
-      // Far-left cell: a "Create Shipment" button (its own trackable shipment)
-      // replaces the bulk checkbox; once it has one, a link into that shipment.
       const firstCell = ((typeof _standaloneOnShipment === 'function') ? _standaloneOnShipment(s.id) : s.shipmentId)
-        ? `<button onclick="event.stopPropagation(); viewToChinaSampleShipment('${esc(String(s.id))}')" title="Open this sample's shipment" style="font-size:10px; font-weight:700; color:var(--success); background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.4); border-radius:7px; padding:5px 8px; cursor:pointer; white-space:nowrap;">On shipment &rarr;</button>`
-        : `<button onclick="event.stopPropagation(); createShipmentForToChinaSample('${esc(String(s.id))}')" title="Create a trackable shipment for this sample" style="font-size:10px; font-weight:700; color:#fff; background:var(--accent); border:none; border-radius:7px; padding:5px 8px; cursor:pointer; white-space:nowrap;">+ Create Shipment</button>`;
-      // Item as a clickable pill so it's clearly tappable (opens the editor).
-      const itemPill = `<span onclick="event.stopPropagation(); openNewToChinaSampleModal('${esc(String(s.id))}')" title="Edit shipment details" style="display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:5px 11px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); color:var(--accent); font-weight:700; cursor:pointer;" onmouseover="this.style.borderColor='var(--accent)';" onmouseout="this.style.borderColor='var(--border)';"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(s.item)}</span><span style="flex:0 0 auto;">&rarr;</span></span>`;
-      return `
-        <tr class="sn-data-row">
-          <td style="text-align:center; ${railCss}">${firstCell}</td>
-          <td class="samples-pill-cell" title="${esc(s.item)}">${itemPill}</td>
-          <td class="samples-pill-cell">${clientCell}</td>
-          <td style="text-align:right; font-weight:600;">${s.qty ? parseFloat(String(s.qty).replace(/,/g,'')).toLocaleString('en-US') : '—'}</td>
-          <td style="text-align:center;">${dirPill}</td>
-          <td style="text-align:center;"><select class="sample-status-sel" onchange="updateStandaloneSampleStatus('${esc(String(s.id))}', this.value)" style="background:${sc.bg}; border:1px solid ${sc.border}; color:${sc.text}; border-radius:20px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; outline:none; -webkit-appearance:none; text-align:center; max-width:100%;">${_statusOpts}</select></td>
-          <td style="text-align:center; white-space:nowrap;">${_standaloneTrackCellHtml(s)}</td>
-          <td style="text-align:center; white-space:nowrap;"><span class="remove-tier" onclick="deleteStandaloneSample('${esc(String(s.id))}')" title="Delete this To-China sample" style="font-size:18px; color:var(--text-muted);">&times;</span></td>
-        </tr>`;
+        ? `<button onclick="event.stopPropagation(); viewToChinaSampleShipment('${esc(String(s.id))}')" title="Open this sample's shipment" class="sample-track-btn" style="color:var(--success); background:rgba(16,185,129,0.10); border-color:rgba(16,185,129,0.4);">On shipment &rarr;</button>`
+        : `<button onclick="event.stopPropagation(); createShipmentForToChinaSample('${esc(String(s.id))}')" title="Create a trackable shipment for this sample" class="sample-track-btn" style="color:#fff; background:var(--accent); border-color:var(--accent);">+ Create Shipment</button>`;
+      return `<div class="ship-card2 rec-card-compact sample-card" style="box-shadow: inset 4px 0 0 ${railCol};">
+        <div class="sc2-header">
+          <span class="sample-av" style="background:rgba(107,147,255,0.14); color:#6b93ff;" title="Reference sample">R</span>
+          <div class="sc2-id" onclick="event.stopPropagation(); openNewToChinaSampleModal('${esc(String(s.id))}')" style="cursor:pointer;" title="Edit shipment details">
+            <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
+            <div class="sc2-sub">${clientSub} · <span style="color:#6b93ff; font-weight:600;">→ To China reference</span></div>
+          </div>
+          <div class="sample-col sample-qty"><div class="sample-k">Qty</div><div class="sample-v">${qtyNum(s.qty)}</div></div>
+          <div class="sample-col sample-status">${statusSel(`updateStandaloneSampleStatus('${esc(String(s.id))}', this.value)`)}</div>
+          <div class="sample-col sample-track">${_standaloneTrackCellHtml(s)}</div>
+          <div class="sample-col sample-ship">${firstCell}</div>
+          <div class="sample-icons">
+            <span class="sample-ic" onclick="event.stopPropagation(); deleteStandaloneSample('${esc(String(s.id))}')" title="Delete this To-China sample">${_SAMPLE_TRASH_IC}</span>
+          </div>
+        </div>
+      </div>`;
     }
 
     const wbHref = `#/client/${encodeURIComponent(s.clientName)}/workbook/${s.workbookId}`;
-    const rmb = s.priceRmb ? `¥${parseFloat(s.priceRmb).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}` : '—';
-    const usd = s.priceUsd ? `$${parseFloat(s.priceUsd).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})}` : '—';
-    const lead = s.leadTime ? `${s.leadTime}d` : '—';
-    const wbPill = `<span class="inv-wb-pill" onclick="event.stopPropagation(); location.hash='${wbHref.substring(1)}'" title="${esc(s.product)}" style="max-width:100%; min-width:0;"><span class="inv-wb-pill-text">${esc(s.product)}</span><span class="inv-wb-pill-arrow">→</span></span>`;
-    return `
-      <tr class="sn-data-row">
-        <td style="text-align:center;"><input type="checkbox" class="samples-row-checkbox" data-sample-key="${esc(compKey)}" ${checked} onchange="toggleSampleSelection('${esc(compKey)}', this.checked)" /></td>
-        <td style="font-weight:600; color:var(--text);" title="${esc(s.item)}">${esc(s.item)}</td>
-        <td class="samples-pill-cell">${clientCell}</td>
-        <td style="text-align:right; font-weight:600;">${s.qty !== '—' ? parseFloat(s.qty).toLocaleString('en-US') : '—'}</td>
-        <td style="text-align:center;">
-          <select class="sample-dir-sel" onchange="updateSampleDirection('${s.key}', ${s.rowIndex}, this.value)" title="Direction — From China (factory ships the sample back to us) or To China (we ship a reference for the factory to match)" style="background:${(SAMPLE_DIR_STYLES[s.direction]||SAMPLE_DIR_STYLES.from).bg}; border:1px solid ${(SAMPLE_DIR_STYLES[s.direction]||SAMPLE_DIR_STYLES.from).border}; color:${(SAMPLE_DIR_STYLES[s.direction]||SAMPLE_DIR_STYLES.from).text}; border-radius:20px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; outline:none; -webkit-appearance:none; text-align:center; max-width:100%;">
-            <option value="from" ${s.direction === 'from' ? 'selected' : ''}>← From China</option>
-            <option value="to" ${s.direction === 'to' ? 'selected' : ''}>→ To China</option>
-          </select>
-        </td>
-        <td style="text-align:center;"><select class="sample-status-sel" onchange="updateSampleStatus('${s.key}', ${s.rowIndex}, this.value)" style="background:${sc.bg}; border:1px solid ${sc.border}; color:${sc.text}; border-radius:20px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; outline:none; -webkit-appearance:none; text-align:center; max-width:100%;">${_statusOpts}</select></td>
-        <td style="text-align:center; white-space:nowrap;">${(typeof _sampleTrackCellHtml === 'function') ? _sampleTrackCellHtml(compKey) : ''}</td>
-        <td style="text-align:center; white-space:nowrap;">
-          ${(typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + s.key) : ''}
-          <span class="remove-tier" onclick="removeSampleRequest('${s.key}', ${s.rowIndex})" title="Unmark as sample (keeps the RFQ line item, just removes it from this list)" style="font-size:18px; color:var(--text-muted);">&times;</span>
-        </td>
-      </tr>
-      <tr class="sn-inline-row">
-        <td colspan="8" class="sn-inline-cell"><div class="sn-inline-host" data-snpanel="${encodeURIComponent(compKey)}">${_sampleNotesPanelInner(compKey)}</div></td>
-      </tr>`;
+    const enc = encodeURIComponent(compKey);
+    const m = (typeof _sampleMeta === 'object' && _sampleMeta) ? _sampleMeta[compKey] : null;
+    const noteCount = m ? ((Array.isArray(m.comments) ? m.comments.length : 0) + (Array.isArray(m.todos) ? m.todos.length : 0)) : 0;
+    const notesOpen = (typeof _snExpanded !== 'undefined') && _snExpanded.has(compKey);
+    return `<div class="ship-card2 rec-card-compact sample-card" data-sample-key="${esc(compKey)}" style="box-shadow: inset 4px 0 0 ${railCol};">
+        <div class="sc2-header">
+          <label class="sample-cb" onclick="event.stopPropagation();"><input type="checkbox" class="samples-row-checkbox" data-sample-key="${esc(compKey)}" ${checked} onchange="toggleSampleSelection('${esc(compKey)}', this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" /></label>
+          ${avatar}
+          <div class="sc2-id" onclick="location.hash='${wbHref.substring(1)}'" style="cursor:pointer;" title="Open ${esc(s.product || s.item)}">
+            <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
+            <div class="sc2-sub">${clientSub}</div>
+          </div>
+          <div class="sample-col sample-qty"><div class="sample-k">Qty</div><div class="sample-v">${qtyNum(s.qty)}</div></div>
+          <div class="sample-col sample-status">${statusSel(`updateSampleStatus('${s.key}', ${s.rowIndex}, this.value)`)}</div>
+          <div class="sample-col sample-track">${(typeof _sampleTrackCellHtml === 'function') ? _sampleTrackCellHtml(compKey) : ''}</div>
+          <div class="dash-assignee-slot" onclick="event.stopPropagation();">${(typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + s.key) : ''}</div>
+          <div class="sample-icons">
+            <span class="sample-ic${noteCount ? ' has-notes' : ''}" onclick="event.stopPropagation(); toggleSampleNotesCard('${enc}')" title="Notes &amp; follow-ups">${_SAMPLE_NOTE_IC}${noteCount ? `<span class="sample-ic-n">${noteCount}</span>` : ''}</span>
+            <span class="sample-ic" onclick="event.stopPropagation(); removeSampleRequest('${s.key}', ${s.rowIndex})" title="Remove from samples (keeps the RFQ line item)">${_SAMPLE_TRASH_IC}</span>
+          </div>
+        </div>
+        ${notesOpen ? `<div class="sample-notes"><div class="sn-inline-host" data-snpanel="${enc}">${_sampleNotesPanelInner(compKey)}</div></div>` : ''}
+      </div>`;
+  }
+  const _SAMPLE_NOTE_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+  const _SAMPLE_TRASH_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+  // Comment icon on a sample card toggles its notes panel (full re-render so
+  // the collapsed→expanded host appears/disappears cleanly).
+  function toggleSampleNotesCard(enc) {
+    const mk = decodeURIComponent(enc);
+    if (typeof _snExpanded === 'undefined') return;
+    if (_snExpanded.has(mk)) _snExpanded.delete(mk); else _snExpanded.add(mk);
+    renderSamplesDashboard();
   }
 
   // ── Standalone To-China samples: status / delete / create ──────────
