@@ -44713,30 +44713,57 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Karen is the exception — she's shown by default (she's seeded at 10% on
     // every commit anyway). The employee filter narrows to one.
     const empMap = {};
-    if (!empFilter || empFilter === 'Karen') empMap['Karen'] = { total: 0, pending: 0, paid: 0 };
+    if (!empFilter || empFilter === 'Karen') empMap['Karen'] = { total: 0, pending: 0, paid: 0, orders: 0 };
     payouts.forEach(p => {
+      const seen = new Set();
       (p.allocations || []).forEach(a => {
         if (!a.employee) return;
         if (empFilter && a.employee !== empFilter) return;
         const e = a.employee;
-        if (!empMap[e]) empMap[e] = { total: 0, pending: 0, paid: 0 };
+        if (!empMap[e]) empMap[e] = { total: 0, pending: 0, paid: 0, orders: 0 };
         const amt = parseFloat(a.amount) || 0;
         empMap[e].total += amt;
         if (p.status === 'paid') empMap[e].paid += amt; else empMap[e].pending += amt;
+        if (!seen.has(e)) { empMap[e].orders += 1; seen.add(e); }
       });
     });
     const emps = Object.entries(empMap).sort((a, b) => b[1].total - a[1].total);
-    const empRows = emps.map(([name, v]) => `
-      <div style="display:flex; align-items:center; gap:12px; padding:12px 16px; border-top:1px solid var(--border);">
-        <span style="width:10px; height:10px; border-radius:50%; background:${_employeeSwatch(name)}; flex:0 0 auto;"></span>
-        <div style="flex:1 1 auto; min-width:0; font-weight:600; color:var(--text);">${esc(name)}</div>
-        <div style="text-align:right; font-size:12px; color:var(--text-muted); white-space:nowrap;">pending ${fmt2(v.pending)} · paid ${fmt2(v.paid)}</div>
-        <div style="text-align:right; width:120px; font-size:16px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums;">${fmt2(v.total)}</div>
-      </div>`).join('');
+    const initialOf = name => (String(name || '?').trim()[0] || '?').toUpperCase();
+    const empCards = emps.map(([name, v]) => {
+      const paidPct = v.total > 0 ? Math.max(0, Math.min(100, (v.paid / v.total) * 100)) : 0;
+      return `
+      <div class="section-card" style="padding:18px;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span style="width:44px; height:44px; border-radius:50%; background:${_employeeSwatch(name)}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:16px; flex:0 0 auto;">${esc(initialOf(name))}</span>
+          <div style="flex:1 1 auto; min-width:0; font-size:17px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(name)}</div>
+          <span style="background:var(--surface2); color:var(--text-muted); font-size:12px; font-weight:600; padding:4px 12px; border-radius:999px; white-space:nowrap;">${v.orders} order${v.orders === 1 ? '' : 's'}</span>
+        </div>
+        <div style="margin-top:16px; font-size:13px; color:var(--text-muted);">Total earned</div>
+        <div style="font-size:30px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; margin-top:2px;">${fmt2(v.total)}</div>
+        <div style="height:8px; border-radius:999px; background:var(--surface2); margin-top:14px; overflow:hidden;">
+          <div style="height:100%; width:${paidPct}%; background:#16a34a; border-radius:999px;"></div>
+        </div>
+        <div style="display:flex; gap:28px; margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+          <div>
+            <div style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;"><span style="width:8px; height:8px; border-radius:50%; background:var(--accent);"></span>Pending</div>
+            <div style="font-size:18px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; margin-top:3px;">${fmt2(v.pending)}</div>
+          </div>
+          <div>
+            <div style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;"><span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>Paid</div>
+            <div style="font-size:18px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums; margin-top:3px;">${fmt2(v.paid)}</div>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
     const empSection = `
-      <div class="section-card" style="margin-bottom:18px;">
-        <div style="padding:14px 16px;"><span style="font-size:15px; font-weight:600; color:var(--text);">By employee</span></div>
-        ${emps.length ? empRows : `<div style="padding:22px 16px; border-top:1px solid var(--border); text-align:center; color:var(--text-muted); font-size:13px;">No commissions committed yet.</div>`}
+      <div style="margin-bottom:18px;">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
+          <span style="font-size:15px; font-weight:600; color:var(--text);">By employee</span>
+          <span style="font-size:12px; color:var(--text-muted);">${emps.length} employee${emps.length === 1 ? '' : 's'}</span>
+        </div>
+        ${emps.length
+          ? `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px;">${empCards}</div>`
+          : `<div class="section-card" style="padding:22px 16px; text-align:center; color:var(--text-muted); font-size:13px;">No commissions committed yet.</div>`}
       </div>`;
 
     // ── Paid out (reporting) ──
