@@ -42668,24 +42668,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return;
     }
     const _rfqNum = v => parseFloat(String(v == null ? '' : v).replace(/,/g, '')) || 0;
-    const WC_AV = [
-      { fg:'#2563eb', bg:'rgba(37,99,235,0.14)' },
-      { fg:'#db2777', bg:'rgba(219,39,119,0.14)' },
-      { fg:'#16a34a', bg:'rgba(22,163,74,0.14)' },
-      { fg:'#d97706', bg:'rgba(217,119,6,0.16)' },
-      { fg:'#7c3aed', bg:'rgba(124,58,237,0.14)' },
-      { fg:'#0891b2', bg:'rgba(8,145,178,0.14)' },
-      { fg:'#e11d48', bg:'rgba(225,29,72,0.14)' }
-    ];
-    const _wcHash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
     const _fmtD = iso => { const dt = new Date(iso); return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); };
     // Flat, oldest-first (longest-waiting at the top — matches the footer label).
     const flat = all.slice().sort((a, b) => String(a.detail.waitingForClientAt || '').localeCompare(String(b.detail.waitingForClientAt || '')));
     const clientSet = {};
     flat.forEach(w => { clientSet[w.clientName] = 1; });
     const clientCount = Object.keys(clientSet).length;
-    const th = 'padding:11px 16px;font-size:11px;font-weight:600;color:var(--text-muted);text-align:left;white-space:nowrap;';
-    const rowsHtml = flat.map(w => {
+    const cardsHtml = flat.map(w => {
       const d = w.detail;
       const cn = w.clientName;
       const jsName = String(cn).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
@@ -42699,57 +42688,46 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const da = (() => { const t = new Date(d.waitingForClientAt).getTime(); return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000); })();
       let dgTxt = '', dgCol = 'var(--text-muted)';
       if (da != null) { dgTxt = da <= 0 ? 'today' : (da === 1 ? '1 day' : da + ' days'); dgCol = da >= 7 ? '#dc2626' : (da >= 3 ? '#d97706' : 'var(--text-muted)'); }
-      const av = WC_AV[_wcHash(cn) % WC_AV.length];
-      const initial = esc((cn.trim()[0] || '?').toUpperCase());
-      const avatar = `<span style="width:34px;height:34px;border-radius:9px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;background:${av.bg};color:${av.fg};">${initial}</span>`;
-      const pill = approved
-        ? `<span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:1px 7px;border-radius:99px;background:rgba(22,163,74,0.12);color:#16a34a;">✓ Approved</span>`
-        : (sentFlag ? `<span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:1px 7px;border-radius:99px;background:rgba(37,99,235,0.12);color:#2563eb;">Sent</span>` : '');
-      const totalCell = total > 0
-        ? `<span style="font-weight:700;color:var(--text);">${totalStr}</span>`
-        : `<span style="display:inline-block;padding:3px 10px;border-radius:99px;background:rgba(217,119,6,0.12);color:#d97706;font-size:11px;font-weight:600;white-space:nowrap;">No total yet</span>`;
+      // Status chip (matches the Receiving card) — Approved / Sent / Not sent.
+      let stTxt = 'Not sent', stCol = 'var(--text-muted)';
+      if (approved) { stTxt = 'Approved'; stCol = '#16a34a'; }
+      else if (sentFlag) { stTxt = 'Sent'; stCol = '#2563eb'; }
+      // Meta line — client · waiting-since date · age (color-coded).
+      const waitTxt = dgTxt ? ` · <span style="color:${dgCol}; font-weight:600;">${dgTxt} waiting</span>` : '';
+      const metaLine = `${esc(cn)} · ${_fmtD(d.waitingForClientAt)}${waitTxt}`;
+      // Center "Quote" reference column — the quote total + unit count.
+      const quoteMid = total > 0
+        ? `<div class="rec-wb-item" style="cursor:default;"><span class="rec-wb-name">${totalStr}</span>${qty > 0 ? `<span class="rec-wb-ord">${qty.toLocaleString('en-US')} units</span>` : ''}</div>`
+        : `<span style="display:inline-block; padding:3px 10px; border-radius:99px; background:rgba(217,119,6,0.12); color:#d97706; font-size:11px; font-weight:600; white-space:nowrap;">No total yet</span>`;
       const actionBtn = approved
-        ? `<button onclick="event.stopPropagation(); _doPipelineMove('${jsName}','${w.workbookId}','orders',{rerender:renderWaitingClientDashboard})" style="font-size:12px;font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid rgba(22,163,74,0.30);background:rgba(22,163,74,0.10);color:#16a34a;white-space:nowrap;cursor:pointer;" onmouseover="this.style.background='rgba(22,163,74,0.20)'" onmouseout="this.style.background='rgba(22,163,74,0.10)'">Move to Orders →</button>`
-        : `<button onclick="event.stopPropagation(); previewApprovalEmail('${jsName}','${w.workbookId}')" title="Preview the email, then send it for one-click approval" style="font-size:12px;font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid rgba(162,28,175,0.25);background:rgba(162,28,175,0.09);color:#a21caf;white-space:nowrap;cursor:pointer;" onmouseover="this.style.background='rgba(162,28,175,0.18)'" onmouseout="this.style.background='rgba(162,28,175,0.09)'">${sentFlag ? 'Preview &amp; resend →' : 'Preview &amp; send →'}</button>`;
-      const assignee = (typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + cn + '|' + w.workbookId) : '';
-      return `<tr class="wc-row" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" style="cursor:pointer;border-top:1px solid var(--border);" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
-        <td style="padding:13px 16px;">
-          <div style="display:flex;align-items:center;gap:12px;">
-            ${avatar}
-            <div style="min-width:0;">
-              <div style="font-weight:700;color:var(--text);display:flex;align-items:center;gap:7px;flex-wrap:wrap;">${esc(w.product)}${pill}</div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:1px;">${esc(cn)}</div>
+        ? `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); _doPipelineMove('${jsName}','${w.workbookId}','orders',{rerender:renderWaitingClientDashboard})" style="border-color:rgba(22,163,74,0.35); background:rgba(22,163,74,0.10); color:#16a34a;">Move to Orders →</button>`
+        : `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); previewApprovalEmail('${jsName}','${w.workbookId}')" title="Preview the email, then send it for one-click approval" style="border-color:#a21caf; background:#a21caf; color:#fff;">${sentFlag ? 'Preview &amp; resend →' : 'Preview &amp; send →'}</button>`;
+      return `<div class="ship-card2 rec-card-compact wc-card" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'">
+        <div class="sc2-header">
+          <div class="sc2-id">
+            <div class="sc2-title-row">
+              <span class="sc2-title">${esc(w.product)}</span>
+              <span class="sc2-status" style="color:${stCol};"><span class="dot" style="background:${stCol};"></span>${stTxt}</span>
             </div>
+            <div class="sc2-sub">${metaLine}</div>
           </div>
-        </td>
-        <td style="padding:13px 16px;white-space:nowrap;" title="${esc(d.waitingForClientAt || '')}">
-          <div style="color:var(--text);font-size:13px;">${_fmtD(d.waitingForClientAt)}</div>
-          <div style="font-size:12px;font-weight:600;color:${dgCol};margin-top:1px;">${dgTxt}</div>
-        </td>
-        <td style="padding:13px 16px;text-align:right;font-weight:700;color:var(--text);white-space:nowrap;">${qty > 0 ? qty.toLocaleString('en-US') : '—'}</td>
-        <td style="padding:13px 16px;text-align:right;white-space:nowrap;">${totalCell}</td>
-        <td style="padding:13px 16px;white-space:nowrap;" onclick="event.stopPropagation();">${assignee}</td>
-        <td style="padding:13px 16px;text-align:right;white-space:nowrap;" onclick="event.stopPropagation();">${actionBtn}</td>
-      </tr>`;
+          <div class="rec-wb">
+            <span class="rec-wb-lbl">Quote</span>
+            <div class="rec-wb-list">${quoteMid}</div>
+          </div>
+          <div class="sc2-actions" onclick="event.stopPropagation();">
+            <button type="button" class="sc2-btn" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'" title="Open this workbook">View</button>
+            ${actionBtn}
+          </div>
+        </div>
+      </div>`;
     }).join('');
     host.dataset.clients = String(clientCount);
-    host.innerHTML = `<div style="border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow:hidden;">
-      <div style="overflow-x:auto;"><table style="width:100%;min-width:720px;border-collapse:collapse;font-size:13px;">
-        <thead><tr style="border-bottom:1px solid var(--border);">
-          <th style="${th}">Product</th>
-          <th style="${th}">Waiting since</th>
-          <th style="${th}text-align:right;">Qty</th>
-          <th style="${th}text-align:right;">Quote total</th>
-          <th style="${th}">Assignee</th>
-          <th style="${th}"></th>
-        </tr></thead>
-        <tbody id="wc-tbody">${rowsHtml}</tbody>
-      </table></div>
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--border);font-size:12px;color:var(--text-muted);">
+    host.innerHTML = `<div style="display:flex; flex-direction:column; gap:12px;">${cardsHtml}</div>
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 2px 0; font-size:12px; color:var(--text-muted);">
         <span id="wc-foot-count">${flat.length} of ${flat.length} quote${flat.length === 1 ? '' : 's'} across ${clientCount} client${clientCount === 1 ? '' : 's'}</span>
         <span>Oldest first</span>
-      </div>
-    </div>`;
+      </div>`;
     // Re-apply any active search filter after a re-render.
     const _sq = document.getElementById('waiting-client-search');
     if (_sq && _sq.value.trim()) _filterWaitingClient(_sq.value);
@@ -42758,11 +42736,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // Client-side filter for the Waiting-for-Client table (product or client name).
   function _filterWaitingClient(q) {
     q = String(q || '').trim().toLowerCase();
-    const tb = document.getElementById('wc-tbody'); if (!tb) return;
-    const rows = tb.querySelectorAll('tr.wc-row');
+    const host = document.getElementById('waiting-client-content'); if (!host) return;
+    const rows = host.querySelectorAll('.wc-card');
     let shown = 0;
     rows.forEach(r => { const hit = !q || (r.getAttribute('data-search') || '').indexOf(q) >= 0; r.style.display = hit ? '' : 'none'; if (hit) shown++; });
-    const host = document.getElementById('waiting-client-content');
     const total = rows.length, clients = host ? (parseInt(host.dataset.clients || '0', 10) || 0) : 0;
     const fc = document.getElementById('wc-foot-count');
     if (fc) fc.textContent = shown + ' of ' + total + ' quote' + (total === 1 ? '' : 's') + ' across ' + clients + ' client' + (clients === 1 ? '' : 's');
