@@ -44735,37 +44735,37 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const empCards = emps.map(([name, v]) => {
       const paidPct = v.total > 0 ? Math.max(0, Math.min(100, (v.paid / v.total) * 100)) : 0;
       return `
-      <div class="section-card" style="padding:18px;">
-        <div style="display:flex; align-items:center; gap:12px;">
-          <span style="width:44px; height:44px; border-radius:50%; background:${_employeeSwatch(name)}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:16px; flex:0 0 auto;">${esc(initialOf(name))}</span>
-          <div style="flex:1 1 auto; min-width:0; font-size:17px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(name)}</div>
-          <span style="background:var(--surface2); color:var(--text-muted); font-size:12px; font-weight:600; padding:4px 12px; border-radius:999px; white-space:nowrap;">${v.orders} order${v.orders === 1 ? '' : 's'}</span>
+      <div class="section-card" style="padding:13px 14px;">
+        <div style="display:flex; align-items:center; gap:9px;">
+          <span style="width:30px; height:30px; border-radius:50%; background:${_employeeSwatch(name)}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex:0 0 auto;">${esc(initialOf(name))}</span>
+          <div style="flex:1 1 auto; min-width:0; font-size:14px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(name)}</div>
+          <span style="background:var(--surface2); color:var(--text-muted); font-size:11px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${v.orders} order${v.orders === 1 ? '' : 's'}</span>
         </div>
-        <div style="margin-top:16px; font-size:13px; color:var(--text-muted);">Total earned</div>
-        <div style="font-size:30px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; margin-top:2px;">${fmt2(v.total)}</div>
-        <div style="height:8px; border-radius:999px; background:var(--surface2); margin-top:14px; overflow:hidden;">
+        <div style="margin-top:11px; font-size:11px; color:var(--text-muted);">Total earned</div>
+        <div style="font-size:21px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; margin-top:1px;">${fmt2(v.total)}</div>
+        <div style="height:5px; border-radius:999px; background:var(--surface2); margin-top:9px; overflow:hidden;">
           <div style="height:100%; width:${paidPct}%; background:#16a34a; border-radius:999px;"></div>
         </div>
-        <div style="display:flex; gap:28px; margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+        <div style="display:flex; gap:20px; margin-top:10px; padding-top:9px; border-top:1px solid var(--border);">
           <div>
-            <div style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;"><span style="width:8px; height:8px; border-radius:50%; background:var(--accent);"></span>Pending</div>
-            <div style="font-size:18px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; margin-top:3px;">${fmt2(v.pending)}</div>
+            <div style="font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:5px;"><span style="width:7px; height:7px; border-radius:50%; background:var(--accent);"></span>Pending</div>
+            <div style="font-size:14px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; margin-top:2px;">${fmt2(v.pending)}</div>
           </div>
           <div>
-            <div style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;"><span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>Paid</div>
-            <div style="font-size:18px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums; margin-top:3px;">${fmt2(v.paid)}</div>
+            <div style="font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:5px;"><span style="width:7px; height:7px; border-radius:50%; background:#16a34a;"></span>Paid</div>
+            <div style="font-size:14px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums; margin-top:2px;">${fmt2(v.paid)}</div>
           </div>
         </div>
       </div>`;
     }).join('');
     const empSection = `
       <div style="margin-bottom:18px;">
-        <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
           <span style="font-size:15px; font-weight:600; color:var(--text);">By employee</span>
           <span style="font-size:12px; color:var(--text-muted);">${emps.length} employee${emps.length === 1 ? '' : 's'}</span>
         </div>
         ${emps.length
-          ? `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px;">${empCards}</div>`
+          ? `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px;">${empCards}</div>`
           : `<div class="section-card" style="padding:22px 16px; text-align:center; color:var(--text-muted); font-size:13px;">No commissions committed yet.</div>`}
       </div>`;
 
