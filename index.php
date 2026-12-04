@@ -8046,7 +8046,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .order-list-empty-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
     .order-list-empty-sub { font-size: 13px; color: var(--text-muted); }
 
-    .order-cards { display: flex; flex-direction: column; gap: 6px; }
+    .order-cards { display: flex; flex-direction: column; gap: 12px; }
     .order-card {
       background: var(--surface2);
       border: 1px solid var(--border);
@@ -12156,23 +12156,29 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <!-- Ready to Order — workbooks moved here from Samples, not yet in an
          order. Populated by renderOrdersStaging(); hidden when empty. -->
     <div id="orders-staging" style="display:none;"></div>
-    <div class="section-card">
-      <div class="section-header" style="display:flex; align-items:center; gap:10px;">
-        <span class="section-title" style="margin-right:auto;">Pre-Production</span>
+    <!-- Hero header (matches Commissions / Waiting-for-client: free-standing
+         cards on the subtle background, no boxed section-card wrapper). -->
+    <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:18px; padding:24px 0 8px; flex-wrap:wrap;">
+      <div style="width:44px; height:44px; border-radius:12px; background:var(--accent-soft, rgba(79,70,229,0.12)); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      </div>
+      <div style="min-width:0;">
+        <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Pre-Production</h1>
+        <p style="color:var(--text-muted); font-size:13px; margin:3px 0 0;">Approved orders staged for production — both reviewers sign off before an order moves to In Production.</p>
+      </div>
+      <div style="margin-left:auto; display:flex; gap:10px; align-items:center; align-self:center;">
         <button class="btn btn-ghost" onclick="exportAllOrdersCsv()" title="Export all orders to CSV" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Export All
         </button>
         <button class="btn btn-primary" onclick="openNewOrderModal()">+ Create Order</button>
       </div>
-      <div class="section-body">
-        <div id="order-list-content">
-          <div class="order-list-empty">
-            <div class="order-list-empty-icon">📋</div>
-            <div class="order-list-empty-title">No orders yet</div>
-            <div class="order-list-empty-sub">Create an order to track approved workbooks through production.</div>
-          </div>
-        </div>
+    </div>
+    <div id="order-list-content">
+      <div class="order-list-empty">
+        <div class="order-list-empty-icon">📋</div>
+        <div class="order-list-empty-title">No orders yet</div>
+        <div class="order-list-empty-sub">Create an order to track approved workbooks through production.</div>
       </div>
     </div>
   </main>
@@ -59516,6 +59522,27 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       }).join('')}
     </div>`;
 
+    // KPI summary row — free-standing white stat cards (same style as the
+    // Commissions dashboard) across the whole queue.
+    let kpiValue = 0, kpiUnits = 0;
+    ids.forEach(id => {
+      const o = orderData[id];
+      (o.entries || []).forEach(e => {
+        const detail = workbookDetail[`${e.clientName}|${e.workbookId}`] || {};
+        if (typeof _wbLiveTotalForOrder === 'function') { const lv = _wbLiveTotalForOrder(detail, o, e.workbookId); kpiValue += (lv.total || 0); }
+        if (typeof _wbStatsForPicker === 'function') { const w = _wbStatsForPicker(detail); kpiUnits += (w.units || 0); }
+      });
+    });
+    const kpiAwaiting = ids.filter(id => { const o = orderData[id]; return !(o.reviewKaren && o.reviewJackson); }).length;
+    const _fmtKpiUsd = n => '$' + (n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+    const kpiCard = (label, value, sub, color) => `<div class="section-card" style="padding:16px 18px; min-width:0;"><div style="font-size:12px; font-weight:500; color:var(--text-muted);">${label}</div><div style="font-size:22px; font-weight:700; color:${color || 'var(--text)'}; margin-top:6px; font-variant-numeric:tabular-nums;">${value}</div>${sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">${sub}</div>` : ''}</div>`;
+    const kpiRow = `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:12px; margin-bottom:18px;">
+      ${kpiCard('Orders', String(ids.length), 'In the queue')}
+      ${kpiCard('Order value', _fmtKpiUsd(kpiValue), 'Across all orders')}
+      ${kpiCard('Units', kpiUnits > 0 ? Math.round(kpiUnits).toLocaleString('en-US') : '—', 'Total to produce')}
+      ${kpiCard('Awaiting review', String(kpiAwaiting), kpiAwaiting > 0 ? 'Need Karen + Jackson' : 'All reviewed', kpiAwaiting > 0 ? 'var(--accent)' : '#15803d')}
+    </div>`;
+
     function buildOrderCard(id) {
       const o = orderData[id];
       const tot = orderTotals(o);
@@ -59942,7 +59969,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return STATUS_ORDER.indexOf(orderData[a].status) - STATUS_ORDER.indexOf(orderData[b].status);
     });
 
-    let html = filterBar;
+    let html = kpiRow + filterBar;
 
     if (active.length > 0) {
       html += `<div class="order-cards">${active.map(buildOrderCard).join('')}</div>`;
