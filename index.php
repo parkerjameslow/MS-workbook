@@ -7738,6 +7738,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .sample-cb { flex: 0 0 auto; display: inline-flex; align-items: center; }
     .sample-col { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
     .sample-col.sample-qty { flex-basis: 64px; }
+    .sample-dir-col { flex: 0 0 128px; display: flex; align-items: center; }
+    .sample-dir-slot { position: relative; display: inline-flex; }
+    .sample-dir-pill {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
+      border-radius: 20px; padding: 5px 12px; cursor: pointer; white-space: nowrap;
+      font-family: inherit; line-height: 1.2;
+    }
+    .sample-dir-pill:hover { filter: brightness(0.97); }
     .sample-col.sample-status { flex-basis: 128px; align-items: center; }
     .sample-col.sample-track { flex-basis: 128px; align-items: center; }
     .sample-col.sample-ship { flex-basis: auto; align-items: flex-end; }
@@ -7764,7 +7772,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     @media (max-width: 760px) {
       .sample-card .sc2-header { flex-wrap: wrap; }
       .sample-card .sc2-id { flex-basis: calc(100% - 100px); }
-      .sample-col, .sample-card .dash-assignee-slot { flex-basis: auto; }
+      .sample-col, .sample-card .dash-assignee-slot, .sample-dir-col { flex-basis: auto; }
     }
     @media (max-width: 880px) {
       .ord-card2 .sc2-grid { grid-template-columns: 1fr; }
@@ -11183,6 +11191,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <button class="sample-tab status-filter-btn" id="samples-filter-requested" onclick="filterSamples('requested', this)">Requested <span class="sample-tab-n" id="samples-tabcount-requested">0</span></button>
       <button class="sample-tab status-filter-btn" id="samples-filter-received" onclick="filterSamples('received', this)">Received <span class="sample-tab-n" id="samples-tabcount-received">0</span></button>
       <button class="sample-tab status-filter-btn" id="samples-filter-approved" onclick="filterSamples('approved', this)">Approved <span class="sample-tab-n" id="samples-tabcount-approved">0</span></button>
+      <span style="margin-left:auto; display:inline-flex; gap:8px;">
+        <button class="btn btn-ghost" style="font-size:12px;" onclick="openShipStationImport()" title="Pull To-China samples from ShipStation">⇩ Import</button>
+        <button class="btn btn-primary" style="font-size:12px;" onclick="openNewToChinaSampleModal()" title="Add a standalone sample (no workbook or client required)">+ Add sample</button>
+      </span>
     </div>
 
     <!-- From China / To China render as self-contained groups of separated
@@ -11659,11 +11671,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div class="modal-overlay" id="new-to-china-modal" style="display:none;">
   <div class="modal" style="max-width:720px; width:100%; max-height:90vh; display:flex; flex-direction:column;">
     <div class="modal-header">
-      <h3 style="margin:0; font-size:16px;" id="ntc-modal-title">New To-China Sample</h3>
+      <h3 style="margin:0; font-size:16px;" id="ntc-modal-title">Add sample</h3>
       <button onclick="closeNewToChinaSampleModal()" style="background:none;border:none;font-size:20px;cursor:pointer;color:var(--text-muted);">&times;</button>
     </div>
     <div class="modal-body" style="display:flex;flex-direction:column;gap:16px; overflow-y:auto;">
-      <p style="margin:0; font-size:13px; color:var(--text-muted);">A reference product you're shipping <strong style="color:var(--text);">to a factory</strong>. Fill in the shipment details so it can be pushed to ShipStation for a label, and synced back for tracking/ETA.</p>
+      <p style="margin:0; font-size:13px; color:var(--text-muted);">A standalone sample — <strong style="color:var(--text);">no workbook or client required</strong>. Tag a direction now or leave it blank and set it later from the card. Set direction to <strong style="color:var(--text);">→ To China</strong> to add shipment details and push to ShipStation for a label.</p>
 
       <!-- Basics -->
       <div style="display:grid; grid-template-columns:1fr 110px; gap:12px;">
@@ -11676,11 +11688,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           <input id="ntc-qty" type="text" class="form-input" style="width:100%;" placeholder="1" autocomplete="off" />
         </div>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 150px; gap:12px;">
+      <div style="display:grid; grid-template-columns:1fr 160px 140px; gap:12px;">
         <div>
           <label class="tc-lbl">Client <span style="text-transform:none; font-weight:400; opacity:0.7;">(optional)</span></label>
           <input id="ntc-client" type="text" class="form-input" style="width:100%;" list="ntc-client-list" placeholder="— none —" autocomplete="off" />
           <datalist id="ntc-client-list"></datalist>
+        </div>
+        <div>
+          <label class="tc-lbl">Direction <span style="text-transform:none; font-weight:400; opacity:0.7;">(optional)</span></label>
+          <select id="ntc-direction" class="form-input" style="width:100%;" onchange="_tcToggleShippingByDir()"><option value="">— set later —</option><option value="from">← From China (inbound)</option><option value="to">→ To China (reference)</option></select>
         </div>
         <div>
           <label class="tc-lbl">Status</label>
@@ -11692,6 +11708,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <textarea id="ntc-notes" class="form-input" style="width:100%; min-height:52px; resize:vertical;" placeholder="What should the factory match / why you're sending it"></textarea>
       </div>
 
+      <div id="ntc-shipping-wrap" style="display:contents;">
       <!-- Ship To (factory in China) — collapsed by default (prefilled) -->
       <div class="tc-sec tc-collapse-head" onclick="_tcToggleSection('to')">
         <span id="ntc-to-caret" class="tc-caret">&#9656;</span> Ship To <span style="font-weight:400; text-transform:none; color:var(--text-muted);">— the factory</span>
@@ -11764,6 +11781,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <div id="ntc-ss-panel" style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; background:var(--surface2); font-size:13px; color:var(--text-muted);">
         Not connected yet — add your ShipStation API keys to enable push &amp; sync.
       </div>
+      </div><!-- /#ntc-shipping-wrap -->
 
       <div id="ntc-error" style="display:none;background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.35);color:#fb7185;border-radius:8px;padding:8px 12px;font-size:12px;"></div>
     </div>
@@ -40549,7 +40567,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       qty: (s.qty != null && s.qty !== '') ? String(s.qty) : '',
       priceRmb: '', priceUsd: '', leadTime: '',
       status: s.status || 'pending',
-      direction: 'to',
+      // New records always carry a direction key (possibly blank); legacy
+      // standalone records predate the field and were all To-China refs.
+      direction: ('direction' in s) ? (s.direction || '') : 'to',
       rowIndex: -1,
       key: '__sa__',
       standalone: true,
@@ -40668,9 +40688,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         // workbook "move to Samples" flagged empty placeholder rows).
         if (!(item.item || item.qty || item.priceRmb)) return;
         const status = (detail.sampleStatuses && detail.sampleStatuses[idx]) || 'pending';
-        // Default direction is 'from' (factory → us) — every legacy
-        // sample predates this field and is inbound for approval.
-        const direction = (detail.sampleDirections && detail.sampleDirections[idx]) || 'from';
+        // Direction is an optional per-sample tag now (blank until set via the
+        // card's direction pill) — no section depends on it.
+        const direction = (detail.sampleDirections && detail.sampleDirections[idx]) || '';
         const usdPrice = item.priceRmb ? (parseFloat(item.priceRmb) / USD_TO_RMB).toFixed(2) : '';
         results.push({
           clientName,
@@ -40740,12 +40760,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const emptyEl = document.getElementById('samples-empty');
     if (!host) return;
 
-    // Status filter applies to BOTH sections. Then split into two groups:
-    // From China (inbound factory samples) and To China (outbound reference
-    // samples — workbook rows flagged 'to' PLUS dashboard standalone refs).
+    // One flat list — direction (To/From China) rides on a per-card pill now,
+    // not a section split. Workbook samples + dashboard standalone refs are
+    // shown together, filtered by the status pill tabs.
     const statusFiltered = _samplesFilter === 'all' ? allSamples : allSamples.filter(s => s.status === _samplesFilter);
-    const fromRows = statusFiltered.filter(s => s.direction !== 'to');
-    const toRows   = statusFiltered.filter(s => s.direction === 'to');
+    const rows = statusFiltered.slice();
     (_toChinaStandalone || []).forEach(sa => {
       // Once a sample is on its own shipment it lives there, not here — don't
       // show it in two places at once. (If it's removed from the shipment, the
@@ -40753,17 +40772,17 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (typeof _standaloneOnShipment === 'function' && _standaloneOnShipment(sa)) return;
       const row = _standaloneAsSampleRow(sa);
       if (_samplesFilter !== 'all' && row.status !== _samplesFilter) return;
-      toRows.push(row);
+      rows.push(row);
     });
 
     const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     const _compOf = s => s.standalone ? _saCompKey(s.id) : `${s.key}|${s.rowIndex}`;
 
     // Drop selections no longer visible so the bulk count stays honest.
-    const visibleKeys = new Set([...fromRows, ...toRows].map(_compOf));
+    const visibleKeys = new Set(rows.map(_compOf));
     Array.from(_samplesSelected).forEach(k => { if (!visibleKeys.has(k)) _samplesSelected.delete(k); });
 
-    if (fromRows.length === 0 && toRows.length === 0) {
+    if (rows.length === 0) {
       host.innerHTML = '';
       if (emptyEl) emptyEl.style.display = '';
       updateSamplesBulkActionBar();
@@ -40771,64 +40790,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
     if (emptyEl) emptyEl.style.display = 'none';
 
-    // "with notes" indicator — any row in the section with a comment/note.
-    const _rowHasNote = (r) => {
-      if (r.standalone) return !!(r.notes && String(r.notes).trim());
-      const mk = `${r.key}|${r.rowIndex}`;
-      const m = (typeof _sampleMeta === 'object' && _sampleMeta) ? _sampleMeta[mk] : null;
-      return !!(m && ((Array.isArray(m.comments) && m.comments.length) || (Array.isArray(m.todos) && m.todos.length)));
-    };
-    const _summarize = (rows) => {
-      const c = { pending: 0, requested: 0, received: 0, approved: 0 };
-      let withNotes = 0;
-      rows.forEach(r => { const st = r.status || 'pending'; if (c[st] !== undefined) c[st]++; if (_rowHasNote(r)) withNotes++; });
-      return { c, withNotes };
-    };
-    // Orange = inbound (From China), Blue = outbound (To China).
-    const ACCENT = {
-      from: { line: '#E8751A', bar: 'rgba(232,117,26,0.08)', pill: 'rgba(232,117,26,0.16)' },
-      to:   { line: '#6b93ff', bar: 'rgba(107,147,255,0.09)', pill: 'rgba(107,147,255,0.16)' },
-    };
-    // Column-header row — lives INSIDE each expanded card, not floating above.
-    // Each section = a plain group header + a column of separated row-cards.
-    const sectionCard = (which, label, rows) => {
-      const open = !_samplesSectionCollapsed[which];
-      const a = ACCENT[which];
-      const { c, withNotes } = _summarize(rows);
-      const statusChips = SAMPLE_STATUSES.map(st => {
-        if (!c[st]) return '';
-        const col = SAMPLE_STATUS_COLORS[st] || SAMPLE_STATUS_COLORS.pending;
-        return `<span style="display:inline-flex; align-items:center; font-size:11px; font-weight:600; padding:2px 9px; border-radius:12px; background:${col.bg}; border:1px solid ${col.border}; color:${col.text}; white-space:nowrap;">${c[st]} ${SAMPLE_STATUS_LABELS[st]}</span>`;
-      }).join('');
-      const notesChip = withNotes > 0
-        ? `<span title="${withNotes} item${withNotes === 1 ? '' : 's'} with a note or comment" style="display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; padding:2px 9px; border-radius:12px; background:var(--surface); border:1px solid var(--border); color:var(--text);"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${withNotes} with notes</span>`
-        : '';
-      const metaBits = [statusChips, notesChip].filter(Boolean);
-      const hasMeta = metaBits.length > 0;
-      const newBtn = which === 'to'
-        ? `<span style="margin-left:auto; flex:0 0 auto; display:inline-flex; gap:8px;">
-             <button onclick="event.stopPropagation(); openShipStationImport();" style="font-size:11px; font-weight:700; color:${a.line}; background:var(--surface); border:1px solid ${a.line}; border-radius:8px; padding:6px 12px; cursor:pointer;">⇩ Import from ShipStation</button>
-             <button onclick="event.stopPropagation(); openNewToChinaSampleModal();" style="font-size:11px; font-weight:700; color:#fff; background:${a.line}; border:none; border-radius:8px; padding:6px 12px; cursor:pointer;">+ New To-China Sample</button>
-           </span>`
-        : '';
-      const head = `<div onclick="toggleSamplesSection('${which}')" style="cursor:pointer; display:flex; align-items:center; gap:11px; flex-wrap:wrap; padding:6px 2px 12px;">
-        <span style="color:${a.line}; font-size:12px; flex:0 0 auto; width:10px;">${open ? '▾' : '▸'}</span>
-        <span style="font-weight:800; font-size:13px; letter-spacing:0.05em; text-transform:uppercase; color:${a.line}; flex:0 0 auto;">${label}</span>
-        <span style="font-size:11px; font-weight:800; color:${a.line}; background:${a.pill}; border-radius:12px; padding:2px 11px; flex:0 0 auto;">${rows.length}</span>
-        ${hasMeta ? `<span style="display:inline-flex; gap:9px; align-items:center; flex-wrap:wrap;">${metaBits.join('')}</span>` : ''}
-        ${newBtn}
-      </div>`;
-      let body = '';
-      if (open) {
-        const inner = rows.length
-          ? rows.map(s => _sampleRowHtml(s, _compOf(s), esc, which)).join('')
-          : `<div style="padding:22px; text-align:center; color:var(--text-muted); font-size:13px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);">No ${which === 'from' ? 'inbound' : 'outbound'} samples${_samplesFilter !== 'all' ? ' in this status' : ''}.</div>`;
-        body = `<div class="samples-card-list">${inner}</div>`;
-      }
-      return `<div class="samples-sec" style="margin-bottom:20px;">${head}${body}</div>`;
-    };
-
-    host.innerHTML = sectionCard('from', '← From China', fromRows) + sectionCard('to', '→ To China', toRows);
+    host.innerHTML = `<div class="samples-card-list">${rows.map(s => _sampleRowHtml(s, _compOf(s), esc)).join('')}</div>`;
     updateSamplesBulkActionBar();
     _syncSamplesHeaderCheckbox();
   }
@@ -40848,38 +40810,64 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return `<span class="sample-av" style="background:${bg}; color:${fg};">${initial}</span>`;
   }
 
-  // One sample as a separated row-card (checkbox · avatar · item/client · Qty ·
-  // status · track · assignee · notes/delete). Grouped under From/To China.
-  function _sampleRowHtml(s, compKey, esc, which) {
+  // Direction pill — click to set/clear To China / From China. Blank (dashed)
+  // until the operator tags it. `setExpr(dir)` builds the right setter call for
+  // a workbook row vs a standalone record.
+  function _sampleDirPill(dir, setExpr) {
+    const st = dir === 'to' ? SAMPLE_DIR_STYLES.to : dir === 'from' ? SAMPLE_DIR_STYLES.from : null;
+    const label = dir === 'to' ? '→ To China' : dir === 'from' ? '← From China' : '+ Direction';
+    const style = st
+      ? `background:${st.bg}; border:1px solid ${st.border}; color:${st.text};`
+      : `background:transparent; border:1px dashed var(--border); color:var(--text-muted);`;
+    return `<span class="sample-dir-slot">
+      <button type="button" class="sample-dir-pill" style="${style}" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Set direction (To / From China)">${label}</button>
+      <div class="action-menu">
+        <a onclick="event.stopPropagation(); ${setExpr('to')}">→ To China</a>
+        <a onclick="event.stopPropagation(); ${setExpr('from')}">← From China</a>
+        ${dir ? `<a onclick="event.stopPropagation(); ${setExpr('')}" style="color:var(--text-muted);">Clear</a>` : ''}
+      </div>
+    </span>`;
+  }
+
+  // One sample as a separated row-card (checkbox · avatar · item/client ·
+  // direction pill · Qty · status · track · assignee · notes/move/delete).
+  // Flat list — direction rides on the pill, not a section.
+  function _sampleRowHtml(s, compKey, esc) {
     const sc = SAMPLE_STATUS_COLORS[s.status] || SAMPLE_STATUS_COLORS.pending;
     const checked = _samplesSelected.has(compKey) ? 'checked' : '';
-    const railCol = which === 'to' ? '#6b93ff' : '#E8751A';
+    const railCol = s.direction === 'to' ? '#6b93ff' : s.direction === 'from' ? '#E8751A' : 'var(--border)';
     const clientHref = `#/client/${encodeURIComponent(s.clientName)}`;
     const avatar = _sampleAvatar(s.clientName || s.item, esc);
     const clientSub = s.clientName
       ? `<span onclick="event.stopPropagation(); location.hash='${clientHref.substring(1)}'" style="cursor:pointer;" title="Open ${esc(s.clientName)}">${esc(s.clientName)}</span>`
-      : `<span style="color:var(--text-muted);">—</span>`;
+      : `<span style="color:var(--text-muted);">— no client —</span>`;
     const _statusOpts = SAMPLE_STATUSES.map(st => `<option value="${st}" ${st === s.status ? 'selected' : ''}>${SAMPLE_STATUS_LABELS[st]}</option>`).join('');
     const statusSel = (onchange) => `<select class="sample-status-sel" onclick="event.stopPropagation();" onchange="${onchange}" style="background:${sc.bg}; border:1px solid ${sc.border}; color:${sc.text}; border-radius:20px; padding:4px 10px; font-size:11px; font-weight:600; cursor:pointer; outline:none; -webkit-appearance:none; text-align:center; max-width:100%;">${_statusOpts}</select>`;
     const qtyNum = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/,/g,'')); return isFinite(n) && n > 0 ? n.toLocaleString('en-US') : '—'; };
 
     if (s.standalone) {
-      const firstCell = ((typeof _standaloneOnShipment === 'function') ? _standaloneOnShipment(s.id) : s.shipmentId)
-        ? `<button onclick="event.stopPropagation(); viewToChinaSampleShipment('${esc(String(s.id))}')" title="Open this sample's shipment" class="sample-track-btn" style="color:var(--success); background:rgba(16,185,129,0.10); border-color:rgba(16,185,129,0.4);">On shipment &rarr;</button>`
-        : `<button onclick="event.stopPropagation(); createShipmentForToChinaSample('${esc(String(s.id))}')" title="Create a trackable shipment for this sample" class="sample-track-btn" style="color:#fff; background:var(--accent); border-color:var(--accent);">+ Create Shipment</button>`;
+      const saId = esc(String(s.id));
+      const dirPill = _sampleDirPill(s.direction, (d) => `updateStandaloneSampleDirection('${saId}', '${d}')`);
+      // Create-Shipment only applies to outbound (To China) refs; inbound/blank
+      // standalone samples just carry status + notes.
+      const shipCell = s.direction !== 'to' ? '' : (
+        ((typeof _standaloneOnShipment === 'function') ? _standaloneOnShipment(s.id) : s.shipmentId)
+          ? `<button onclick="event.stopPropagation(); viewToChinaSampleShipment('${saId}')" title="Open this sample's shipment" class="sample-track-btn" style="color:var(--success); background:rgba(16,185,129,0.10); border-color:rgba(16,185,129,0.4);">On shipment &rarr;</button>`
+          : `<button onclick="event.stopPropagation(); createShipmentForToChinaSample('${saId}')" title="Create a trackable shipment for this sample" class="sample-track-btn" style="color:#fff; background:var(--accent); border-color:var(--accent);">+ Create Shipment</button>`);
       return `<div class="ship-card2 rec-card-compact sample-card" style="box-shadow: inset 4px 0 0 ${railCol};">
         <div class="sc2-header">
-          <span class="sample-av" style="background:rgba(107,147,255,0.14); color:#6b93ff;" title="Reference sample">R</span>
-          <div class="sc2-id" onclick="event.stopPropagation(); openNewToChinaSampleModal('${esc(String(s.id))}')" style="cursor:pointer;" title="Edit shipment details">
+          <span class="sample-av" style="background:var(--surface2); color:var(--text-muted);" title="Standalone sample (no workbook)">R</span>
+          <div class="sc2-id" onclick="event.stopPropagation(); openNewToChinaSampleModal('${saId}')" style="cursor:pointer;" title="Edit this sample">
             <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
-            <div class="sc2-sub">${clientSub} · <span style="color:#6b93ff; font-weight:600;">→ To China reference</span></div>
+            <div class="sc2-sub">${clientSub} · <span style="color:var(--text-muted);">standalone</span></div>
           </div>
+          <div class="sample-dir-col">${dirPill}</div>
           <div class="sample-col sample-qty"><div class="sample-k">Qty</div><div class="sample-v">${qtyNum(s.qty)}</div></div>
-          <div class="sample-col sample-status">${statusSel(`updateStandaloneSampleStatus('${esc(String(s.id))}', this.value)`)}</div>
-          <div class="sample-col sample-track">${_standaloneTrackCellHtml(s)}</div>
-          <div class="sample-col sample-ship">${firstCell}</div>
+          <div class="sample-col sample-status">${statusSel(`updateStandaloneSampleStatus('${saId}', this.value)`)}</div>
+          <div class="sample-col sample-track">${s.direction === 'to' ? _standaloneTrackCellHtml(s) : ''}</div>
+          ${s.direction === 'to' ? `<div class="sample-col sample-ship">${shipCell}</div>` : ''}
           <div class="sample-icons">
-            <span class="sample-ic" onclick="event.stopPropagation(); deleteStandaloneSample('${esc(String(s.id))}')" title="Delete this To-China sample">${_SAMPLE_TRASH_IC}</span>
+            <span class="sample-ic" onclick="event.stopPropagation(); deleteStandaloneSample('${saId}')" title="Delete this sample">${_SAMPLE_TRASH_IC}</span>
           </div>
         </div>
       </div>`;
@@ -40887,7 +40875,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
 
     const wbHref = `#/client/${encodeURIComponent(s.clientName)}/workbook/${s.workbookId}`;
     const jsClient = esc(s.clientName).replace(/'/g, "\\'");
+    const jsKey = esc(s.key).replace(/'/g, "\\'");
     const enc = encodeURIComponent(compKey);
+    const dirPill = _sampleDirPill(s.direction, (d) => `updateSampleDirection('${jsKey}', ${s.rowIndex}, '${d}')`);
     const m = (typeof _sampleMeta === 'object' && _sampleMeta) ? _sampleMeta[compKey] : null;
     const noteCount = m ? ((Array.isArray(m.comments) ? m.comments.length : 0) + (Array.isArray(m.todos) ? m.todos.length : 0)) : 0;
     const notesOpen = (typeof _snExpanded !== 'undefined') && _snExpanded.has(compKey);
@@ -40899,13 +40889,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
             <div class="sc2-sub">${clientSub}</div>
           </div>
+          <div class="sample-dir-col">${dirPill}</div>
           <div class="sample-col sample-qty"><div class="sample-k">Qty</div><div class="sample-v">${qtyNum(s.qty)}</div></div>
-          <div class="sample-col sample-status">${statusSel(`updateSampleStatus('${s.key}', ${s.rowIndex}, this.value)`)}</div>
+          <div class="sample-col sample-status">${statusSel(`updateSampleStatus('${jsKey}', ${s.rowIndex}, this.value)`)}</div>
           <div class="sample-col sample-track">${(typeof _sampleTrackCellHtml === 'function') ? _sampleTrackCellHtml(compKey) : ''}</div>
           <div class="dash-assignee-slot" onclick="event.stopPropagation();">${(typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + s.key) : ''}</div>
           <div class="sample-icons">
             <span class="sample-ic${noteCount ? ' has-notes' : ''}" onclick="event.stopPropagation(); toggleSampleNotesCard('${enc}')" title="Notes &amp; follow-ups">${_SAMPLE_NOTE_IC}${noteCount ? `<span class="sample-ic-n">${noteCount}</span>` : ''}</span>
-            <span class="sample-ic" onclick="event.stopPropagation(); removeSampleRequest('${s.key}', ${s.rowIndex})" title="Remove from samples (keeps the RFQ line item)">${_SAMPLE_TRASH_IC}</span>
+            <span class="sample-ic" onclick="event.stopPropagation(); removeSampleRequest('${jsKey}', ${s.rowIndex})" title="Remove from samples (keeps the RFQ line item)">${_SAMPLE_TRASH_IC}</span>
             <span class="sample-ic" style="font-size:18px; font-weight:700;" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Move this sample to another stage">⋮</span>
             <div class="action-menu">
               <a onclick="event.stopPropagation(); location.hash='${wbHref.substring(1)}'">Open workbook</a>
@@ -40935,10 +40926,17 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _saveToChinaStandalone();
     renderSamplesDashboard();
   }
+  function updateStandaloneSampleDirection(id, dir) {
+    const s = (_toChinaStandalone || []).find(x => String(x.id) === String(id));
+    if (!s) return;
+    s.direction = (dir === 'to' || dir === 'from') ? dir : '';
+    _saveToChinaStandalone();
+    renderSamplesDashboard();
+  }
   function deleteStandaloneSample(id) {
     const s = (_toChinaStandalone || []).find(x => String(x.id) === String(id));
     const name = s && s.item ? s.item : 'this sample';
-    if (!confirm(`Delete “${name}”? This removes the To-China sample entirely.`)) return;
+    if (!confirm(`Delete “${name}”? This removes the standalone sample entirely.`)) return;
     _toChinaStandalone = (_toChinaStandalone || []).filter(x => String(x.id) !== String(id));
     _samplesSelected.delete(_saCompKey(id));
     _saveToChinaStandalone();
@@ -41114,6 +41112,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _tcFieldIds.forEach(f => _tcSet(f, ''));
     _tcSet('ntc-item', rec ? rec.item : ''); _tcSet('ntc-qty', rec ? rec.qty : ''); _tcSet('ntc-client', rec ? rec.client : '');
     _tcSet('ntc-notes', rec ? rec.notes : ''); _tcSet('ntc-status', (rec && rec.status) || 'pending');
+    _tcSet('ntc-direction', (rec && rec.direction) || '');
     _tcSet('ntc-to-name', to.name); _tcSet('ntc-to-company', to.company); _tcSet('ntc-to-street1', to.street1); _tcSet('ntc-to-street2', to.street2);
     _tcSet('ntc-to-city', to.city); _tcSet('ntc-to-state', to.state); _tcSet('ntc-to-postal', to.postal); _tcSet('ntc-to-country', to.country || 'CN'); _tcSet('ntc-to-phone', to.phone); _tcSet('ntc-to-email', to.email);
     _tcSet('ntc-from-name', from.name); _tcSet('ntc-from-company', from.company); _tcSet('ntc-from-street1', from.street1); _tcSet('ntc-from-street2', from.street2);
@@ -41124,7 +41123,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _tcSet('ntc-order-number', rec ? (rec.orderNumber || '') : '');
     _loadToChinaStores(rec ? rec.storeId : '');
     const err = document.getElementById('ntc-error'); if (err) err.style.display = 'none';
-    const title = document.getElementById('ntc-modal-title'); if (title) title.textContent = rec ? 'Edit To-China Sample' : 'New To-China Sample';
+    const title = document.getElementById('ntc-modal-title'); if (title) title.textContent = rec ? 'Edit sample' : 'Add sample';
     const saveBtn = document.getElementById('ntc-save-btn'); if (saveBtn) saveBtn.textContent = rec ? 'Save' : '+ Add Sample';
     try {
       const dl = document.getElementById('ntc-client-list');
@@ -41134,8 +41133,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     ['to','from'].forEach(w => { const b = document.getElementById('ntc-' + w + '-fields'); if (b) b.style.display = 'none'; const c = document.getElementById('ntc-' + w + '-caret'); if (c) c.classList.remove('open'); });
     _tcUpdateSectionChecks();
     _renderToChinaShipStationPanel(rec);
+    _tcToggleShippingByDir();
     m.style.display = 'flex';
     setTimeout(() => { try { document.getElementById('ntc-item').focus(); } catch {} }, 50);
+  }
+  // Shipment details (address/package/customs/ShipStation) only matter for a
+  // To-China reference — hide them otherwise so the Add-sample form stays short.
+  function _tcToggleShippingByDir() {
+    const dir = _tcV('ntc-direction');
+    const wrap = document.getElementById('ntc-shipping-wrap');
+    const isTo = dir === 'to';
+    if (wrap) wrap.style.display = isTo ? 'contents' : 'none';
+    const push = document.getElementById('ntc-push-btn');
+    if (push && !isTo) push.style.display = 'none';
   }
   function closeNewToChinaSampleModal() { const m = document.getElementById('new-to-china-modal'); if (m) m.style.display = 'none'; _tcEditingId = null; }
   // Collapse/expand the Ship To / Ship From sections in the editor.
@@ -41183,7 +41193,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const err = document.getElementById('ntc-error');
     if (!item) { if (err) { err.textContent = 'Give the sample a name.'; err.style.display = 'block'; } return; }
     await _ensureToChinaLoaded();
-    const base = Object.assign({ item, qty:_tcV('ntc-qty').trim(), client:_tcV('ntc-client').trim(), notes:_tcV('ntc-notes').trim(), status:_tcV('ntc-status') || 'pending', ship:_tcCollectShip() }, _tcCollectMeta());
+    const base = Object.assign({ item, qty:_tcV('ntc-qty').trim(), client:_tcV('ntc-client').trim(), notes:_tcV('ntc-notes').trim(), status:_tcV('ntc-status') || 'pending', direction:(_tcV('ntc-direction') === 'to' || _tcV('ntc-direction') === 'from') ? _tcV('ntc-direction') : '', ship:_tcCollectShip() }, _tcCollectMeta());
     let rec = _tcEditingId ? _toChinaStandalone.find(x => String(x.id) === String(_tcEditingId)) : null;
     if (rec) { Object.assign(rec, base); }
     else {
@@ -41196,10 +41206,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       _toChinaStandalone.push(rec);
     }
     _saveToChinaStandalone();
-    _samplesSectionCollapsed.to = false;
     closeNewToChinaSampleModal();
     renderSamplesDashboard();
-    if (typeof showToast === 'function') showToast(_tcEditingId ? 'Sample saved' : 'To-China sample added', 'success');
+    if (typeof showToast === 'function') showToast(_tcEditingId ? 'Sample saved' : 'Sample added', 'success');
   }
   // ShipStation panel inside the editor — reflects connection + push status.
   async function _renderToChinaShipStationPanel(rec) {
@@ -41261,7 +41270,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   async function confirmNewToChinaSampleKeepOpen() {
     await _ensureToChinaLoaded();
     const item = _tcV('ntc-item').trim(); if (!item) return;
-    const base = Object.assign({ item, qty:_tcV('ntc-qty').trim(), client:_tcV('ntc-client').trim(), notes:_tcV('ntc-notes').trim(), status:_tcV('ntc-status') || 'pending', ship:_tcCollectShip() }, _tcCollectMeta());
+    const base = Object.assign({ item, qty:_tcV('ntc-qty').trim(), client:_tcV('ntc-client').trim(), notes:_tcV('ntc-notes').trim(), status:_tcV('ntc-status') || 'pending', direction:(_tcV('ntc-direction') === 'to' || _tcV('ntc-direction') === 'from') ? _tcV('ntc-direction') : '', ship:_tcCollectShip() }, _tcCollectMeta());
     let rec = _tcEditingId ? _toChinaStandalone.find(x => String(x.id) === String(_tcEditingId)) : null;
     if (rec) { Object.assign(rec, base); }
     else {
