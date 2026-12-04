@@ -44741,7 +44741,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const empCards = emps.map(([name, v]) => {
       const paidPct = v.total > 0 ? Math.max(0, Math.min(100, (v.paid / v.total) * 100)) : 0;
       return `
-      <div class="section-card" style="padding:13px 14px;">
+      <div class="section-card" style="padding:13px 14px; cursor:pointer;" onclick="openEmployeeDetail('${encodeURIComponent(name)}')" title="View ${esc(name)}'s commission detail">
         <div style="display:flex; align-items:center; gap:9px;">
           <span style="width:30px; height:30px; border-radius:50%; background:${_employeeSwatch(name)}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex:0 0 auto;">${esc(initialOf(name))}</span>
           <div style="flex:1 1 auto; min-width:0; font-size:14px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(name)}</div>
@@ -44880,6 +44880,99 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <div style="display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:14px 18px; border-top:2px solid var(--border);">
           <span style="font-size:13px; font-weight:600; color:var(--text);">Total potential profit</span>
           <span style="font-size:19px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(total)}</span>
+        </div>
+      </div>`;
+  }
+
+  // ── Per-employee commission detail modal ───────────────────────────────
+  // Opens one employee to show every order they're earning a commission on —
+  // their % + amount, whether it's pending or paid, and the dates. Each row
+  // opens that order's payout split.
+  function closeEmployeeDetail() {
+    const ov = document.getElementById('employee-detail-overlay');
+    if (ov) ov.remove();
+  }
+  function openEmployeeDetail(encName) {
+    const name = (() => { try { return decodeURIComponent(encName); } catch (_) { return encName; } })();
+    const fmt2 = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const prettyDate = iso => {
+      if (!iso) return '—';
+      const d = new Date(iso); if (isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    };
+    const payouts = Array.isArray(commissionPayoutsData) ? commissionPayoutsData : [];
+    // Pull this employee's slice out of each payout.
+    const lines = [];
+    payouts.forEach(p => {
+      (p.allocations || []).forEach(a => {
+        if (a.employee !== name) return;
+        const profit = parseFloat(p.actual_profit) || 0;
+        const pct = parseFloat(a.percent) || 0;
+        const amt = (a.amount != null) ? (parseFloat(a.amount) || 0) : Math.round(profit * pct / 100 * 100) / 100;
+        lines.push({
+          id: p.id,
+          order: p.order_name || ('Order ' + p.order_id),
+          client: p.client_name || '',
+          percent: pct,
+          amount: amt,
+          status: p.status,
+          committed_at: p.committed_at,
+          paid_at: p.paid_at,
+        });
+      });
+    });
+    const pendLines = lines.filter(l => l.status !== 'paid')
+      .sort((a, b) => String(b.committed_at || '').localeCompare(String(a.committed_at || '')));
+    const paidLines = lines.filter(l => l.status === 'paid')
+      .sort((a, b) => String(b.paid_at || '').localeCompare(String(a.paid_at || '')));
+    const total = lines.reduce((s, l) => s + l.amount, 0);
+    const pendTotal = pendLines.reduce((s, l) => s + l.amount, 0);
+    const paidTotal = paidLines.reduce((s, l) => s + l.amount, 0);
+    const initialOf = nm => (String(nm || '?').trim()[0] || '?').toUpperCase();
+
+    const lineRow = (l, dateLabel, dateVal) => `
+      <div style="display:flex; align-items:center; gap:14px; padding:11px 16px; border-top:1px solid var(--border); cursor:pointer;" onclick="closeEmployeeDetail(); openPayoutDetail(${l.id})">
+        <div style="flex:1 1 auto; min-width:0;">
+          <div style="font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(l.order)}</div>
+          <div style="font-size:12px; color:var(--text-muted);">${esc(l.client || '—')} · ${(+l.percent || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}% · ${dateLabel} ${prettyDate(dateVal)}</div>
+        </div>
+        <div style="font-weight:700; color:${l.status === 'paid' ? '#15803d' : 'var(--accent)'}; font-variant-numeric:tabular-nums; white-space:nowrap;">${fmt2(l.amount)}</div>
+      </div>`;
+    const sectionBlock = (title, rows, sub) => `
+      <div style="padding:12px 16px 4px; display:flex; align-items:center; gap:8px;">
+        <span style="font-size:13px; font-weight:600; color:var(--text);">${title}</span>
+        <span style="font-size:12px; color:var(--text-muted);">${sub}</span>
+      </div>${rows}`;
+
+    const body = (!lines.length)
+      ? `<div style="padding:28px 16px; text-align:center; color:var(--text-muted); font-size:13px;">No commissions for ${esc(name)} yet.</div>`
+      : `${pendLines.length ? sectionBlock('Pending', pendLines.map(l => lineRow(l, 'committed', l.committed_at)).join(''), `${fmt2(pendTotal)} across ${pendLines.length} order${pendLines.length === 1 ? '' : 's'}`) : ''}
+         ${paidLines.length ? sectionBlock('Paid out', paidLines.map(l => lineRow(l, 'paid', l.paid_at)).join(''), `${fmt2(paidTotal)} across ${paidLines.length} order${paidLines.length === 1 ? '' : 's'}`) : ''}`;
+
+    let ov = document.getElementById('employee-detail-overlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'employee-detail-overlay';
+      ov.className = 'modal-overlay';
+      ov.style.cssText = 'display:flex; align-items:center; justify-content:center; z-index:1200;';
+      ov.onclick = (e) => { if (e.target === ov) closeEmployeeDetail(); };
+      document.body.appendChild(ov);
+    }
+    ov.innerHTML = `
+      <div class="modal" style="max-width:560px; width:94%; display:flex; flex-direction:column; max-height:calc(100vh - 48px);">
+        <div style="display:flex; align-items:center; gap:11px; padding:16px 18px; border-bottom:1px solid var(--border);">
+          <span style="width:34px; height:34px; border-radius:50%; background:${_employeeSwatch(name)}; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; flex:0 0 auto;">${esc(initialOf(name))}</span>
+          <div style="flex:1 1 auto; min-width:0;">
+            <div style="font-size:18px; font-weight:600; color:var(--text);">${esc(name)}</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:1px;">${lines.length} order${lines.length === 1 ? '' : 's'} · ${fmt2(total)} total earned</div>
+          </div>
+          <button type="button" class="btn btn-ghost" style="padding:4px 10px;" onclick="closeEmployeeDetail()">✕</button>
+        </div>
+        <div style="overflow-y:auto;">${body}</div>
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:14px 18px; border-top:2px solid var(--border);">
+          <span style="font-size:13px; font-weight:600; color:var(--text);">Total earned</span>
+          <span style="font-size:19px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums;">${fmt2(total)}</span>
         </div>
       </div>`;
   }
