@@ -7602,9 +7602,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .sc2-status .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
     .sc2-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
     .sc2-actions { display: flex; flex-direction: row; align-items: center; gap: 8px; flex: 0 0 auto; flex-wrap: nowrap; white-space: nowrap; justify-content: flex-end; }
-    select.ship-status-badge.sc2-sel { background-color: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 12px; text-transform: none; letter-spacing: normal; padding: 7px 30px 7px 12px; border-radius: 8px; }
+    select.ship-status-badge.sc2-sel { height: 34px; box-sizing: border-box; background-color: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 12px; text-transform: none; letter-spacing: normal; padding: 0 30px 0 12px; border-radius: 8px; line-height: 32px; }
     select.ship-status-badge.sc2-sel:hover { border-color: var(--accent); }
-    .sc2-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
+    .sc2-btn { height: 34px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
     .sc2-btn:hover { border-color: var(--accent); color: var(--accent); }
     .sc2-btn.is-done { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.4); color: #15803d; }
     .sc2-timeline { display: flex; padding: 16px 18px 18px; border-top: 1px solid var(--border); gap: 4px; }
