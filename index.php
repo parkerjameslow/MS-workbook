@@ -7705,7 +7705,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rec-kpi.alert { border-color: rgba(239,68,68,0.5); }
     .rec-kpi-lbl { font-size: 12px; color: var(--text-muted); }
     .rec-kpi-val { font-size: 22px; font-weight: 700; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
-    .rec-panel { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface2); }
+    .rec-panel { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); }
     .rec-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding: 0 8px; }
     .rec-tab { padding: 12px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; display: inline-flex; gap: 8px; align-items: center; background: none; border-top: 0; border-left: 0; border-right: 0; font-family: inherit; }
     .rec-tab:hover { color: var(--text); }
@@ -11083,17 +11083,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div id="view-samples" class="view">
   <main class="container">
 
-    <!-- Hero Header -->
-    <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
-      <div>
-        <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Sample Requests</h1>
-        <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Track all sample requests across your workbooks</p>
-      </div>
-      <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
-        <span id="samples-count-badge" style="background:var(--accent-glow); border:1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); color:var(--accent); padding:4px 12px; border-radius:20px; font-size:12px; font-weight:600; white-space:nowrap;">0 samples</span>
-      </div>
-    </div>
-
     <!-- Stats Row -->
     <div id="samples-stats-row" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:20px;"></div>
 
@@ -11148,17 +11137,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 ═══════════════════════════════════════════════════════════════════════ -->
 <div id="view-rfq" class="view">
   <main class="container">
-
-    <!-- Hero Header -->
-    <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
-      <div>
-        <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">RFQ Queue</h1>
-        <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Workbooks submitted for quote review — oldest first</p>
-      </div>
-      <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
-        <span id="rfq-count-badge" style="background:var(--accent-glow); border:1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); color:var(--accent); padding:4px 12px; border-radius:20px; font-size:12px; font-weight:600; white-space:nowrap;">0 RFQs</span>
-      </div>
-    </div>
 
     <!-- Stats Row -->
     <div id="rfq-stats-row" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:20px;"></div>
@@ -11216,14 +11194,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <!-- ═══ VIEW: WAITING FOR CLIENT — quotes sent, awaiting client approval ═══ -->
 <div id="view-waiting-client" class="view">
   <main class="container">
-    <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:20px; padding:24px 0 8px; flex-wrap:wrap;">
-      <div style="min-width:0;">
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Waiting for client</h1>
-          <span id="waiting-client-count" style="background:rgba(162,28,175,0.10); border:1px solid rgba(162,28,175,0.30); color:#a21caf; padding:3px 11px; border-radius:20px; font-size:12px; font-weight:600; white-space:nowrap;">0 waiting</span>
-        </div>
-        <p style="color:var(--text-muted); font-size:13px; margin:3px 0 0;">Quotes sent to the client and awaiting one-click approval. Approved workbooks move to the Orders queue.</p>
-      </div>
+    <div style="display:flex; align-items:center; gap:14px; padding:4px 0 14px; flex-wrap:wrap;">
       <div style="margin-left:auto; position:relative; align-self:center;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="waiting-client-search" type="text" placeholder="Search product or client" oninput="_filterWaitingClient(this.value)" style="width:230px; max-width:60vw; padding:9px 12px 9px 34px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font-size:13px; outline:none;">
@@ -11235,14 +11206,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
 <div id="view-unstaged" class="view">
   <main class="container">
-    <div style="display:flex; align-items:flex-start; gap:14px; margin-bottom:20px; padding:24px 0 8px; flex-wrap:wrap;">
-      <div style="min-width:0;">
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Unstaged</h1>
-          <span id="unstaged-count" style="background:rgba(107,114,128,0.14); border:1px solid rgba(107,114,128,0.30); color:var(--text-muted); padding:3px 11px; border-radius:20px; font-size:12px; font-weight:600; white-space:nowrap;">0 unstaged</span>
-        </div>
-        <p style="color:var(--text-muted); font-size:13px; margin:3px 0 0;">Workbooks not yet pushed into a pipeline stage. Select the ones you need and move them to RFQ, Samples, or Orders.</p>
-      </div>
+    <div style="display:flex; align-items:center; gap:14px; padding:4px 0 14px; flex-wrap:wrap;">
       <div style="margin-left:auto; position:relative; align-self:center;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="unstaged-search" type="text" placeholder="Search product or client" oninput="_filterUnstaged(this.value)" style="width:230px; max-width:60vw; padding:9px 12px 9px 34px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font-size:13px; outline:none;">
@@ -11263,17 +11227,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
 <div id="view-review" class="view">
   <main class="container">
-
-    <!-- Hero Header -->
-    <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
-      <div>
-        <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Ready for Review</h1>
-        <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Workbooks Karen has finished and pushed back for Jackson + Parker — oldest first</p>
-      </div>
-      <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
-        <span id="review-count-badge" style="background:rgba(91,111,204,0.10); border:1px solid rgba(91,111,204,0.40); color:#5b6fcc; padding:4px 12px; border-radius:20px; font-size:12px; font-weight:600; white-space:nowrap;">0 to review</span>
-      </div>
-    </div>
 
     <!-- Stats Row -->
     <div id="review-stats-row" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:20px;"></div>
@@ -12839,12 +12792,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div id="view-inventory" class="view">
   <main class="container">
 
-    <!-- Hero Header -->
-    <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px; padding:24px 0 8px;">
-      <div>
-        <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Inventory</h1>
-        <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Permanent SKUs promoted from your workbooks</p>
-      </div>
+    <div style="display:flex; align-items:center; gap:16px; padding:4px 0 16px;">
       <div style="margin-left:auto; display:flex; gap:10px; align-items:center;">
         <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.05em;">
           Client
@@ -12904,12 +12852,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <div id="view-commissions" class="view">
   <main class="container">
 
-    <!-- Hero Header -->
     <div style="display:flex; align-items:center; gap:16px; margin-bottom:10px; padding:4px 0 0;">
-      <div>
-        <h1 style="font-size:22px; font-weight:700; color:var(--text); margin:0; line-height:1.2;">Commissions</h1>
-        <p style="color:var(--text-muted); font-size:13px; margin:2px 0 0;">Profit payouts committed from receiving</p>
-      </div>
       <div style="margin-left:auto; display:flex; gap:10px; align-items:center;">
         <label style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:0.05em;">
           Employee
@@ -47237,7 +47180,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
 
     html += `<div class="section-card collapsed" style="margin-top:24px;">
-      <div class="section-header section-header-collapsible" onclick="toggleSection(this.closest('.section-card'))">
+      <div class="section-header section-header-collapsible" style="background:var(--surface);" onclick="toggleSection(this.closest('.section-card'))">
         <span class="section-title">Archived <span style="color:var(--text-muted);font-weight:500;margin-left:6px;">(${completedIds.length})</span></span>
         <span class="section-chevron" style="margin-left:auto;">›</span>
       </div>
@@ -49213,14 +49156,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return _recDateKey(a).localeCompare(_recDateKey(b));
     });
 
-    const boxIcon = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
     const header = `
-      <div class="rec-head">
-        <span class="rec-head-ico">${boxIcon}</span>
-        <div class="rec-head-txt">
-          <div class="rec-title">Receiving</div>
-          <div class="rec-sub">Shipments awaiting arrival. Confirm quantities when they land.</div>
-        </div>
+      <div class="rec-head" style="justify-content:flex-end; padding-top:0;">
         <div class="rec-kpis">
           <div class="rec-kpi"><div class="rec-kpi-lbl">Awaiting</div><div class="rec-kpi-val">${awaiting}</div></div>
           <div class="rec-kpi"><div class="rec-kpi-lbl">Delivered</div><div class="rec-kpi-val" style="color:#15803d;">${deliveredCount}</div></div>
@@ -49255,7 +49192,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     html += `
       <div style="margin-top:24px;">
         <div onclick="toggleReceivingArchive()"
-             style="display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--surface2); border:1px solid var(--border); border-radius:10px; cursor:pointer; user-select:none;"
+             style="display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--surface); border:1px solid var(--border); border-radius:10px; cursor:pointer; user-select:none;"
              title="Toggle archived (Received) shipments">
           <span style="font-size:12px; color:var(--text-muted); transform:translateY(-1px);">${chev}</span>
           <span style="font-weight:700; font-size:13px; color:var(--text);">Archived (Received) <span style="color:var(--text-muted); font-weight:500; margin-left:4px;">${archivedIds.length}</span></span>
@@ -59502,26 +59439,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       }).join('')}
     </div>`;
 
-    // KPI summary row — free-standing white stat cards (same style as the
-    // Commissions dashboard) across the whole queue.
-    let kpiValue = 0, kpiUnits = 0;
-    ids.forEach(id => {
-      const o = orderData[id];
-      (o.entries || []).forEach(e => {
-        const detail = workbookDetail[`${e.clientName}|${e.workbookId}`] || {};
-        if (typeof _wbLiveTotalForOrder === 'function') { const lv = _wbLiveTotalForOrder(detail, o, e.workbookId); kpiValue += (lv.total || 0); }
-        if (typeof _wbStatsForPicker === 'function') { const w = _wbStatsForPicker(detail); kpiUnits += (w.units || 0); }
-      });
-    });
-    const kpiAwaiting = ids.filter(id => { const o = orderData[id]; return !(o.reviewKaren && o.reviewJackson); }).length;
-    const _fmtKpiUsd = n => '$' + (n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
-    const kpiCard = (label, value, sub, color) => `<div class="section-card" style="padding:16px 18px; min-width:0;"><div style="font-size:12px; font-weight:500; color:var(--text-muted);">${label}</div><div style="font-size:22px; font-weight:700; color:${color || 'var(--text)'}; margin-top:6px; font-variant-numeric:tabular-nums;">${value}</div>${sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:4px;">${sub}</div>` : ''}</div>`;
-    const kpiRow = `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px,1fr)); gap:12px; margin-bottom:18px;">
-      ${kpiCard('Orders', String(ids.length), 'In the queue')}
-      ${kpiCard('Order value', _fmtKpiUsd(kpiValue), 'Across all orders')}
-      ${kpiCard('Units', kpiUnits > 0 ? Math.round(kpiUnits).toLocaleString('en-US') : '—', 'Total to produce')}
-      ${kpiCard('Awaiting review', String(kpiAwaiting), kpiAwaiting > 0 ? 'Need Karen + Jackson' : 'All reviewed', kpiAwaiting > 0 ? 'var(--accent)' : '#15803d')}
-    </div>`;
+    // (KPI summary row removed per request — the cards sit directly under
+    // the app-bar title with no stat strip.)
 
     function buildOrderCard(id) {
       const o = orderData[id];
@@ -59949,7 +59868,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return STATUS_ORDER.indexOf(orderData[a].status) - STATUS_ORDER.indexOf(orderData[b].status);
     });
 
-    let html = kpiRow + filterBar;
+    let html = filterBar;
 
     if (active.length > 0) {
       html += `<div class="order-cards">${active.map(buildOrderCard).join('')}</div>`;
