@@ -7650,6 +7650,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .sc2-btn.primary { background: var(--accent-soft, rgba(79,70,229,0.12)); border-color: transparent; color: var(--accent); }
     .sc2-btn.primary:hover { background: var(--accent); color: #fff; }
+    .sc2-btn.danger { background: rgba(239,68,68,0.12); border-color: transparent; color: #b91c1c; }
+    .sc2-btn.danger:hover { background: #b91c1c; color: #fff; }
     /* ── Order card v2 (Pre-Production + In Production) ─────────────────── */
     .ord-card2 { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; overflow: hidden; transition: box-shadow 0.15s, border-color 0.15s; }
     .ord-card2:hover { box-shadow: var(--shadow); border-color: var(--accent); }
@@ -49235,16 +49237,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     ];
     const tabsHtml = tabs.map(t => `<button type="button" class="rec-tab${_recTab === t.k ? ' active' : ''}${t.alert && t.n ? ' alert' : ''}" onclick="filterReceivingTab('${t.k}')">${t.l}<span class="rec-tab-count">${t.n}</span></button>`).join('');
 
-    const colhead = `<div class="rec-colhead"><span></span><span>Shipment</span><span>Carrier</span><span>Status</span><span>Arrival</span><span>Tracking</span><span></span></div>`;
-    const rows = shown.length
-      ? shown.map(_recTableRow).join('')
-      : `<div style="padding:34px 16px; text-align:center; color:var(--text-muted); font-size:13px;">${activeIds.length === 0 ? 'Nothing waiting. Once a shipment is marked <strong>Delivered</strong> in Shipments, it lands here for receipt + audit.' : 'No shipments in this tab.'}</div>`;
+    const cards = shown.length
+      ? `<div style="display:flex; flex-direction:column; gap:12px;">${shown.map(_recCard).join('')}</div>`
+      : `<div class="rec-panel" style="padding:34px 16px; text-align:center; color:var(--text-muted); font-size:13px;">${activeIds.length === 0 ? 'Nothing waiting. Once a shipment is marked <strong>Delivered</strong> in Shipments, it lands here for receipt + audit.' : 'No shipments in this tab.'}</div>`;
 
-    const panel = `<div class="rec-panel">
-      <div class="rec-tabs">${tabsHtml}</div>
-      ${shown.length ? colhead : ''}
-      ${rows}
-    </div>
+    const panel = `<div class="rec-panel" style="margin-bottom:14px;"><div class="rec-tabs">${tabsHtml}</div></div>
+    ${cards}
     <div class="rec-foot">Needs review first, then by arrival date.</div>`;
 
     let html = header + panel;
@@ -49372,6 +49370,131 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const c = document.getElementById('rec-chev-' + id);
     if (d) d.style.display = open ? 'none' : 'block';
     if (c) c.style.transform = open ? '' : 'rotate(90deg)';
+  }
+
+  // A Receiving shipment as a full card (same shell as the Shipments list
+  // card) so all four dashboards read alike: header (name · status · View /
+  // Receive) · Shipped→Arrives→Release timeline · Shipping | Orders | Container
+  // load. Flagged (discrepancy) shipments get a red left edge + review note.
+  function _recCard(id) {
+    const s = shipmentData[id];
+    if (!s) return '';
+    const esc = _esc;
+    const spec = CONTAINER_SPECS[s.containerType] || CONTAINER_SPECS['40hc'];
+    const tot = shipmentTotals(s);
+    const cbmPct    = spec.cbm        > 0 ? Math.round((tot.cbm     / spec.cbm)        * 100) : 0;
+    const kgPct     = spec.maxKg      > 0 ? Math.round((tot.kg      / spec.maxKg)      * 100) : 0;
+    const palletPct = spec.maxPallets > 0 ? Math.round((tot.pallets / spec.maxPallets) * 100) : 0;
+    const tk = s.tracking || {};
+    const statusText = tk.status || 'Not yet checked';
+    const trkDelivered = /deliver/i.test(statusText);
+    const statusColor = trkDelivered ? '#16a34a'
+                      : /out for/i.test(statusText) ? '#E8751A'
+                      : /transit|moving/i.test(statusText) ? '#3b82f6'
+                      : 'var(--text-muted)';
+    const discCount = (s.discrepancyFlagged && Array.isArray(s.receivedAudit)) ? s.receivedAudit.filter(a => a && a.discrepancy).length : 0;
+    const flagged = !!s.discrepancyFlagged && discCount > 0;
+    const client = ((typeof _pkShipClient === 'function' ? _pkShipClient(s) : '') || '').trim() || 'Unassigned';
+    const entries = s.entries || [];
+    const orderEntries = entries.filter(e => e.orderId);
+    const wbCount = orderEntries.length;
+
+    // Timeline
+    const relDays = iso => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+      if (!m) return '';
+      const d = new Date(+m[1], +m[2] - 1, +m[3]);
+      const today = new Date(); today.setHours(0,0,0,0);
+      const diff = Math.round((d - today) / 86400000);
+      if (diff === 0) return 'today';
+      if (diff > 0) return `in ${diff} day${diff !== 1 ? 's' : ''}`;
+      return `${-diff} day${-diff !== 1 ? 's' : ''} ago`;
+    };
+    const _shipDate   = s.portShipDate || '';
+    const _arriveDate = s.portArrivalDate || s.eta || tk.eta || '';
+    const _relDate    = s.portArrivalDate ? _computeReleaseDateLabel(s.portArrivalDate) : '';
+    const stops = [
+      { lbl: 'Shipped', date: _shipDate ? _fmtMidDate(_shipDate) : '—' },
+      { lbl: s.portLocation ? `Arrives · ${_SHIP_PORT_LABELS[s.portLocation] || s.portLocation}` : 'Arrives', date: _arriveDate ? _fmtMidDate(_arriveDate) : '—', rel: relDays(_arriveDate) },
+    ];
+    if (_relDate) stops.push({ lbl: 'Release', date: _relDate });
+    const prog = trkDelivered ? 9 : 1;
+    const stopState = i => i < prog ? 'done' : (i === prog ? 'current' : 'future');
+    const timelineHtml = (_shipDate || _arriveDate || _relDate)
+      ? `<div class="sc2-timeline">${stops.map((st, i) => `
+          <div class="sc2-stop ${stopState(i)}">
+            <div class="sc2-track"><span class="sc2-dot"></span>${i < stops.length - 1 ? '<span class="sc2-line"></span>' : ''}</div>
+            <div class="sc2-stop-lbl">${esc(st.lbl)}</div>
+            <div class="sc2-stop-date">${esc(st.date)}${st.rel ? ` <span class="sc2-rel">${esc(st.rel)}</span>` : ''}</div>
+          </div>`).join('')}</div>`
+      : '';
+
+    // Shipping column
+    const methodMeta = SHIPPING_METHODS[s.shippingMethod];
+    const methodVal = methodMeta ? `<span class="sc2-pill-soft">${esc(methodMeta.label)} · ${esc(methodMeta.carrier)}</span>` : '<span style="color:var(--text-muted);">—</span>';
+    const portVal = s.portLocation ? esc(_SHIP_PORT_LABELS[s.portLocation] || s.portLocation) : '<span style="color:var(--text-muted);">—</span>';
+    const carrierUrls = {
+      ups:   `https://www.ups.com/track?tracknum=${encodeURIComponent(s.trackingNumber || '')}`,
+      fedex: `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(s.trackingNumber || '')}`,
+      dhl:   `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${encodeURIComponent(s.trackingNumber || '')}`,
+    };
+    const trkVal = (s.carrier && s.trackingNumber)
+      ? `<span style="display:inline-flex; align-items:center; gap:7px; flex-wrap:wrap;"><span style="padding:2px 7px; border-radius:5px; background:${_carrierColor(s.carrier)}; color:#fff; font-weight:800; font-size:9px; letter-spacing:0.04em; text-transform:uppercase;">${esc(_carrierLabel(s.carrier))}</span><a href="${carrierUrls[s.carrier] || '#'}" target="_blank" rel="noopener" onclick="event.stopPropagation();" style="font-family:'SF Mono',Consolas,monospace; font-size:12px; color:var(--accent); text-decoration:none;">${esc(s.trackingNumber)} ↗</a></span>`
+      : '<span style="color:var(--text-muted);">—</span>';
+    const shippingCol = `<div class="sc2-col">
+      <div class="sc2-col-title">Shipping</div>
+      <div class="sc2-kv"><span class="sc2-k">Method</span><span class="sc2-v">${methodVal}</span></div>
+      <div class="sc2-kv"><span class="sc2-k">Port</span><span class="sc2-v">${portVal}</span></div>
+      <div class="sc2-kv" style="margin-bottom:0;"><span class="sc2-k">Tracking</span><span class="sc2-v">${trkVal}</span></div>
+    </div>`;
+
+    // Orders column
+    const fileIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+    const orderCards = orderEntries.length
+      ? orderEntries.map(e => {
+          const order = orderData[e.orderId];
+          if (!order) return '';
+          return `<div class="sc2-order" onclick="event.stopPropagation(); location.hash='#/order/${e.orderId}'">
+            <span class="sc2-order-ico">${fileIcon}</span>
+            <div style="flex:1 1 auto; min-width:0;"><div class="sc2-order-name">${esc(order.clientName)}</div><div class="sc2-order-sub">${esc(order.name)}</div></div>
+            <span class="sc2-chev">›</span>
+          </div>`;
+        }).join('')
+      : '<span style="font-size:12px; color:var(--text-muted); font-style:italic;">No orders</span>';
+    const ordersCol = `<div class="sc2-col"><div class="sc2-col-title">Orders · ${wbCount}</div>${orderCards}</div>`;
+
+    // Container load column
+    const metric = (lbl, valHtml, pct) => {
+      const over = pct > 100;
+      return `<div class="sc2-metric"><div class="sc2-metric-lbl">${lbl}</div><div class="sc2-metric-val">${valHtml}</div><div class="sc2-bar"><div class="sc2-bar-fill" style="width:${Math.max(0, Math.min(100, pct))}%;${over ? ' background:#ef4444;' : ''}"></div></div><div class="sc2-metric-sub"${over ? ' style="color:#ef4444; font-weight:600;"' : ''}>${pct}% full</div></div>`;
+    };
+    const loadCol = `<div class="sc2-col">
+      <div class="sc2-col-title">Container load</div>
+      <div class="sc2-metrics">
+        ${metric('Volume', `<strong>${tot.cbm}</strong> <span class="sc2-metric-unit">/ ${spec.cbm} CBM</span>`, cbmPct)}
+        ${metric('Weight', `<strong>${tot.kg.toLocaleString('en-US')}</strong> <span class="sc2-metric-unit">kg</span>`, kgPct)}
+        ${metric('Pallets', `<strong>${tot.pallets}</strong> <span class="sc2-metric-unit">pallet${tot.pallets !== 1 ? 's' : ''}</span>`, palletPct)}
+      </div>
+    </div>`;
+
+    const subEta = _arriveDate ? _fmtShortDate(_arriveDate) : '';
+    const subLine = `${subEta ? `ETA ${subEta} · ` : ''}${esc(client)} · ${wbCount} order${wbCount !== 1 ? 's' : ''}`;
+
+    return `<div class="ship-card2" style="${flagged ? 'border-left:3px solid #ef4444;' : ''}" onclick="location.hash='#/shipment/${id}'">
+      <div class="sc2-header">
+        <div class="sc2-id">
+          <div class="sc2-title-row"><span class="sc2-title">${esc(s.name || ('Shipment #' + id))}</span><span class="sc2-status" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span></div>
+          <div class="sc2-sub">${subLine}</div>
+          ${flagged ? `<div class="rec-review-note" style="margin-top:4px;">⚠ ${discCount} line${discCount === 1 ? '' : 's'} need${discCount === 1 ? 's' : ''} review</div>` : ''}
+        </div>
+        <div class="sc2-actions" onclick="event.stopPropagation();">
+          <button type="button" class="sc2-btn" onclick="location.hash='#/shipment/${id}'" title="Open this shipment's detail page">View</button>
+          <button type="button" class="sc2-btn ${flagged ? 'danger' : 'primary'}" onclick="openReceivedModal('${id}','receiving')" title="${flagged ? 'Reopen the audit to fix or acknowledge the discrepancy' : 'Confirm received quantities'}">${flagged ? 'Review discrepancy' : 'Receive'}</button>
+        </div>
+      </div>
+      ${timelineHtml}
+      <div class="sc2-grid">${shippingCol}${ordersCol}${loadCol}</div>
+    </div>`;
   }
 
   // One row in the Receiving table (v2). Shipment · Carrier · Status ·
