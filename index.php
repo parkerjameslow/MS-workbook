@@ -44804,15 +44804,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const dateLine = (mode === 'paid')
         ? `Paid ${prettyDate(p.paid_at)}`
         : `Committed ${prettyDate(p.committed_at)}`;
-      const iconChip = `
-        <span style="width:40px; height:40px; border-radius:10px; background:var(--accent-soft, rgba(79,70,229,0.12)); color:var(--accent); display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-        </span>`;
       const clientPill = p.client_name ? `<span style="background:var(--surface2); color:var(--text-muted); font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${esc(p.client_name)}</span>` : '';
 
       return `
       <div style="display:flex; align-items:center; gap:16px; padding:14px 16px; border-top:1px solid var(--border); flex-wrap:wrap;">
-        ${iconChip}
         <div style="flex:0 0 auto; min-width:160px;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-weight:700; font-size:14px; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</span>
