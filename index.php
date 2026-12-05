@@ -12128,10 +12128,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
          no boxed section-card wrapper; the app bar already shows the title. -->
     <div class="dash-toolbar">
       <div style="margin-left:auto; display:flex; gap:10px; align-items:center;">
-        <button class="btn btn-ghost" onclick="exportAllOrdersCsv()" title="Export all orders to CSV" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Export All
-        </button>
         <button class="btn btn-primary" onclick="openNewOrderModal()">+ Create Order</button>
       </div>
     </div>
