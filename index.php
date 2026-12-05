@@ -12165,9 +12165,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   <main class="container">
     <!-- Minimal action row — free-standing cards on the subtle background,
          no boxed section-card wrapper; the app bar already shows the title. -->
-    <div class="dash-toolbar">
-      <span style="margin-left:auto; font-size:12px; color:var(--text-muted); font-weight:600;">Confirmed orders awaiting shipment</span>
-    </div>
+    <div class="dash-toolbar"></div>
     <div id="fulfillment-list-content">
       <div class="order-list-empty">
         <div class="order-list-empty-icon">📦</div>
