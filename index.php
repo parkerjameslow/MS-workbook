@@ -6806,8 +6806,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rc-wb-row:hover .rc-wb-pill { background: var(--accent); border-color: var(--accent); color: #fff; }
     .rc-wb-row:hover .rc-wb-arrow { opacity: 1; transform: translateX(2px); }
     .rc-wb-name-cell { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 8px; }
-    /* Marks the workbook you opened most recently. */
-    .rc-open-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+    /* Marks the last few workbooks you opened; the most recent (.is-top) also
+       gets a ring + accent pill border. */
+    .rc-open-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .rc-open-dot.is-top { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
     .rc-wb-row.is-last-opened .rc-wb-pill { border-color: var(--accent); }
     .rc-row-date { flex: 0 0 auto; width: 96px; text-align: right; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
     @media (max-width: 640px) {
@@ -28455,14 +28457,17 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       return;
     }
 
-    // The single workbook you opened most recently (device-local) gets a dot,
-    // so when its whole client section jumps to the top you can see which of
-    // that client's workbooks you were actually in.
-    let _lastOpenedId = null, _lastOpenedTs = -1;
-    shown.forEach(g => g.items.forEach(x => {
-      const t = _recentOpenedTs(x.it);
-      if (t != null && t > _lastOpenedTs) { _lastOpenedTs = t; _lastOpenedId = x.it.id; }
-    }));
+    // The last three workbooks you opened (device-local) get a dot, so when
+    // their client sections jump to the top you can see which ones you were
+    // in. Rank 0 (most recent) also gets a ring + accent border; the next two
+    // get a plain dot. id → rank (0,1,2).
+    const _openedRank = {};
+    shown.flatMap(g => g.items)
+      .map(x => ({ id: x.it.id, t: _recentOpenedTs(x.it) }))
+      .filter(o => o.t != null)
+      .sort((a, b) => b.t - a.t)
+      .slice(0, 3)
+      .forEach((o, i) => { _openedRank[o.id] = i; });
 
     // One white section-card per client; its workbooks as separated rows.
     const cardsHtml = shown.map(g => {
@@ -28475,10 +28480,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const rows = g.items.map(x => {
         const it = x.it, st = x.st;
         const dot = st.hollow ? `border:2px solid ${st.dot};` : `background:${st.dot};`;
-        const lastOpened = (it.id === _lastOpenedId)
-          ? `<span class="rc-open-dot" title="You opened this most recently"></span>`
+        const rank = _openedRank[it.id];
+        const lastOpened = (rank != null)
+          ? `<span class="rc-open-dot${rank === 0 ? ' is-top' : ''}" title="${rank === 0 ? 'Most recently opened' : 'Recently opened'}"></span>`
           : '';
-        return `<div class="rc-wb-row${lastOpened ? ' is-last-opened' : ''}" onclick="location.hash='#/client/${encName}/workbook/${it.id}'" title="Open ${esc(it.product || 'workbook')}">
+        return `<div class="rc-wb-row${rank === 0 ? ' is-last-opened' : ''}" onclick="location.hash='#/client/${encName}/workbook/${it.id}'" title="Open ${esc(it.product || 'workbook')}">
             <span class="rc-wb-name-cell">${lastOpened}<span class="rc-wb-pill">${esc(it.product || 'Untitled')}<svg class="rc-wb-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span></span>
             <span class="rc-pill" style="background:${st.bg};color:${st.fg};"><span class="rc-dot" style="${dot}"></span>${esc(st.label)}</span>
             <span class="rc-row-date">${esc(_recentWbDateLabel(it))}</span>
