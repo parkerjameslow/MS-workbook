@@ -6805,7 +6805,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rc-wb-row:hover { background: var(--surface2); }
     .rc-wb-row:hover .rc-wb-pill { background: var(--accent); border-color: var(--accent); color: #fff; }
     .rc-wb-row:hover .rc-wb-arrow { opacity: 1; transform: translateX(2px); }
-    .rc-wb-name-cell { flex: 1 1 auto; min-width: 0; }
+    .rc-wb-name-cell { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 8px; }
+    /* Marks the workbook you opened most recently. */
+    .rc-open-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+    .rc-wb-row.is-last-opened .rc-wb-pill { border-color: var(--accent); }
     .rc-row-date { flex: 0 0 auto; width: 96px; text-align: right; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
     @media (max-width: 640px) {
       .rc-row-date { display: none; }
@@ -28307,7 +28310,31 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const score = (typeof flowSteps !== 'undefined' ? flowSteps : []).reduce((n, s) => n + (flow && flow[s] ? 1 : 0), 0);
     return RECENT_STATUS[Math.min(score, RECENT_STATUS.length - 1)];
   }
+  // ── Open-recency (device-local) ──────────────────────────────────────
+  // When you OPEN a workbook it should jump to the top of Recent Workbooks
+  // even without a save. loadFromDatabase() wipes & rebuilds clientData from
+  // the server on every load, so we can't stamp the clientData item durably;
+  // and "which books I opened" is inherently personal, not shared. So we keep
+  // a separate localStorage map keyed by (globally-unique) workbook id →
+  // ISO open time. It survives reloads, never touches the server (no
+  // multi-user clobber), and is consulted first by the sort/label helpers.
+  let _recentOpens = {};
+  try { _recentOpens = JSON.parse(localStorage.getItem('ms_recent_opens') || '{}') || {}; } catch (e) { _recentOpens = {}; }
+  function _markWorkbookOpened(workbookId) {
+    if (workbookId == null) return;
+    try {
+      _recentOpens[workbookId] = new Date().toISOString();
+      localStorage.setItem('ms_recent_opens', JSON.stringify(_recentOpens));
+    } catch (e) {}
+  }
+  function _recentOpenedTs(item) {
+    const raw = item && _recentOpens[item.id];
+    if (raw) { const t = Date.parse(raw); if (!isNaN(t)) return t; }
+    return null;
+  }
   function _recentWbDateLabel(item) {
+    const openT = _recentOpenedTs(item);
+    if (openT != null) return new Date(openT).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' });
     const raw = item.updatedAt || item.createdAt || '';
     if (raw) { const d = new Date(raw); if (!isNaN(d.getTime())) return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }); }
     return item.dateCreated || '—';
@@ -28317,6 +28344,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   // rows read strictly newest-first. Returns null when unknown so undated
   // workbooks sink to the bottom instead of floating up.
   function _recentWbAddedTs(item) {
+    const openT = _recentOpenedTs(item);
+    if (openT != null) return openT;
     const raw = item.updatedAt || item.createdAt || '';
     if (raw) { const d = new Date(raw); if (!isNaN(d.getTime())) return d.getTime(); }
     if (item.dateCreated) {
@@ -28349,6 +28378,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   // created/updated fields; fall back to the "DD MMM YY" display string;
   // unknown → now (treat a just-created in-session item as recent).
   function _recentWbTimestamp(item) {
+    const openT = _recentOpenedTs(item);
+    if (openT != null) return openT;
     const raw = item.updatedAt || item.createdAt || '';
     if (raw) { const t = new Date(raw).getTime(); if (!isNaN(t)) return t; }
     if (item.dateCreated) {
@@ -28424,6 +28455,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       return;
     }
 
+    // The single workbook you opened most recently (device-local) gets a dot,
+    // so when its whole client section jumps to the top you can see which of
+    // that client's workbooks you were actually in.
+    let _lastOpenedId = null, _lastOpenedTs = -1;
+    shown.forEach(g => g.items.forEach(x => {
+      const t = _recentOpenedTs(x.it);
+      if (t != null && t > _lastOpenedTs) { _lastOpenedTs = t; _lastOpenedId = x.it.id; }
+    }));
+
     // One white section-card per client; its workbooks as separated rows.
     const cardsHtml = shown.map(g => {
       const encName = encodeURIComponent(g.name).replace(/'/g, '%27');
@@ -28435,8 +28475,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const rows = g.items.map(x => {
         const it = x.it, st = x.st;
         const dot = st.hollow ? `border:2px solid ${st.dot};` : `background:${st.dot};`;
-        return `<div class="rc-wb-row" onclick="location.hash='#/client/${encName}/workbook/${it.id}'" title="Open ${esc(it.product || 'workbook')}">
-            <span class="rc-wb-name-cell"><span class="rc-wb-pill">${esc(it.product || 'Untitled')}<svg class="rc-wb-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span></span>
+        const lastOpened = (it.id === _lastOpenedId)
+          ? `<span class="rc-open-dot" title="You opened this most recently"></span>`
+          : '';
+        return `<div class="rc-wb-row${lastOpened ? ' is-last-opened' : ''}" onclick="location.hash='#/client/${encName}/workbook/${it.id}'" title="Open ${esc(it.product || 'workbook')}">
+            <span class="rc-wb-name-cell">${lastOpened}<span class="rc-wb-pill">${esc(it.product || 'Untitled')}<svg class="rc-wb-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span></span>
             <span class="rc-pill" style="background:${st.bg};color:${st.fg};"><span class="rc-dot" style="${dot}"></span>${esc(st.label)}</span>
             <span class="rc-row-date">${esc(_recentWbDateLabel(it))}</span>
             <span onclick="event.stopPropagation();" style="flex:0 0 auto;"><button class="action-icon-btn" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Actions">⋮</button><div class="action-menu">${_wbActionMenuItems(g.name, it.id)}</div></span>
@@ -39506,7 +39549,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Render status bar from client data
     const items = clientData[clientName] || [];
     const item = items.find(i => i.id === parseInt(workbookId));
-    if (item) renderStatusBar(item.flow);
+    if (item) {
+      renderStatusBar(item.flow);
+      // Record this open so the workbook bumps to the top of Recent Workbooks.
+      try { _markWorkbookOpened(item.id); } catch (e) {}
+    }
     // Sync the Watchers count badge with whatever's saved on this workbook
     if (typeof _updateWatchersCountBadge === 'function') _updateWatchersCountBadge();
 
