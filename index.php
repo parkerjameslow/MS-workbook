@@ -6797,6 +6797,19 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .rc-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; box-sizing: border-box; }
     .rc-updated { width: 110px; font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+    /* Recent Workbooks v2 — one white section-card per client, workbook rows
+       inside separated by a hairline (matches the Commissions card language). */
+    .rc-sec-head { padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+    .rc-sec-count { margin-left: auto; background: var(--surface2); color: var(--text-muted); font-size: 11px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; flex: 0 0 auto; }
+    .rc-wb-row { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--border); cursor: pointer; transition: background 0.12s; }
+    .rc-wb-row:hover { background: var(--surface2); }
+    .rc-wb-row:hover .rc-wb-pill { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .rc-wb-row:hover .rc-wb-arrow { opacity: 1; transform: translateX(2px); }
+    .rc-wb-name-cell { flex: 1 1 auto; min-width: 0; }
+    .rc-row-date { flex: 0 0 auto; width: 96px; text-align: right; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    @media (max-width: 640px) {
+      .rc-row-date { display: none; }
+    }
     @media (max-width: 640px) {
       .recent-table th.rc-updated, .recent-table td.rc-updated { display: none; }
       .rc-client { width: 40%; }
@@ -12305,15 +12318,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
      Workbooks" left-nav card.
 ══════════════════════════════════════════════════════════════════════ -->
 <div id="view-recent" class="view">
-  <main class="container" style="max-width:none; padding:0 16px 16px;">
-    <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:14px 0 14px;">
-      <h1 style="font-size:24px; font-weight:800; color:var(--text); margin:0;">Recent Workbooks</h1>
+  <main class="container">
+    <div class="dash-toolbar">
       <div id="recent-range" class="recent-range">
         <button type="button" class="recent-range-btn" data-days="7"  onclick="setRecentRange(7)">1 week</button>
         <button type="button" class="recent-range-btn" data-days="14" onclick="setRecentRange(14)">2 weeks</button>
         <button type="button" class="recent-range-btn" data-days="30" onclick="setRecentRange(30)">30 days</button>
       </div>
-      <div id="recent-status-filters" class="recent-filters"></div>
+      <div id="recent-status-filters" class="recent-filters" style="margin-left:auto;"></div>
     </div>
     <div id="recent-content"></div>
   </main>
@@ -28412,29 +28424,28 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       return;
     }
 
-    const bodyRows = shown.map(g => {
+    // One white section-card per client; its workbooks as separated rows.
+    const cardsHtml = shown.map(g => {
       const encName = encodeURIComponent(g.name).replace(/'/g, '%27');
-      const jsName = String(g.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-      return g.items.map((x, i) => {
-        const it = x.it, st = x.st, first = i === 0;
-        const clientCell = first
-          ? `<span class="rc-avatar" onclick="event.stopPropagation(); location.hash='#/client/${encName}'">${(typeof clientAvatarHTML === 'function') ? clientAvatarHTML(g.name, 26) : ''}</span><span class="rc-client-name" onclick="event.stopPropagation(); location.hash='#/client/${encName}'">${esc(g.name)}</span>`
-          : '';
+      const header = `<div class="rc-sec-head">
+          <span class="rc-avatar" onclick="event.stopPropagation(); location.hash='#/client/${encName}'">${(typeof clientAvatarHTML === 'function') ? clientAvatarHTML(g.name, 28) : ''}</span>
+          <span class="rc-client-name" onclick="event.stopPropagation(); location.hash='#/client/${encName}'">${esc(g.name)}</span>
+          <span class="rc-sec-count">${g.items.length} workbook${g.items.length === 1 ? '' : 's'}</span>
+        </div>`;
+      const rows = g.items.map(x => {
+        const it = x.it, st = x.st;
         const dot = st.hollow ? `border:2px solid ${st.dot};` : `background:${st.dot};`;
-        return `<tr class="recent-row${first ? ' is-group-start' : ''}" onclick="location.hash='#/client/${encName}/workbook/${it.id}'" title="Open ${esc(it.product || 'workbook')}">
-          <td class="rc-client">${clientCell}</td>
-          <td class="rc-wb"><span class="rc-wb-pill">${esc(it.product || 'Untitled')}<svg class="rc-wb-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span></td>
-          <td class="rc-status"><span class="rc-pill" style="background:${st.bg};color:${st.fg};"><span class="rc-dot" style="${dot}"></span>${esc(st.label)}</span></td>
-          <td class="rc-updated">${esc(_recentWbDateLabel(it))}</td>
-          <td class="rc-actions" onclick="event.stopPropagation();" style="text-align:right; white-space:nowrap;"><button class="action-icon-btn" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Actions">⋮</button><div class="action-menu">${_wbActionMenuItems(g.name, it.id)}</div></td>
-        </tr>`;
+        return `<div class="rc-wb-row" onclick="location.hash='#/client/${encName}/workbook/${it.id}'" title="Open ${esc(it.product || 'workbook')}">
+            <span class="rc-wb-name-cell"><span class="rc-wb-pill">${esc(it.product || 'Untitled')}<svg class="rc-wb-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span></span>
+            <span class="rc-pill" style="background:${st.bg};color:${st.fg};"><span class="rc-dot" style="${dot}"></span>${esc(st.label)}</span>
+            <span class="rc-row-date">${esc(_recentWbDateLabel(it))}</span>
+            <span onclick="event.stopPropagation();" style="flex:0 0 auto;"><button class="action-icon-btn" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Actions">⋮</button><div class="action-menu">${_wbActionMenuItems(g.name, it.id)}</div></span>
+          </div>`;
       }).join('');
+      return `<div class="section-card" style="margin-bottom:16px;">${header}${rows}</div>`;
     }).join('');
 
-    host.innerHTML = `<div class="recent-table-wrap"><table class="recent-table">
-      <thead><tr><th class="rc-client">Client</th><th class="rc-wb">Workbook</th><th class="rc-status">Status</th><th class="rc-updated">Updated</th><th class="rc-actions"></th></tr></thead>
-      <tbody>${bodyRows}</tbody>
-    </table></div>`;
+    host.innerHTML = cardsHtml;
   }
 
   // ── Billings / QuickBooks Online ──────────────────────────────────────
