@@ -6831,6 +6831,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       z-index: 0;
     }
     #view-crm > .container, #view-pipeline > .container { position: relative; z-index: 1; }
+    /* Pipeline board sits a step darker than the app bg so the white cards
+       pop against it. Also tint the logo-watermark fade (shared rule above is
+       white) to the same gray so it mutes the logo without washing the board
+       back to white. Pipeline only — the CRM board keeps its white fade. */
+    #view-pipeline { background-color: #e4e7ef; }
+    #view-pipeline::before { background: linear-gradient(180deg, rgba(228,231,239,0.70) 0%, rgba(228,231,239,0.86) 100%); }
     /* Pipeline cards — workbook cards, lighter than CRM lead cards so
        they read as "records" not "leads". Reuse the crm-card layout. */
     .pl-card { cursor: pointer; position: relative; }
