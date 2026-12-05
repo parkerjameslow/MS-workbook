@@ -11219,10 +11219,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <!-- RFQ cards — individual compact cards (same feel as Waiting for
          client). The bulk-select toolbar replaces the old table header. -->
     <div class="dash-toolbar">
-      <label style="display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; cursor:pointer; user-select:none;">
-        <input type="checkbox" id="rfq-queue-head-cb" onchange="toggleAllRfqQueue(this.checked)" title="Select all" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
-        Select all
-      </label>
       <div id="rfq-queue-bulk-bar" style="display:none; align-items:center; gap:10px; margin-left:auto;">
         <strong style="font-size:13px; color:var(--accent);"><span id="rfq-queue-bulk-count">0</span> selected</strong>
         <button class="btn btn-ghost" style="font-size:12px; padding:6px 12px;" onclick="clearRfqQueueSelection()">Clear</button>
@@ -11296,13 +11292,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     </div>
 
     <!-- Review cards — individual compact cards (same feel as Waiting for
-         client). The bulk-select toolbar replaces the old table header. -->
-    <div class="dash-toolbar">
-      <label style="display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); font-weight:600; cursor:pointer; user-select:none;">
-        <input type="checkbox" id="review-head-cb" onchange="toggleAllReview(this.checked)" title="Select all" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
-        Select all
-      </label>
-    </div>
+         client). Select-all removed per request; the bulk bar above still
+         appears once per-card checkboxes are ticked. -->
+    <div class="dash-toolbar"></div>
     <div id="review-content"></div>
     <div id="review-empty" style="display:none; padding:60px 20px; text-align:center;">
       <div style="font-size:16px; font-weight:600; color:var(--text); margin-bottom:8px;">No workbooks awaiting review</div>
