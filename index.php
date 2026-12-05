@@ -7120,6 +7120,110 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pl-card-karen .pl-eta-date, .pl-card-karen .pl-total-lbl, .pl-card-karen .pl-panel-lbl, .pl-card-karen .pl-eta-lbl, .pl-card-karen .pl-ext-lbl, .pl-card-karen .pl-foot-unassigned, .pl-card-karen .pl-wb-name { color: #7c2d12 !important; }
     .pl-card-karen .pl-total-val { color: #166534; }
     .pl-card-karen .pl-foot { border-top-color: rgba(124,45,18,0.18); }
+    /* ── White-card pipeline (new design language) ────────────────────────
+       Flips every non-Karen pipeline card from the old dark surface to the
+       white section-card look (surface + border + soft shadow, dark text).
+       Scoped to #view-pipeline .pl-card:not(.pl-card-karen) so the Karen
+       peach highlight and the separate CRM lead board are untouched. Comes
+       after the dark rules above, so it wins on source order + specificity. */
+    #view-pipeline .pl-card:not(.pl-card-karen) {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+    #view-pipeline .pl-card:not(.pl-card-karen):hover {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+      box-shadow: 0 6px 18px rgba(0,0,0,0.10); transform: translateY(-1px);
+    }
+    /* Title + value text */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-card-title { color: var(--text); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-card-sub,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-entity .pl-card-sub,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-lock-hint { color: var(--text-muted); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-card-val,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-total-val,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-inline-total { color: var(--success); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-ext-val { color: var(--text); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-total-lbl,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-ext-lbl,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-ext-inline,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-panel-lbl,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-eta-lbl,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-wb-grp,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-leadbar-tag,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-wb-caret,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-foot-unassigned { color: var(--text-muted); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-eta-date,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-etapill .pl-eta-d,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-wb-name { color: var(--text); }
+    /* Default stage-age badge (warn/old keep their amber/red escalation) */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-stage-age:not(.age-warn):not(.age-old) {
+      background: var(--surface2); color: var(--text-muted); border-color: var(--border);
+    }
+    /* Dividers, separators, inset panels, bars → light tokens */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-ident-sep,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-total-sep,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-etapill .pl-eta-bar { background: var(--border); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-children { border-top-color: var(--border); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-title-sep,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-progress,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-leadbar-track { background: var(--surface2); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-panel,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-etapill {
+      background: var(--surface2); border-color: var(--border);
+    }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-task-panel:hover,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-etapill.pl-eta-click:hover {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-wb-row:hover { background: var(--surface2); }
+    /* Chips, toggles, badges */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-client-chip,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-wb-toggle,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-sample-badge {
+      background: var(--surface2); border-color: var(--border); color: var(--text);
+    }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-wb-toggle:hover,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-sample-badge:hover { background: var(--border); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-client-more { color: var(--text-muted); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-wb-ic { color: var(--accent); }
+    /* Dashed "+" assign affordances + footer */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-assign-plus,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-assign-btn {
+      border-color: var(--border); color: var(--text-muted);
+    }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-foot { border-top-color: var(--border); }
+    /* Hover ⋮ options button → light control instead of the dark chip */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-card-menu-btn {
+      background: var(--surface); color: var(--text-muted); border-color: var(--border);
+    }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-card-menu-btn:hover {
+      background: var(--surface2); border-color: var(--accent); color: var(--accent);
+    }
+    /* Drill-down toggle + child pills */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-drill-toggle { color: var(--accent); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-drill-toggle:hover { color: var(--accent); }
+    /* Tracking / ETA status pills — darken text so they read on white
+       (mirrors the Karen light-card treatment). */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-track-pending,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-eta-mid.pl-track-pending {
+      background: rgba(148,163,184,0.16); color: #475569; border-color: rgba(148,163,184,0.32); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-track-in_transit,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-eta-mid.pl-track-in_transit {
+      background: rgba(99,102,241,0.12); color: #4338ca; border-color: rgba(99,102,241,0.30); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-track-delivered,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-eta-mid.pl-track-delivered {
+      background: rgba(22,163,74,0.14); color: #15803d; border-color: rgba(22,163,74,0.32); }
+    /* Task pill */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-task-pending {
+      background: var(--surface2); color: var(--text-muted); border-color: var(--border); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-task-done {
+      background: rgba(22,163,74,0.12); color: var(--success); border-color: rgba(22,163,74,0.32); }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-task-line.pl-task-pending { color: #b45309; }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-task-line.pl-task-done { color: var(--success); }
+    /* Production ETA pill (order cards) → readable blue on white */
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-prodeta-lbl,
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-prodeta-lead { color: #4338ca; }
+    #view-pipeline .pl-card:not(.pl-card-karen) .pl-prodeta-date { color: #1e3a8a; }
     /* ── Sleek pipeline card modal ──────────────────────────────────────── */
     .plcm-modal { display: flex; flex-direction: row; }
     .plcm-main { flex: 1 1 680px; min-width: 340px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--surface); }
