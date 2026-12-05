@@ -11246,12 +11246,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 <!-- ═══ VIEW: WAITING FOR CLIENT — quotes sent, awaiting client approval ═══ -->
 <div id="view-waiting-client" class="view">
   <main class="container">
-    <div class="dash-toolbar">
-      <div style="margin-left:auto; position:relative; align-self:center;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); pointer-events:none;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="waiting-client-search" type="text" placeholder="Search product or client" oninput="_filterWaitingClient(this.value)" style="width:230px; max-width:60vw; padding:9px 12px 9px 34px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text); font-size:13px; outline:none;">
-      </div>
-    </div>
+    <div class="dash-toolbar"></div>
     <div id="waiting-client-content"></div>
   </main>
 </div>
