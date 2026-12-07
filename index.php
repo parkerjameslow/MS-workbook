@@ -13195,6 +13195,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <div id="order-detail-order-name" style="font-size:30px; font-weight:800; color:var(--text); line-height:1.1;"></div>
         <span id="order-detail-order-name-pencil"></span>
         <span id="order-detail-art-btn" style="margin-left:4px;"></span>
+        <!-- Notify status pill (✓ Notified / ⚑ Changes Requested) — lives up
+             here next to the title/art button; populated by the notify render
+             block (getElementById 'notify-status-pill'). -->
+        <span id="notify-status-pill" style="display:none;"></span>
       </div>
       <div id="order-detail-client-name" style="font-size:14px; font-weight:600; color:var(--text-muted); margin:3px 0 8px;"></div>
       <!-- Gross order total (Σ client sale) surfaced at the very top so the
@@ -13264,7 +13268,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
              wrap the second line aligns under the first button, not under PO#. -->
         <div class="order-detail-action-group" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; flex:1 1 0; min-width:0;">
         <div id="notify-status-wrap" style="display:flex; align-items:center; gap:8px;">
-          <span id="notify-status-pill" style="display:none;"></span>
           <button id="btn-notify-order" onclick="openNotifyModal('order_status')"
             class="btn btn-ghost" style="display:inline-flex; align-items:center; gap:5px; font-size:12px; border-color:var(--accent); color:var(--accent);"
             title="Send status notification to client">
