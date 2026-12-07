@@ -8639,7 +8639,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       font-size: 14px; font-weight: 500; padding: 5px 10px;
       border: 1px solid var(--border); border-radius: 6px;
       background: var(--surface2); color: var(--text);
-      outline: none; min-width: 140px;
+      outline: none; width: 84px; min-width: 0;
       transition: border-color 0.15s, background 0.15s;
       font-family: inherit;
     }
@@ -11330,9 +11330,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <strong style="font-size:13px; color:var(--accent);"><span id="samples-bulk-count">0 samples</span> selected</strong>
       <button class="btn btn-ghost" style="font-size:12px;" onclick="deselectAllSamples()">Deselect all</button>
       <span style="margin-left:auto; display:flex; gap:8px;">
-        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="openSamplesToRfqPrompt()">→ Move to RFQ</button>
-        <button class="btn btn-ghost" style="font-size:12px; border-color:rgba(162,28,175,0.45); color:#a21caf;" onclick="openSamplesToWaitingPrompt()">→ Waiting for Client</button>
-        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="openSamplesToOrdersPrompt()">→ Move to Orders</button>
+        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="openSamplesToRfqPrompt()">Move to RFQ</button>
+        <button class="btn btn-ghost" style="font-size:12px; border-color:rgba(162,28,175,0.45); color:#a21caf;" onclick="openSamplesToWaitingPrompt()">Waiting for Client</button>
+        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="openSamplesToOrdersPrompt()">Move to Orders</button>
         <button class="btn btn-primary" style="font-size:12px;" onclick="openCreateSampleShipmentModal()">+ Create Shipment</button>
       </span>
     </div>
@@ -11404,9 +11404,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <strong style="font-size:13px; color:var(--accent);"><span id="unstaged-bulk-count">0 workbooks</span> selected</strong>
       <button class="btn btn-ghost" style="font-size:12px;" onclick="deselectAllUnstaged()">Deselect all</button>
       <span style="margin-left:auto; display:flex; gap:8px;">
-        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="_doUnstagedBulkMove('rfq')">→ Move to RFQ</button>
-        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="_doUnstagedBulkMove('samples')">→ Move to Samples</button>
-        <button class="btn btn-primary" style="font-size:12px;" onclick="_doUnstagedBulkMove('orders')">→ Move to Orders</button>
+        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="_doUnstagedBulkMove('rfq')">Move to RFQ</button>
+        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="_doUnstagedBulkMove('samples')">Move to Samples</button>
+        <button class="btn btn-primary" style="font-size:12px;" onclick="_doUnstagedBulkMove('orders')">Move to Orders</button>
       </span>
     </div>
     <div id="unstaged-content"></div>
@@ -11423,7 +11423,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <strong style="font-size:13px; color:var(--accent);"><span id="review-bulk-count">0</span> selected</strong>
       <button class="btn btn-ghost" style="font-size:12px;" onclick="deselectAllReview()">Deselect all</button>
       <span style="margin-left:auto; display:flex; gap:8px;">
-        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="openReviewToSamplesPrompt()">→ Move to Samples</button>
+        <button class="btn btn-ghost" style="font-size:12px; border-color:var(--accent); color:var(--accent);" onclick="openReviewToSamplesPrompt()">Move to Samples</button>
       </span>
     </div>
 
@@ -13248,24 +13248,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           <input type="text" id="order-detail-invoice" placeholder="-"
                  oninput="onOrderInvoiceChange()" autocomplete="off"
                  data-1p-ignore="true" data-lpignore="true" />
+          <!-- PO # sits right after INV — both are short identifier fields. -->
+          <label style="margin-left:6px; font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted);">PO #</label>
+          <input type="text" id="order-detail-po" placeholder="PO number…"
+            style="height:30px; padding:0 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface2); color:var(--text); font-size:13px; font-family:inherit; outline:none; width:140px;"
+            oninput="onOrderPoChange()" />
         </div>
       </div>
       <div class="order-detail-controls">
-        <div style="display:flex; align-items:center; gap:6px;">
-          <label style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted);">PO #</label>
-          <input type="text" id="order-detail-po" placeholder="PO number…"
-            style="height:34px; padding:0 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); color:var(--text); font-size:13px; font-family:inherit; outline:none; width:140px;"
-            oninput="onOrderPoChange()" />
-        </div>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <label style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted);">Deposit %</label>
-          <input type="number" id="order-detail-deposit-pct" min="0" max="100" step="1"
-            style="height:34px; padding:0 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); color:var(--text); font-size:13px; font-family:inherit; outline:none; width:70px;"
-            oninput="onOrderDepositPctChange()" />
-        </div>
-        <!-- Action buttons live in their own wrapping group that stays on the
-             same row as the PO#/Deposit% fields (flex:1 1 auto), so when they
-             wrap the second line aligns under the first button, not under PO#. -->
+        <!-- Action buttons live in their own wrapping group; overflow wraps
+             aligned under the first button (flex:1 1 0). -->
         <div class="order-detail-action-group" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; flex:1 1 0; min-width:0;">
         <div id="notify-status-wrap" style="display:flex; align-items:center; gap:8px;">
           <button id="btn-notify-order" onclick="openNotifyModal('order_status')"
@@ -13323,6 +13315,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <div class="section-card" style="margin-bottom:16px;" id="order-deposit-card">
       <div class="section-header">
         <span class="section-title">Client Payment Tracking</span>
+        <!-- Deposit % drives the deposit-due split; it lives in this header
+             now since it's a payment-tracking input, not an order identifier. -->
+        <div style="display:flex; align-items:center; gap:6px; margin-left:auto;">
+          <label style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted);">Deposit %</label>
+          <input type="number" id="order-detail-deposit-pct" min="0" max="100" step="1"
+            style="height:32px; padding:0 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; font-family:inherit; outline:none; width:70px;"
+            oninput="onOrderDepositPctChange()" />
+        </div>
       </div>
       <div class="section-body">
         <div id="order-deposit-rows"></div>
@@ -13782,8 +13782,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <ul id="client-wb-bulk-modal-list" style="list-style:none; padding:0; margin:0; overflow-y:auto; flex:1 1 auto; font-size:13px;"></ul>
     <div class="modal-actions" style="margin-top:16px; flex-shrink:0; gap:10px;">
       <button type="button" class="btn btn-ghost" onclick="closeClientWbBulkModal()">Cancel</button>
-      <button type="button" class="btn btn-ghost" onclick="_doClientWbBulk('samples')" style="border-color:var(--accent); color:var(--accent);">→ Samples</button>
-      <button type="button" class="btn btn-primary" onclick="_doClientWbBulk('rfq')">→ RFQ</button>
+      <button type="button" class="btn btn-ghost" onclick="_doClientWbBulk('samples')" style="border-color:var(--accent); color:var(--accent);">Samples</button>
+      <button type="button" class="btn btn-primary" onclick="_doClientWbBulk('rfq')">RFQ</button>
     </div>
   </div>
 </div>
@@ -13796,7 +13796,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <ul id="samples-rfq-modal-list" style="list-style:none; padding:0; margin:0; overflow-y:auto; flex:1 1 auto; font-size:13px;"></ul>
     <div class="modal-actions" style="margin-top:16px; flex-shrink:0; gap:10px;">
       <button type="button" class="btn btn-ghost" onclick="closeSamplesToRfqModal()">Cancel</button>
-      <button type="button" class="btn btn-primary" onclick="_doSamplesToRfq()">→ Move to RFQ</button>
+      <button type="button" class="btn btn-primary" onclick="_doSamplesToRfq()">Move to RFQ</button>
     </div>
   </div>
 </div>
@@ -13902,7 +13902,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <button type="button" class="btn btn-ghost" onclick="closePipelineOrderPrompt()">Cancel</button>
       <button type="button" class="btn btn-ghost" onclick="_plOrderPromptGoWorkbook()">Open workbook</button>
       <button type="button" class="btn btn-ghost" onclick="_plOrderPromptGoOrders()">Go to Orders</button>
-      <button type="button" class="btn btn-primary" onclick="_plOrderPromptCreate()">Create new order → In Production</button>
+      <button type="button" class="btn btn-primary" onclick="_plOrderPromptCreate()">Create new order in Production</button>
     </div>
   </div>
 </div>
@@ -13960,7 +13960,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <ul id="samples-orders-modal-list" style="list-style:none; padding:0; margin:0; overflow-y:auto; flex:1 1 auto; font-size:13px;"></ul>
     <div class="modal-actions" style="margin-top:16px; flex-shrink:0; gap:10px;">
       <button type="button" class="btn btn-ghost" onclick="closeSamplesToOrdersModal()">Cancel</button>
-      <button type="button" class="btn btn-primary" onclick="_doSamplesToOrders()">→ Move to Orders</button>
+      <button type="button" class="btn btn-primary" onclick="_doSamplesToOrders()">Move to Orders</button>
     </div>
   </div>
 </div>
@@ -13973,7 +13973,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <ul id="samples-waiting-modal-list" style="list-style:none; padding:0; margin:0; overflow-y:auto; flex:1 1 auto; font-size:13px;"></ul>
     <div class="modal-actions" style="margin-top:16px; flex-shrink:0; gap:10px;">
       <button type="button" class="btn btn-ghost" onclick="closeSamplesToWaitingModal()">Cancel</button>
-      <button type="button" class="btn btn-primary" onclick="_doSamplesToWaitingClient()">→ Waiting for Client</button>
+      <button type="button" class="btn btn-primary" onclick="_doSamplesToWaitingClient()">Waiting for Client</button>
     </div>
   </div>
 </div>
@@ -13986,7 +13986,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     <ul id="review-samples-modal-list" style="list-style:none; padding:0; margin:0; overflow-y:auto; flex:1 1 auto; font-size:13px;"></ul>
     <div class="modal-actions" style="margin-top:16px; flex-shrink:0; gap:10px;">
       <button type="button" class="btn btn-ghost" onclick="closeReviewToSamplesModal()">Cancel</button>
-      <button type="button" class="btn btn-primary" onclick="_doReviewToSamples()">→ Move to Samples</button>
+      <button type="button" class="btn btn-primary" onclick="_doReviewToSamples()">Move to Samples</button>
     </div>
   </div>
 </div>
@@ -35178,7 +35178,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       const href = `#/client/${encodeURIComponent(client)}/workbook/${hit.id}`;
       warn.innerHTML = `⚠ <strong>${esc(name)}</strong> already exists for ${esc(client)}. `
-        + `<a href="${href}" onclick="document.getElementById('duplicate-modal')&&document.getElementById('duplicate-modal').remove()" style="display:inline-flex;align-items:center;gap:4px;background:#b45309;color:#fff;border-radius:20px;padding:2px 11px;font-size:12px;font-weight:700;text-decoration:none;margin:0 2px;">Open existing →</a>`
+        + `<a href="${href}" onclick="document.getElementById('duplicate-modal')&&document.getElementById('duplicate-modal').remove()" style="display:inline-flex;align-items:center;gap:4px;background:#b45309;color:#fff;border-radius:20px;padding:2px 11px;font-size:12px;font-weight:700;text-decoration:none;margin:0 2px;">Open existing</a>`
         + ` Give the copy a different name to create a separate workbook.`;
       warn.style.display = 'block';
     } else {
@@ -47450,8 +47450,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               const order = orderData[e.orderId];
               if (!order) return '';
               const lbl = orderEntries.length > 1
-                ? `← ${order.clientName} – ${order.name}`
-                : '← Move to Production';
+                ? `${order.clientName} – ${order.name}`
+                : 'Move to Production';
               return `<button onclick="event.stopPropagation(); moveOrderBackToProduction(${e.orderId})"
                 title="Move ${(order.clientName || '').replace(/"/g,'&quot;')} – ${(order.name || '').replace(/"/g,'&quot;')} back to In Production"
                 style="width:100%; padding:7px 10px; border-radius:8px; background:rgba(107,147,255,0.10); color:var(--accent); border:1px solid var(--accent); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${lbl}</button>`;
@@ -48476,7 +48476,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <button onclick="event.stopPropagation(); moveOrderBackToProduction(${entry.orderId})"
                     style="padding:6px 10px; border-radius:8px; background:rgba(107,147,255,0.10); color:var(--accent); border:1px solid var(--accent); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit; white-space:nowrap;"
                     title="Move the entire order back to In Production (removes all of its entries from every shipment)">
-              ← Move to Production
+              Move to Production
             </button>
             <button class="ship-wb-remove" onclick="event.stopPropagation(); removeOrderFromShipment(${idx})" title="Remove this entry from the shipment">×</button>
           </div>
@@ -59235,14 +59235,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (inShipment) {
       lane = 'In a Shipment'; laneBg = '#dbeafe'; laneFg = '#1d4ed8'; laneBd = '#bfdbfe';
       buttons = `<button onclick="moveOrderBackToProduction('${_currentOrderId}')"
-                         style="padding:7px 12px; border-radius:8px; background:rgba(107,147,255,0.10); color:var(--accent); border:1px solid var(--accent); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit;">← Move to Production</button>`;
+                         style="padding:7px 12px; border-radius:8px; background:rgba(107,147,255,0.10); color:var(--accent); border:1px solid var(--accent); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit;">Move to Production</button>`;
     } else if (o.notifiedAt) {
       lane = 'In Production'; laneBg = '#fef3c7'; laneFg = '#a16207'; laneBd = '#fde68a';
       buttons = `
         <button onclick="openPickShipmentForOrder('${_currentOrderId}')"
                 style="padding:7px 12px; border-radius:8px; background:var(--accent); color:#fff; border:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit;">+ Add to Shipment</button>
         <button onclick="moveOrderBackToOrders('${_currentOrderId}')"
-                style="padding:7px 12px; border-radius:8px; background:transparent; color:var(--text-muted); border:1px solid var(--border); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit;">← Move to Orders</button>`;
+                style="padding:7px 12px; border-radius:8px; background:transparent; color:var(--text-muted); border:1px solid var(--border); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; font-family:inherit;">Move to Orders</button>`;
     } else {
       lane = 'In Orders Queue'; laneBg = '#eef2ff'; laneFg = '#4f46e5'; laneBd = '#c7d2fe';
       const _bothReviewed = !!o.reviewKaren && !!o.reviewJackson;
