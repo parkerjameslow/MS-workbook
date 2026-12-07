@@ -9319,6 +9319,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           <span>Notify Client</span>
         </button>
       </div>
+      <button id="btn-send-karen" onclick="sendWorkbookToKaren(currentClient, currentWorkbookId)" class="wb-watchers-btn" title="Send this workbook to Karen's queue">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+        <span>Send to Karen</span>
+      </button>
       <button id="btn-watchers" onclick="openWatchersModal()" class="wb-watchers-btn" title="Manage milestone watchers">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
         <span>Watchers</span>
@@ -12089,6 +12093,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           <label style="font-size:11px; font-weight:600; text-transform:uppercase; color:#34d399;">Delivered On</label>
           <input type="date" id="ship-detail-delivered" style="height:34px; padding:0 10px; border:1px solid rgba(52,211,153,0.4); border-radius:var(--radius-sm); background:rgba(52,211,153,0.08); color:var(--text); font-size:13px; font-family:inherit; outline:none;" oninput="onShipmentDateChange()" />
         </div>
+        <button class="btn btn-ghost" onclick="sendShipmentToKaren(_currentShipmentId)" title="Send this shipment to Karen's queue" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+          Send to Karen
+        </button>
         <button class="btn-danger" onclick="deleteShipment(_currentShipmentId)">Delete</button>
       </div>
     </div>
@@ -13279,6 +13287,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <button class="btn btn-ghost" onclick="openOrderDepositSummary(_currentOrderId)" title="Combine every workbook in this order into a client-facing deposit summary — per-workbook invoice totals, the deposit due, and the balance due on delivery" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
           Deposit Summary
+        </button>
+        <button class="btn btn-ghost" onclick="sendOrderToKaren(_currentOrderId)" title="Send this order to Karen's queue" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+          Send to Karen
         </button>
         <button class="btn btn-ghost" onclick="duplicateOrder(_currentOrderId)" title="Clone this entire order — copies every workbook (full detail) and starts a fresh order in the Orders queue, so you can re-run it later and tweak qty/costs" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -22656,6 +22668,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   let _karenLoaded = false;
   let _karenShowResolved = false;
   let _karenSendPending = null; // staged by sendToKaren(), committed by _confirmSendToKaren()
+  const _karenZhCache = {};      // item id → Chinese translation of its note (lazy, in-memory)
+  const _karenZhShown = new Set(); // item ids currently displaying the Chinese translation
   function _karenEsc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function _karenNowIso(){ return new Date().toISOString(); }
   function _karenUser(){ return (typeof getCurrentUser === 'function' ? (getCurrentUser()||'') : ''); }
@@ -22746,6 +22760,29 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const product = it ? (it.product || 'Workbook') : 'Workbook';
     sendToKaren('workbook', product, clientName, `#/client/${encodeURIComponent(clientName)}/workbook/${workbookId}`);
   }
+  // Send an order to Karen by id (used by the order-detail header button).
+  function sendOrderToKaren(orderId){
+    const o = (typeof orderData === 'object' && orderData) ? orderData[parseInt(orderId)] : null;
+    const title = o ? (o.name || 'Order') : 'Order';
+    const sub = o ? (o.clientName || '') : '';
+    sendToKaren('order', title, sub, '#/order/' + orderId);
+  }
+  // Send a shipment to Karen by id (used by the shipment-detail header button).
+  function sendShipmentToKaren(shipmentId){
+    const s = (typeof shipmentData === 'object' && shipmentData) ? shipmentData[parseInt(shipmentId)] : null;
+    const title = s ? (s.name || 'Shipment') : 'Shipment';
+    let sub = '';
+    try {
+      if (s && Array.isArray(s.entries) && typeof orderData === 'object') {
+        const names = s.entries
+          .filter(e => e && e.orderId)
+          .map(e => (orderData[parseInt(e.orderId)] || {}).clientName)
+          .filter(Boolean);
+        sub = Array.from(new Set(names)).join(', ');
+      }
+    } catch(_){}
+    sendToKaren('shipment', title, sub, '#/shipment/' + shipmentId);
+  }
   async function _confirmSendToKaren(){
     if (!_karenSendPending) return;
     const ta = document.getElementById('karen-send-note');
@@ -22782,8 +22819,49 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     'change-request': { label: 'Change request', bg:'#fff7ed', fg:'#c2410c', border:'#fed7aa' },
     'workbook':       { label: 'Workbook',       bg:'#eef2ff', fg:'#4338ca', border:'#c7d2fe' },
     'order':          { label: 'Order',          bg:'#eef2ff', fg:'#4338ca', border:'#c7d2fe' },
+    'shipment':       { label: 'Shipment',       bg:'#ecfeff', fg:'#0e7490', border:'#a5f3fc' },
     'note':           { label: 'Note',           bg:'#f1f5f9', fg:'#475569', border:'#e2e8f0' }
   };
+  // Toggle a note between its original text and a Simplified-Chinese translation
+  // (for Karen). Translates on first request via the existing ai_text_action
+  // Claude proxy, then caches so repeat toggles are instant.
+  async function _karenToggleTranslate(id, btn){
+    const el = document.getElementById('karen-note-' + id);
+    const it = _karenQueue.find(x => x.id === id);
+    if (!el || !it) return;
+    if (_karenZhShown.has(id)){                 // currently Chinese → back to original
+      _karenZhShown.delete(id);
+      el.textContent = it.note;
+      if (btn) btn.textContent = '中文';
+      return;
+    }
+    if (_karenZhCache[id]){                      // cached → show instantly
+      _karenZhShown.add(id);
+      el.textContent = _karenZhCache[id];
+      if (btn) btn.textContent = 'English';
+      return;
+    }
+    if (btn){ btn.disabled = true; btn.textContent = '翻译中…'; }
+    try {
+      const r = await apiCall('ai_text_action', {
+        action: 'custom',
+        prompt: 'Translate the following text into Simplified Chinese (简体中文) for a factory contact in China. Keep product names, SKUs, measurements, and numbers unchanged. Return only the translation, no notes.',
+        text: it.note
+      });
+      if (r && r.success && r.text){
+        _karenZhCache[id] = r.text;
+        _karenZhShown.add(id);
+        el.textContent = r.text;
+        if (btn){ btn.disabled = false; btn.textContent = 'English'; }
+      } else {
+        if (btn){ btn.disabled = false; btn.textContent = '中文'; }
+        if (typeof showToast === 'function') showToast((r && r.error) ? ('Translation failed: ' + r.error) : 'Translation failed.', 'error');
+      }
+    } catch(e){
+      if (btn){ btn.disabled = false; btn.textContent = '中文'; }
+      if (typeof showToast === 'function') showToast('Translation failed (network).', 'error');
+    }
+  }
   function _karenCardHtml(it){
     const km = _KAREN_KIND_META[it.kind] || _KAREN_KIND_META.note;
     const when = (()=>{ const t = new Date(it.addedAt).getTime(); if (isNaN(t)) return ''; const d = Math.floor((Date.now()-t)/86400000); return d<=0?'today':(d===1?'1 day ago':d+' days ago'); })();
@@ -22798,7 +22876,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             <span style="font-size:15px; font-weight:800; color:var(--text);">${_karenEsc(it.title||'(untitled)')}</span>
           </div>
           ${it.sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${_karenEsc(it.sub)}</div>` : ''}
-          ${it.note ? `<div style="font-size:13px; color:var(--text); margin-top:9px; padding:9px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; white-space:pre-wrap;">${_karenEsc(it.note)}</div>` : ''}
+          ${it.note ? (()=>{ const zh = _karenZhShown.has(it.id) && _karenZhCache[it.id]; const txt = zh ? _karenZhCache[it.id] : it.note; return `<div style="margin-top:9px;">
+            <div id="karen-note-${it.id}" style="font-size:13px; color:var(--text); padding:9px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; white-space:pre-wrap;">${_karenEsc(txt)}</div>
+            <button type="button" class="sc2-btn" style="margin-top:6px; padding:4px 10px; font-size:11px;" onclick="event.stopPropagation(); _karenToggleTranslate('${it.id}', this)" title="Toggle Chinese translation for Karen">${zh ? 'English' : '中文'}</button>
+          </div>`; })() : ''}
           <div style="font-size:11px; color:var(--text-muted); margin-top:8px;">${by}${when}${it.done && it.doneBy ? ` · resolved by ${_karenEsc(it.doneBy)}` : ''}</div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex:0 0 auto; flex-wrap:wrap; justify-content:flex-end;">
@@ -57937,16 +58018,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _plCardMenuCid = cid; _plCardMenuEv = ev;
     const items = [];
     if (c.kind === 'wb') {
-      items.push(['open', 'Open workbook'], ['move', 'Move to stage…'], ['karen', 'Send to Karen'], ['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive workbook']);
+      items.push(['open', 'Open workbook'], ['move', 'Move to stage…'], ['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive workbook']);
     } else if (c.kind === 'order') {
       items.push(['open', 'Open order'], ['rename', 'Rename'], ['done', _entityIsDone('order', c.id) ? '✓ Unmark DONE' : 'Mark DONE']);
       if (c.stage === 'orders')     items.push(['toProduction', 'Move to In Production']);
       if (c.stage === 'production') items.push(['toShipments', 'Move to Shipments…'], ['toOrders', 'Back to Pre-Production']);
       items.push(['sep', ''], ['backDesign', 'Send back to Design'], ['backRfq', 'Send back to RFQ']);
-      items.push(['karen', 'Send to Karen']);
       items.push(['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive order']);
     } else {
-      items.push(['open', 'Open shipment'], ['rename', 'Rename'], ['done', _entityIsDone('shipment', c.id) ? '✓ Unmark DONE' : 'Mark DONE'], ['karen', 'Send to Karen'], ['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive shipment']);
+      items.push(['open', 'Open shipment'], ['rename', 'Rename'], ['done', _entityIsDone('shipment', c.id) ? '✓ Unmark DONE' : 'Mark DONE'], ['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive shipment']);
     }
     const esc = s => String(s).replace(/</g, '&lt;');
     const menu = document.createElement('div');
@@ -58033,14 +58113,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         case 'details': openPipelineCardModal(cid); break;
         case 'assign':  if (typeof openAssigneePicker === 'function') openAssigneePicker(cid, ev, renderPipelineBoard); break;
         case 'move':    if (typeof openStageMoveModal === 'function') openStageMoveModal(c.clientName, c.workbookId, 'pipeline'); break;
-        case 'karen':
-          if (c.kind === 'wb') sendWorkbookToKaren(c.clientName, c.workbookId);
-          else {
-            const t = c.product || c.name || (c.kind === 'order' ? 'Order' : 'Shipment');
-            const sub = (c.clients && c.clients.length) ? c.clients.join(', ') : (c.clientName || '');
-            sendToKaren(c.kind, t, sub, _plCardHref(c));
-          }
-          break;
         case 'rename':
           if (c.kind === 'order' && typeof renamePipelineOrderCard === 'function') renamePipelineOrderCard(String(c.id));
           else if (c.kind === 'shipment' && typeof renamePipelineShipmentCard === 'function') renamePipelineShipmentCard(String(c.id));
