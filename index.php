@@ -8878,6 +8878,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     </a>
   </div>
 
+  <!-- Karen's queue — everything flagged for Karen to address. Anyone can
+       "Send to Karen" from a workbook / pipeline card; change requests auto-post
+       here. Badge = open item count. -->
+  <div style="padding: 0 10px 8px;">
+    <a id="nav-karen-link" href="#/karen" onclick="event.preventDefault(); location.hash='#/karen'" class="nav-flat-link" style="font-size:12px; font-weight:700; padding:8px 12px; display:flex; align-items:center; gap:8px;">
+      <span>Karen</span>
+      <span id="nav-karen-badge" title="Open items for Karen" style="display:none; margin-left:auto; min-width:18px; text-align:center; font-size:11px; font-weight:800; background:#ef4444; color:#fff; padding:1px 7px; border-radius:999px;"></span>
+    </a>
+  </div>
+
   <!-- (Shipping Calendar moved to the Shipments view header as a button.) -->
 
   <!-- Quick Quote = internal margin calculator. (Client Quotes moved to the
@@ -12621,6 +12631,39 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
      Watchlist + reorder reminders persist in `ms_parker_accounts` /
      `ms_parker_reorders`.
 ══════════════════════════════════════════════════════════════════════ -->
+<div id="view-karen" class="view">
+  <main class="container">
+    <div class="dash-toolbar">
+      <div>
+        <div id="karen-open-count" style="font-size:13px; color:var(--text-muted);"></div>
+      </div>
+      <button type="button" class="btn btn-ghost" style="margin-left:auto; font-size:12px; border:1px solid var(--border);" onclick="_toggleKarenResolved()" id="karen-resolved-toggle">Show resolved</button>
+    </div>
+    <div id="karen-content"></div>
+    <div id="karen-resolved-wrap" style="display:none; margin-top:18px;">
+      <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin:0 2px 10px;">Resolved</div>
+      <div id="karen-resolved-content"></div>
+    </div>
+  </main>
+</div><!-- /#view-karen -->
+
+<!-- Send to Karen — optional note prompt -->
+<div id="karen-send-modal" class="modal-overlay" onclick="if(event.target===this) this.classList.remove('open')">
+  <div class="modal" style="max-width:460px; width:94%;">
+    <div class="modal-title" style="display:flex; align-items:center; justify-content:space-between;">
+      <span>Send to Karen</span>
+      <button type="button" class="btn btn-ghost" style="padding:2px 10px; font-size:18px; line-height:1;" onclick="document.getElementById('karen-send-modal').classList.remove('open')">&times;</button>
+    </div>
+    <div style="font-size:13px; color:var(--text-muted); margin:-4px 0 10px;" id="karen-send-sub"></div>
+    <label style="font-size:12px; font-weight:700; color:var(--text);">What should Karen do? <span style="color:var(--text-muted); font-weight:500;">(optional)</span></label>
+    <textarea id="karen-send-note" rows="3" placeholder="e.g. Client wants the logo bigger — see change request" style="width:100%; margin-top:6px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font-family:inherit; font-size:13px; resize:vertical;"></textarea>
+    <div class="modal-actions" style="margin-top:16px; gap:10px; justify-content:flex-end;">
+      <button type="button" class="btn btn-ghost" onclick="document.getElementById('karen-send-modal').classList.remove('open')">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="_confirmSendToKaren()">Send to Karen</button>
+    </div>
+  </div>
+</div>
+
 <div id="view-parker" class="view">
   <!-- PIN gate -->
   <div id="parker-pin-gate" style="display:none; max-width:360px; margin:12vh auto 0; text-align:center; padding:0 16px;">
@@ -22603,6 +22646,188 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       apiCall('save_app_state', { key: 'ms_factories', value: JSON.stringify(_factories), changed_by: (typeof getCurrentUser === 'function' ? getCurrentUser() : '') }).catch(() => {});
     } catch (e) {}
   }
+  // ── Karen's queue ───────────────────────────────────────────────────────
+  // Team-wide list (app_state ms_karen_queue) of items flagged for Karen to
+  // address. Anyone can "Send to Karen" from a workbook / pipeline card; portal
+  // change requests auto-post here. Merged non-destructively by item id so
+  // concurrent writers (e.g. a change-request auto-post in another browser)
+  // don't clobber each other.
+  let _karenQueue = [];
+  let _karenLoaded = false;
+  let _karenShowResolved = false;
+  let _karenSendPending = null; // staged by sendToKaren(), committed by _confirmSendToKaren()
+  function _karenEsc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function _karenNowIso(){ return new Date().toISOString(); }
+  function _karenUser(){ return (typeof getCurrentUser === 'function' ? (getCurrentUser()||'') : ''); }
+  async function _ensureKarenQueueLoaded(force){
+    if (_karenLoaded && !force) return _karenQueue;
+    try {
+      const r = await apiCall('get_app_state', { key: 'ms_karen_queue' });
+      if (r && r.success && r.value) { const arr = JSON.parse(r.value); if (Array.isArray(arr)) _karenQueue = arr.filter(x => x && x.id); }
+    } catch(e){}
+    _karenLoaded = true;
+    return _karenQueue;
+  }
+  // Re-read the freshest server copy, union by id (our local edits win), persist.
+  async function _saveKarenQueue(){
+    let server = [];
+    try { const r = await apiCall('get_app_state', { key: 'ms_karen_queue' }); if (r && r.success && r.value){ const a = JSON.parse(r.value); if (Array.isArray(a)) server = a.filter(x=>x&&x.id); } } catch(e){}
+    const byId = {};
+    server.forEach(it => { byId[it.id] = it; });
+    _karenQueue.forEach(it => { byId[it.id] = it; }); // local wins
+    _karenQueue = Object.values(byId);
+    try { await apiCall('save_app_state', { key: 'ms_karen_queue', value: JSON.stringify(_karenQueue), changed_by: _karenUser() }); } catch(e){}
+    _updateKarenNavBadge();
+  }
+  function _karenAdd(item){
+    // De-dupe by dedupeKey so a recurring source (a change-request poll) doesn't stack.
+    if (item.dedupeKey){
+      const existing = _karenQueue.find(x => !x.done && x.dedupeKey === item.dedupeKey);
+      if (existing) return existing;
+    }
+    const it = Object.assign({
+      id: 'k_' + Date.now().toString(36) + Math.random().toString(36).slice(2,7),
+      kind: 'note', title: '', sub: '', href: '', note: '', addedBy: _karenUser(),
+      addedAt: _karenNowIso(), done: false
+    }, item);
+    _karenQueue.unshift(it);
+    _saveKarenQueue();
+    return it;
+  }
+  function _karenResolveByDedupe(dedupeKey){
+    let changed = false;
+    _karenQueue.forEach(it => { if (!it.done && it.dedupeKey === dedupeKey){ it.done = true; it.doneAt = _karenNowIso(); changed = true; } });
+    if (changed) _saveKarenQueue();
+    return changed;
+  }
+  // Auto-post a portal change request to Karen's queue, pulling the actual
+  // client comment + per-line change notes so she sees WHAT changed, not just
+  // that something did. De-duped by order so repeat polls don't stack.
+  async function _karenAddChangeRequest(orderId, o){
+    await _ensureKarenQueueLoaded();
+    const dedupeKey = 'cr:' + orderId;
+    if (_karenQueue.find(x => !x.done && x.dedupeKey === dedupeKey)) return;
+    const title = (o.clientName || 'Order') + ' — ' + (o.name || ('Order #' + orderId));
+    let note = 'Client requested changes — open the order to see details.';
+    try {
+      const r = await apiCall('get_change_request', { client_name: o.clientName, order_name: o.name });
+      if (r && r.success){
+        const parts = [];
+        if (r.client_comment && String(r.client_comment).trim()) parts.push(String(r.client_comment).trim());
+        const lc = Array.isArray(r.line_changes) ? r.line_changes : [];
+        const lineNotes = lc.map(c => (c && (c.note || c.comment || c.text)) ? String(c.note || c.comment || c.text).trim() : '').filter(Boolean);
+        if (lineNotes.length) parts.push('Line changes:\n• ' + lineNotes.join('\n• '));
+        else if (lc.length) parts.push(lc.length + ' line item(s) flagged.');
+        if (parts.length) note = parts.join('\n\n');
+      }
+    } catch(e){}
+    _karenAdd({ kind:'change-request', dedupeKey, title, sub:'Client requested changes', href:'#/order/' + orderId, note, addedBy:'Client portal' });
+  }
+  function _karenOpenCount(){ return _karenQueue.filter(x => !x.done).length; }
+  function _updateKarenNavBadge(){
+    const b = document.getElementById('nav-karen-badge');
+    if (!b) return;
+    const n = _karenOpenCount();
+    if (n > 0){ b.textContent = n; b.style.display = 'inline-flex'; } else { b.style.display = 'none'; b.textContent = ''; }
+  }
+  // Stage an item + open the optional-note modal.
+  function sendToKaren(kind, title, sub, href){
+    _karenSendPending = { kind: kind||'note', title: title||'', sub: sub||'', href: href||'' };
+    const sub2 = document.getElementById('karen-send-sub');
+    if (sub2) sub2.innerHTML = _karenEsc(title||'') + (sub ? ` <span style="color:var(--text-muted);">· ${_karenEsc(sub)}</span>` : '');
+    const ta = document.getElementById('karen-send-note'); if (ta) ta.value = '';
+    const m = document.getElementById('karen-send-modal'); if (m) m.classList.add('open');
+    if (ta) setTimeout(()=>{ try{ ta.focus(); }catch(_){} }, 60);
+  }
+  // Send a workbook to Karen by client + id (used by card/list menus).
+  function sendWorkbookToKaren(clientName, workbookId){
+    const items = clientData[clientName] || [];
+    const it = items.find(i => String(i.id) === String(workbookId));
+    const product = it ? (it.product || 'Workbook') : 'Workbook';
+    sendToKaren('workbook', product, clientName, `#/client/${encodeURIComponent(clientName)}/workbook/${workbookId}`);
+  }
+  async function _confirmSendToKaren(){
+    if (!_karenSendPending) return;
+    const ta = document.getElementById('karen-send-note');
+    const note = ta ? ta.value.trim() : '';
+    await _ensureKarenQueueLoaded();
+    _karenAdd(Object.assign({}, _karenSendPending, { note }));
+    _karenSendPending = null;
+    const m = document.getElementById('karen-send-modal'); if (m) m.classList.remove('open');
+    if (typeof showToast === 'function') showToast('Sent to Karen.', 'success');
+    else if (typeof _msToast === 'function') _msToast('Sent to Karen.', 'success');
+    if (location.hash === '#/karen') renderKarenView();
+  }
+  function resolveKarenItem(id){
+    const it = _karenQueue.find(x => x.id === id);
+    if (!it) return;
+    it.done = !it.done;
+    if (it.done){ it.doneAt = _karenNowIso(); it.doneBy = _karenUser(); } else { delete it.doneAt; delete it.doneBy; }
+    _saveKarenQueue();
+    renderKarenView();
+  }
+  function deleteKarenItem(id){
+    _karenQueue = _karenQueue.filter(x => x.id !== id);
+    _saveKarenQueue();
+    renderKarenView();
+  }
+  function _toggleKarenResolved(){
+    _karenShowResolved = !_karenShowResolved;
+    const w = document.getElementById('karen-resolved-wrap');
+    const btn = document.getElementById('karen-resolved-toggle');
+    if (w) w.style.display = _karenShowResolved ? 'block' : 'none';
+    if (btn) btn.textContent = _karenShowResolved ? 'Hide resolved' : 'Show resolved';
+  }
+  const _KAREN_KIND_META = {
+    'change-request': { label: 'Change request', bg:'#fff7ed', fg:'#c2410c', border:'#fed7aa' },
+    'workbook':       { label: 'Workbook',       bg:'#eef2ff', fg:'#4338ca', border:'#c7d2fe' },
+    'order':          { label: 'Order',          bg:'#eef2ff', fg:'#4338ca', border:'#c7d2fe' },
+    'note':           { label: 'Note',           bg:'#f1f5f9', fg:'#475569', border:'#e2e8f0' }
+  };
+  function _karenCardHtml(it){
+    const km = _KAREN_KIND_META[it.kind] || _KAREN_KIND_META.note;
+    const when = (()=>{ const t = new Date(it.addedAt).getTime(); if (isNaN(t)) return ''; const d = Math.floor((Date.now()-t)/86400000); return d<=0?'today':(d===1?'1 day ago':d+' days ago'); })();
+    const openBtn = it.href ? `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); location.hash='${_karenEsc(it.href)}'" title="Open">Open</button>` : '';
+    const chip = `<span style="display:inline-flex; align-items:center; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; padding:2px 9px; border-radius:999px; background:${km.bg}; color:${km.fg}; border:1px solid ${km.border};">${km.label}</span>`;
+    const by = it.addedBy ? `by ${_karenEsc(it.addedBy)} · ` : '';
+    return `<div class="section-card" style="margin-bottom:12px;${it.done ? 'opacity:0.6;' : ''}">
+      <div style="display:flex; align-items:flex-start; gap:12px; padding:14px 16px;">
+        <div style="flex:1 1 auto; min-width:0;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            ${chip}
+            <span style="font-size:15px; font-weight:800; color:var(--text);">${_karenEsc(it.title||'(untitled)')}</span>
+          </div>
+          ${it.sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${_karenEsc(it.sub)}</div>` : ''}
+          ${it.note ? `<div style="font-size:13px; color:var(--text); margin-top:9px; padding:9px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; white-space:pre-wrap;">${_karenEsc(it.note)}</div>` : ''}
+          <div style="font-size:11px; color:var(--text-muted); margin-top:8px;">${by}${when}${it.done && it.doneBy ? ` · resolved by ${_karenEsc(it.doneBy)}` : ''}</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex:0 0 auto; flex-wrap:wrap; justify-content:flex-end;">
+          ${openBtn}
+          <button type="button" class="sc2-btn${it.done ? '' : ' primary'}" onclick="event.stopPropagation(); resolveKarenItem('${it.id}')" title="${it.done ? 'Reopen' : 'Mark resolved'}">${it.done ? 'Reopen' : 'Resolve'}</button>
+          <button type="button" class="sc2-btn" onclick="event.stopPropagation(); deleteKarenItem('${it.id}')" title="Remove from the list" style="padding:7px 10px;">✕</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  async function renderKarenView(){
+    const titleEl = document.getElementById('header-title'); if (titleEl) titleEl.textContent = 'Karen';
+    document.querySelectorAll('.sidebar-nav .nav-item').forEach(a => a.classList.remove('active'));
+    document.querySelectorAll('.nav-flat-link').forEach(a => a.classList.remove('active'));
+    const link = document.getElementById('nav-karen-link'); if (link) link.classList.add('active');
+    showView('view-karen');
+    await _ensureKarenQueueLoaded();
+    const host = document.getElementById('karen-content');
+    const rHost = document.getElementById('karen-resolved-content');
+    const countEl = document.getElementById('karen-open-count');
+    if (!host) return;
+    const open = _karenQueue.filter(x => !x.done);
+    const done = _karenQueue.filter(x => x.done).sort((a,b)=> String(b.doneAt||'').localeCompare(String(a.doneAt||'')));
+    if (countEl) countEl.textContent = open.length ? `${open.length} item${open.length===1?'':'s'} to address` : 'All clear';
+    host.innerHTML = open.length ? open.map(_karenCardHtml).join('') : `<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:48px 16px;">Nothing for Karen right now.</div>`;
+    if (rHost) rHost.innerHTML = done.length ? done.map(_karenCardHtml).join('') : `<div style="color:var(--text-muted); font-size:12px; padding:4px 2px;">No resolved items.</div>`;
+    _updateKarenNavBadge();
+  }
+
   function _rfqFactoryEsc(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function renderRfqFactorySelect() {
     const sel = document.getElementById('rfq-factory-select');
@@ -36694,6 +36919,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return (
       `<a onclick="event.stopPropagation(); location.hash='#/client/${enc}/workbook/${id}'">Open</a>` +
       `<a onclick="event.stopPropagation(); openStageMoveModal('${jsName}','${id}','list')">Move…</a>` +
+      `<a onclick="event.stopPropagation(); sendWorkbookToKaren('${jsName}','${id}')">Send to Karen</a>` +
       (pending ? `<a onclick="event.stopPropagation(); clearPendingReview('${jsName}','${id}')">Clear Pending Review</a>` : '') +
       (isCompleted
         ? `<a onclick="event.stopPropagation(); unmarkWbCompleted('${jsName}','${id}')">Move to Active</a>`
@@ -39501,7 +39727,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <td class="col-flow">${_wbColumnPillHtml(clientName, item.id)}</td>
         <td class="col-portal">${_wbPortalCellHtml(clientName, item.id)}</td>
         <td class="col-mobile-status">${_wbColumnPillHtml(clientName, item.id)}</td>
-        <td><button class="action-icon-btn" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Actions">⋮</button><div class="action-menu"><a onclick="event.stopPropagation(); location.hash='#/client/${encodeURIComponent(clientName).replace(/'/g,'%27')}/workbook/${item.id}'">View</a><a onclick="event.stopPropagation(); location.hash='#/client/${encodeURIComponent(clientName).replace(/'/g,'%27')}/workbook/${item.id}'">Edit</a>${pendingReview ? `<a onclick="event.stopPropagation(); clearPendingReview('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Clear Pending Review</a>` : ''}<a onclick="event.stopPropagation(); openStageMoveModal('${clientName.replace(/'/g, "\\'")}', '${item.id}', 'list')">Move…</a>${isCompleted ? `<a onclick="event.stopPropagation(); unmarkWbCompleted('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Move to Active</a>` : `<a onclick="event.stopPropagation(); markWbCompleted('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Move to Completed</a>`}<a onclick="event.stopPropagation(); duplicateWorkbook('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Duplicate</a><a onclick="event.stopPropagation(); openDeleteModal('${clientName.replace(/'/g, "\\'")}', '${item.id}', '${item.product.replace(/'/g, "\\'")}')">Delete</a></div></td>
+        <td><button class="action-icon-btn" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Actions">⋮</button><div class="action-menu"><a onclick="event.stopPropagation(); location.hash='#/client/${encodeURIComponent(clientName).replace(/'/g,'%27')}/workbook/${item.id}'">View</a><a onclick="event.stopPropagation(); location.hash='#/client/${encodeURIComponent(clientName).replace(/'/g,'%27')}/workbook/${item.id}'">Edit</a>${pendingReview ? `<a onclick="event.stopPropagation(); clearPendingReview('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Clear Pending Review</a>` : ''}<a onclick="event.stopPropagation(); openStageMoveModal('${clientName.replace(/'/g, "\\'")}', '${item.id}', 'list')">Move…</a><a onclick="event.stopPropagation(); sendWorkbookToKaren('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Send to Karen</a>${isCompleted ? `<a onclick="event.stopPropagation(); unmarkWbCompleted('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Move to Active</a>` : `<a onclick="event.stopPropagation(); markWbCompleted('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Move to Completed</a>`}<a onclick="event.stopPropagation(); duplicateWorkbook('${clientName.replace(/'/g, "\\'")}', '${item.id}')">Duplicate</a><a onclick="event.stopPropagation(); openDeleteModal('${clientName.replace(/'/g, "\\'")}', '${item.id}', '${item.product.replace(/'/g, "\\'")}')">Delete</a></div></td>
       </tr>
     `};
 
@@ -43382,6 +43608,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return;
     }
 
+    // Match: #/karen — Karen's queue of things to address.
+    if (hash === '#/karen') {
+      renderKarenView();
+      return;
+    }
+
     // Match: #/quotes — Client Quotes = draft workbooks under the hidden
     // holding client. Redirect to that client's dashboard (reuses the exact
     // workbook list UI). openClientQuotes ensures the holding client exists.
@@ -45834,6 +46066,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       }
       rebuildRfqNav();    // workbookDetail (incl. sentToRfq flags) now populated from DB
       rebuildReviewNav(); // …and the Ready-for-Review badge from sentForReview flags
+      try { _ensureKarenQueueLoaded().then(_updateKarenNavBadge); } catch (_) {}  // Karen nav badge
       router(); // Re-render with DB data (or user's edits if they were faster)
     } else if (dbLoaded === 'empty') {
       // DB reachable and confirmed empty — safe to seed, but only once per device.
@@ -54773,10 +55006,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           o.changeRequested = true;
           if (!o.portalToken) o.portalToken = tokenByKey[key]; // backfill token for future use
           changed = true;
+          // Auto-post to Karen's queue so a change request can't slip by unseen.
+          try { _karenAddChangeRequest(id, o); } catch (_) {}
         } else if (!shouldFlag && o.changeRequested) {
           // No longer in the pending list → was approved / resolved
           o.changeRequested = false;
           changed = true;
+          try { _karenResolveByDedupe('cr:' + id); } catch (_) {}
         }
       });
 
@@ -54796,6 +55032,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             if (st === 'approved') {
               if (!o.clientApproved) { o.clientApproved = true; o.clientApprovedAt = new Date().toISOString(); changed = true; }
               if (o.changeRequested) { o.changeRequested = false; changed = true; }
+              try { _karenResolveByDedupe('cr:' + id); } catch (_) {}
             } else if (st === 'changes_requested') {
               if (o.clientApproved) { o.clientApproved = false; changed = true; }
             }
@@ -57700,15 +57937,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _plCardMenuCid = cid; _plCardMenuEv = ev;
     const items = [];
     if (c.kind === 'wb') {
-      items.push(['open', 'Open workbook'], ['move', 'Move to stage…'], ['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive workbook']);
+      items.push(['open', 'Open workbook'], ['move', 'Move to stage…'], ['karen', 'Send to Karen'], ['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive workbook']);
     } else if (c.kind === 'order') {
       items.push(['open', 'Open order'], ['rename', 'Rename'], ['done', _entityIsDone('order', c.id) ? '✓ Unmark DONE' : 'Mark DONE']);
       if (c.stage === 'orders')     items.push(['toProduction', 'Move to In Production']);
       if (c.stage === 'production') items.push(['toShipments', 'Move to Shipments…'], ['toOrders', 'Back to Pre-Production']);
       items.push(['sep', ''], ['backDesign', 'Send back to Design'], ['backRfq', 'Send back to RFQ']);
+      items.push(['karen', 'Send to Karen']);
       items.push(['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive order']);
     } else {
-      items.push(['open', 'Open shipment'], ['rename', 'Rename'], ['done', _entityIsDone('shipment', c.id) ? '✓ Unmark DONE' : 'Mark DONE'], ['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive shipment']);
+      items.push(['open', 'Open shipment'], ['rename', 'Rename'], ['done', _entityIsDone('shipment', c.id) ? '✓ Unmark DONE' : 'Mark DONE'], ['karen', 'Send to Karen'], ['sep', ''], ['assign', 'Assign…'], ['details', 'Details & comments'], ['sep', ''], ['delete', 'Archive shipment']);
     }
     const esc = s => String(s).replace(/</g, '&lt;');
     const menu = document.createElement('div');
@@ -57795,6 +58033,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         case 'details': openPipelineCardModal(cid); break;
         case 'assign':  if (typeof openAssigneePicker === 'function') openAssigneePicker(cid, ev, renderPipelineBoard); break;
         case 'move':    if (typeof openStageMoveModal === 'function') openStageMoveModal(c.clientName, c.workbookId, 'pipeline'); break;
+        case 'karen':
+          if (c.kind === 'wb') sendWorkbookToKaren(c.clientName, c.workbookId);
+          else {
+            const t = c.product || c.name || (c.kind === 'order' ? 'Order' : 'Shipment');
+            const sub = (c.clients && c.clients.length) ? c.clients.join(', ') : (c.clientName || '');
+            sendToKaren(c.kind, t, sub, _plCardHref(c));
+          }
+          break;
         case 'rename':
           if (c.kind === 'order' && typeof renamePipelineOrderCard === 'function') renamePipelineOrderCard(String(c.id));
           else if (c.kind === 'shipment' && typeof renamePipelineShipmentCard === 'function') renamePipelineShipmentCard(String(c.id));
