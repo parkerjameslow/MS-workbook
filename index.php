@@ -10937,6 +10937,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
               Send to Client
             </button>
+            <button type="button" class="cq-send-btn" style="background:#a21caf; border-color:#a21caf;" onclick="event.stopPropagation(); previewApprovalEmail(currentClient, currentWorkbookId)" title="Preview the client approval email (one-click Approve that moves the workbook to Orders), then send it">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              Send for approval
+            </button>
             <button type="button" class="cq-export-btn" onclick="event.stopPropagation(); exportClientQuoteCSV()" title="Download this quote as a CSV spreadsheet">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               CSV
@@ -10977,6 +10981,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             <button type="button" class="cq-send-btn" onclick="openNotifyModal('quote_ready')" title="Email this quote to the client">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
               Send to Client
+            </button>
+            <button type="button" class="cq-send-btn" style="background:#a21caf; border-color:#a21caf;" onclick="previewApprovalEmail(currentClient, currentWorkbookId)" title="Preview the client approval email (one-click Approve that moves the workbook to Orders), then send it">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              Send for approval
             </button>
             <button type="button" class="cq-export-btn" onclick="exportClientQuoteCSV()" title="Download this quote as a CSV spreadsheet">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -42793,9 +42801,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const quoteMid = total > 0
         ? `<div class="rec-wb-item" style="cursor:default;"><span class="rec-wb-name">${totalStr}</span>${qty > 0 ? `<span class="rec-wb-ord">${qty.toLocaleString('en-US')} units</span>` : ''}</div>`
         : `<span style="display:inline-block; padding:3px 10px; border-radius:99px; background:rgba(217,119,6,0.12); color:#d97706; font-size:11px; font-weight:600; white-space:nowrap;">No total yet</span>`;
-      const actionBtn = approved
-        ? `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); _doPipelineMove('${jsName}','${w.workbookId}','orders',{rerender:renderWaitingClientDashboard})" style="border-color:rgba(22,163,74,0.35); background:rgba(22,163,74,0.10); color:#16a34a;">Move to Orders →</button>`
-        : `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); previewApprovalEmail('${jsName}','${w.workbookId}')" title="Preview the email, then send it for one-click approval" style="border-color:#a21caf; background:#a21caf; color:#fff;">${sentFlag ? 'Preview &amp; resend →' : 'Preview &amp; send →'}</button>`;
       return `<div class="ship-card2 rec-card-compact wc-card" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'">
         <div class="sc2-header">
           <div class="sc2-id">
@@ -42810,8 +42815,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="rec-wb-list">${quoteMid}</div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
-            <button type="button" class="sc2-btn" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'" title="Open this workbook">View</button>
-            ${actionBtn}
+            <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${jsName}', '${w.workbookId}', 'waitingClient');" title="Move this workbook into another pipeline stage" style="flex:0 0 auto;">Move…</button>
           </div>
         </div>
       </div>`;
@@ -57203,6 +57207,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         renderRfqDashboard();
       } else if (c.from === 'review' && typeof renderReviewDashboard === 'function') {
         renderReviewDashboard();
+      } else if (c.from === 'waitingClient' && typeof renderWaitingClientDashboard === 'function') {
+        renderWaitingClientDashboard();
       } else {
         renderDashboard(c.clientName);
       }
