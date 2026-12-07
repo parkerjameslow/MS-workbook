@@ -13259,6 +13259,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             style="height:34px; padding:0 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); color:var(--text); font-size:13px; font-family:inherit; outline:none; width:70px;"
             oninput="onOrderDepositPctChange()" />
         </div>
+        <!-- Action buttons live in their own wrapping group that stays on the
+             same row as the PO#/Deposit% fields (flex:1 1 auto), so when they
+             wrap the second line aligns under the first button, not under PO#. -->
+        <div class="order-detail-action-group" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; flex:1 1 0; min-width:0;">
         <div id="notify-status-wrap" style="display:flex; align-items:center; gap:8px;">
           <span id="notify-status-pill" style="display:none;"></span>
           <button id="btn-notify-order" onclick="openNotifyModal('order_status')"
@@ -13286,6 +13290,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           Duplicate Order
         </button>
         <button class="btn-danger" id="order-delete-btn" onclick="deleteOrder(_currentOrderId)">Delete</button>
+        </div><!-- /.order-detail-action-group -->
       </div>
       <!-- Lane controls — surfaces the same Orders ↔ Production ↔
            Shipment move actions that live on the dashboard cards,
