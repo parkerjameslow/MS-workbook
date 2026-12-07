@@ -41045,12 +41045,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <div class="sample-icons">
             <span class="sample-ic${noteCount ? ' has-notes' : ''}" onclick="event.stopPropagation(); toggleSampleNotesCard('${enc}')" title="Notes &amp; follow-ups">${_SAMPLE_NOTE_IC}${noteCount ? `<span class="sample-ic-n">${noteCount}</span>` : ''}</span>
             <span class="sample-ic" onclick="event.stopPropagation(); removeSampleRequest('${jsKey}', ${s.rowIndex})" title="Remove from samples (keeps the RFQ line item)">${_SAMPLE_TRASH_IC}</span>
-            <span class="sample-ic" style="font-size:18px; font-weight:700;" onclick="event.stopPropagation(); toggleActionMenu(this)" title="Move this sample to another stage">⋮</span>
-            <div class="action-menu">
-              <a onclick="event.stopPropagation(); location.hash='${wbHref.substring(1)}'">Open workbook</a>
-              <a onclick="event.stopPropagation(); openStageMoveModal('${jsClient}', '${s.workbookId}', 'samples')">Move…</a>
-            </div>
           </div>
+          <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${jsClient}', '${s.workbookId}', 'samples')" title="Move this sample into another pipeline stage" style="flex:0 0 auto;">Move…</button>
         </div>
         ${notesOpen ? `<div class="sample-notes"><div class="sn-inline-host" data-snpanel="${enc}">${_sampleNotesPanelInner(compKey)}</div></div>` : ''}
       </div>`;
@@ -42241,10 +42237,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
             <span class="dash-assignee-slot">${assignee}</span>
-            <button type="button" class="sc2-btn rfq-review-btn"
-              onclick="event.stopPropagation(); submitWorkbookForReview(${r.workbookId}, '${clientEsc}', '${productEsc}', this);"
-              title="Mark as ready for review — advances the workbook out of the queue and emails Jackson + Parker."
-              style="background:var(--accent); border-color:var(--accent); color:#fff;">Send for Review</button>
+            <button type="button" class="sc2-btn"
+              onclick="event.stopPropagation(); openStageMoveModal('${clientEsc}', '${r.workbookId}', 'rfq');"
+              title="Move this workbook into another pipeline stage" style="flex:0 0 auto;">Move…</button>
           </div>
         </div>
       </div>`;
@@ -43129,7 +43124,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
             <span class="dash-assignee-slot">${assignee}</span>
-            <button type="button" class="sc2-btn" onclick="location.hash='#/client/${enc}/workbook/${r.workbookId}'" title="Open this workbook">View</button>
+            <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${String(r.clientName||'').replace(/'/g,"\\'")}', '${r.workbookId}', 'review');" title="Move this workbook into another pipeline stage" style="flex:0 0 auto;">Move…</button>
           </div>
         </div>
       </div>`;
@@ -57204,6 +57199,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         renderPipelineBoard();
       } else if (c.from === 'samples' && typeof renderSamplesDashboard === 'function') {
         renderSamplesDashboard();
+      } else if (c.from === 'rfq' && typeof renderRfqDashboard === 'function') {
+        renderRfqDashboard();
+      } else if (c.from === 'review' && typeof renderReviewDashboard === 'function') {
+        renderReviewDashboard();
       } else {
         renderDashboard(c.clientName);
       }
@@ -59264,7 +59263,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           ${doneBtn}
           ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
           <button type="button" class="sc2-btn primary" onclick="openPickShipmentForOrder('${id}')" title="Pick a shipment to add this order to, or create a new one">+ Add to shipment</button>
-          <button type="button" class="sc2-btn" onclick="moveOrderBackToOrders('${id}')" title="Send this order back to the Orders queue">← Move to orders</button>
+          <button type="button" class="sc2-btn" onclick="moveOrderBackToOrders('${id}')" title="Send this order back to the Orders queue">Move to orders</button>
         </div>
       </div>
       <div class="sc2-grid">
