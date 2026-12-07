@@ -9315,16 +9315,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
              Pipeline board, so the old advance/back buttons were removed. -->
         <button id="btn-notify-quote" class="wb-stage-btn active" onclick="openNotifyModal('quote_ready')"
           title="Preview, edit, and email this quote to the client">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           <span>Notify Client</span>
         </button>
       </div>
       <button id="btn-send-karen" onclick="sendWorkbookToKaren(currentClient, currentWorkbookId)" class="wb-watchers-btn" title="Send this workbook to Karen's queue">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
         <span>Send to Karen</span>
       </button>
       <button id="btn-watchers" onclick="openWatchersModal()" class="wb-watchers-btn" title="Manage milestone watchers">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
         <span>Watchers</span>
         <span class="wb-watchers-count" id="watchers-count">0</span>
       </button>
@@ -9333,7 +9330,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
            no billable items yet. Label flips to "QB Invoice #NN" once made. -->
       <button class="btn-advance" id="btn-qb-invoice" data-mode="create" onclick="createQbInvoice(this)"
         title="Create a QuickBooks invoice from this workbook's client quote">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
         Create QB Invoice
       </button>
     </div>
@@ -29682,16 +29678,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (!btn) return;
     const key = `${currentClient}|${currentWorkbookId}`;
     const d = workbookDetail[key] || {};
-    const fileSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>';
     if (d.qbInvoiceNumber && d.qbInvoiceUrl) {
       btn.dataset.mode = 'view';
       btn.title = 'Open this QuickBooks invoice (created ' + (d.qbInvoiceAt ? new Date(d.qbInvoiceAt).toLocaleDateString() : '') + '). Click to view; use + to invoice again.';
-      btn.innerHTML = fileSvg + ' QB Invoice #' + _esc(d.qbInvoiceNumber)
+      btn.innerHTML = 'QB Invoice #' + _esc(d.qbInvoiceNumber)
         + ' <span style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#059669;border:1px solid rgba(5,150,105,.4);border-radius:99px;padding:1px 6px;">✓</span>';
     } else {
       btn.dataset.mode = 'create';
       btn.title = 'Create a QuickBooks invoice from this workbook’s client quote';
-      btn.innerHTML = fileSvg + ' Create QB Invoice';
+      btn.innerHTML = 'Create QB Invoice';
     }
   }
   async function qboDisconnect() {
