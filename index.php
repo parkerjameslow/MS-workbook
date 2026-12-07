@@ -47184,7 +47184,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const moveBtns = orderEntries.map(e => {
         const order = orderData[e.orderId];
         if (!order) return '';
-        const lbl = orderEntries.length > 1 ? `← ${esc(order.clientName)}` : '← Move to production';
+        const lbl = orderEntries.length > 1 ? `${esc(order.clientName)}` : 'Move to production';
         return `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); moveOrderBackToProduction(${e.orderId})" title="Move ${esc(order.clientName)} – ${esc(order.name)} back to In Production">${lbl}</button>`;
       }).join('');
       const statusSelect = `<select class="ship-status-badge sc2-sel"
