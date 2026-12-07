@@ -42099,7 +42099,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
             <span class="dash-assignee-slot">${assignee}</span>
-            <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${jsName}','${w.workbookId}','unstaged')" title="Move this workbook into a pipeline stage">Move… →</button>
+            <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${jsName}','${w.workbookId}','unstaged')" title="Move this workbook into a pipeline stage">Move…</button>
           </div>
         </div>
       </div>`;
