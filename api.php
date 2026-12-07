@@ -58,7 +58,13 @@ $_publicActions = [
     'parker_run_brief'      => true,
     // Hourly carrier-tracking sweep — verifies PARKER_AGENT_TOKEN in-handler.
     'cron_refresh_tracking' => true,
+    // Parker's JARVIS voice assistant — READ-ONLY lookups, verifies the
+    // X-Jarvis-Token header against JARVIS_TOKEN_SHA256 in-handler.
+    'jarvis_tool'           => true,
 ];
+// SHA-256 of the JARVIS voice-assistant secret (the secret itself lives only
+// on Parker's Mac in ~/jarvis/.env). Rotate by replacing both.
+if (!defined('JARVIS_TOKEN_SHA256')) define('JARVIS_TOKEN_SHA256', '7b565ce42132649e607aa9a6b84cb3b7646b36c8b1978f2d226cf8f382e7f2f5');
 $_requestedAction = $_GET['action'] ?? ($_POST['action'] ?? '');
 
 // ── TEMP diagnostic: remember-me health (no secrets, booleans only) ──────
@@ -5455,6 +5461,34 @@ switch ($action) {
             ON DUPLICATE KEY UPDATE value_json = VALUES(value_json), rev = rev + 1")
             ->execute([json_encode($list), 1]);
         echo json_encode(['ok' => true]);
+        break;
+
+    case 'jarvis_tool':
+        // Token-gated, READ-ONLY. Lets Parker's JARVIS voice assistant run the
+        // same lookups as the in-app assistant (clients, orders, shipments,
+        // CRM, workbooks). The Slack-sending tools are deliberately excluded.
+        $tok = (string)($_SERVER['HTTP_X_JARVIS_TOKEN'] ?? '');
+        if ($tok === '' || !hash_equals(JARVIS_TOKEN_SHA256, hash('sha256', $tok))) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'forbidden']);
+            break;
+        }
+        $jarvisTools = ['search_clients', 'get_client_details', 'list_orders',
+                        'list_shipments', 'list_crm_cards', 'search_workbooks'];
+        $tool = (string)($input['tool'] ?? '');
+        if ($tool === '' || $tool === 'list_tools') {
+            $defs = array_values(array_filter(ms_assistant_tool_defs(), function ($d) use ($jarvisTools) {
+                return in_array($d['name'] ?? '', $jarvisTools, true);
+            }));
+            echo json_encode(['ok' => true, 'tools' => $defs]);
+            break;
+        }
+        if (!in_array($tool, $jarvisTools, true)) {
+            echo json_encode(['ok' => false, 'error' => 'unknown or not allowed tool: ' . $tool]);
+            break;
+        }
+        $args = (isset($input['input']) && is_array($input['input'])) ? $input['input'] : [];
+        echo json_encode(['ok' => true, 'result' => ms_assistant_execute_tool($tool, $args)]);
         break;
 
     case 'parker_get_config':
