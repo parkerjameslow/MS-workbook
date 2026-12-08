@@ -515,37 +515,46 @@ function cpAbsUrl(string $u): string {
     return $scheme . '://' . $host . '/' . ltrim($u, '/');
 }
 
-// Compact recent-payment row for the sidebar card (title + amount, meta,
-// % of order total, date + invoice link) — a narrow, stacked variant.
+// Clean, scannable recent-payment card for the sidebar: product title, the
+// payment amount with a deposit/balance tag, a muted order·date line, a
+// paid-to-date progress bar, and a View-invoice link.
 function cpMiniPayRow(array $pm): string {
-    $lbl = ($pm['type'] ?? '') === 'balance' ? 'Balance payment'
-         : (($pm['type'] ?? '') === 'deposit' ? 'Deposit payment' : 'Payment');
-    $meta = $lbl;
-    if (($pm['ref'] ?? '') !== ($pm['title'] ?? '')) $meta .= ' · ' . cpEsc((string)$pm['ref']);
-    $prog = '';
-    $pbase = (float)($pm['base'] ?? 0);
+    $tag = ($pm['type'] ?? '') === 'balance' ? 'Balance'
+         : (($pm['type'] ?? '') === 'deposit' ? 'Deposit' : 'Payment');
+    // Order ref + date on one muted line.
+    $metaBits = [];
+    if (($pm['ref'] ?? '') !== '' && ($pm['ref'] ?? '') !== ($pm['title'] ?? '')) $metaBits[] = cpEsc((string)$pm['ref']);
+    if (($pm['date'] ?? '') !== '') $metaBits[] = cpEsc((string)$pm['date']);
+    $meta = $metaBits ? '<div class="cp-rpx-meta">' . implode(' · ', $metaBits) . '</div>' : '';
+
+    // Paid-to-date progress for the whole order (cumulative), plus remaining.
+    $bar = '';
+    $pbase  = (float)($pm['base'] ?? 0);
+    $remain = (float)($pm['remaining'] ?? 0);
     if ($pbase > 0.009) {
-        $pct = (int)round((float)$pm['amount'] / $pbase * 100);
-        $remain = (float)($pm['remaining'] ?? 0);
-        $prog = '<div class="cp-rpx-prog"><span class="cp-rp-pct">' . $pct . '% of ' . cpMoney($pbase) . '</span> · '
-              . ($remain > 0.009
-                    ? '<span class="cp-rp-remain">' . cpMoney($remain) . ' left</span>'
-                    : '<span class="cp-rp-paidfull">Paid in full</span>')
-              . '</div>';
+        $paid    = max(0.0, $pbase - $remain);
+        $paidPct = max(0, min(100, (int)round($paid / $pbase * 100)));
+        $right   = $remain > 0.009
+            ? '<span class="cp-rpx-remain">' . cpMoney($remain) . ' left</span>'
+            : '<span class="cp-rpx-paidfull">Paid in full</span>';
+        $bar = '<div class="cp-rpx-bar"><span class="cp-rpx-bar-fill" style="width:' . $paidPct . '%;"></span></div>'
+             . '<div class="cp-rpx-barlabel"><span>' . $paidPct . '% paid</span>' . $right . '</div>';
     }
-    $foot = '';
-    $date = ($pm['date'] ?? '') !== '' ? cpEsc((string)$pm['date']) : '';
-    $inv  = ($pm['inv'] ?? '') !== ''
-        ? '<a class="cp-rp-inv" href="' . cpEsc(cpAbsUrl((string)$pm['inv'])) . '" target="_blank" rel="noopener">View invoice</a>'
+
+    $inv = ($pm['inv'] ?? '') !== ''
+        ? '<a class="cp-rpx-invbtn" href="' . cpEsc(cpAbsUrl((string)$pm['inv'])) . '" target="_blank" rel="noopener">View invoice</a>'
         : '';
-    if ($date !== '' || $inv !== '') {
-        $foot = '<div class="cp-rpx-foot">' . $date . ($date !== '' && $inv !== '' ? ' · ' : '') . $inv . '</div>';
-    }
+
+    // Lower status area (progress + invoice button), separated from the payment
+    // header by a divider line.
+    $lower = $bar . $inv;
+    if ($lower !== '') $lower = '<div class="cp-rpx-div"></div>' . $lower;
+
     return '<div class="cp-rpx-row">'
-         . '<div class="cp-rpx-top"><span class="cp-rpx-title">' . cpEsc((string)$pm['title']) . '</span>'
-         . '<span class="cp-rpx-amt">' . cpMoney((float)$pm['amount']) . '</span></div>'
-         . '<div class="cp-rpx-meta">' . $meta . '</div>'
-         . $prog . $foot
+         . '<div class="cp-rpx-title">' . cpEsc((string)$pm['title']) . '</div>'
+         . '<div class="cp-rpx-amtline"><span class="cp-rpx-amt">' . cpMoney((float)$pm['amount']) . '</span>'
+         . '<span class="cp-rpx-tag">' . $tag . '</span></div>'
+         . $meta . $lower
          . '</div>';
 }
 
@@ -1152,15 +1161,22 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 /* Recent-payments sidebar card (sits below the nav, same width). */
 .cp-aside-card{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 12px 11px;}
 .cp-aside-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);padding:1px 2px 8px;}
-.cp-rpx-row{padding:9px 2px;border-top:1px solid var(--border);}
-.cp-rpx-list>.cp-rpx-row:first-child{border-top:none;}
-.cp-rpx-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}
-.cp-rpx-title{font-size:13px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
-.cp-rpx-amt{font-size:13.5px;font-weight:800;color:var(--success);font-variant-numeric:tabular-nums;flex:0 0 auto;}
-.cp-rpx-meta{font-size:11px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.cp-rpx-prog{font-size:11px;font-weight:600;color:var(--text-muted);margin-top:3px;line-height:1.35;}
-.cp-rpx-foot{font-size:11px;color:var(--text-muted);margin-top:3px;}
-.cp-rpx-toggle{width:100%;margin-top:9px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--accent);font-size:12px;font-weight:700;padding:7px;cursor:pointer;font-family:inherit;transition:background .12s;}
+.cp-rpx-row{padding:14px 2px;border-top:1px solid var(--border);}
+.cp-rpx-list>.cp-rpx-row:first-child{border-top:none;padding-top:6px;}
+.cp-rpx-title{font-size:14px;font-weight:800;color:var(--text);line-height:1.3;}
+.cp-rpx-amtline{display:flex;align-items:baseline;gap:8px;margin-top:5px;}
+.cp-rpx-amt{font-size:20px;font-weight:800;color:var(--success);font-variant-numeric:tabular-nums;line-height:1;}
+.cp-rpx-tag{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:2px 6px;}
+.cp-rpx-meta{font-size:12px;color:var(--text-muted);margin-top:5px;}
+.cp-rpx-bar{height:6px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);overflow:hidden;margin-top:10px;}
+.cp-rpx-bar-fill{display:block;height:100%;background:var(--accent);border-radius:99px;}
+.cp-rpx-barlabel{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:600;color:var(--text-muted);margin-top:5px;font-variant-numeric:tabular-nums;}
+.cp-rpx-remain{color:#9a3412;font-weight:700;}
+.cp-rpx-paidfull{color:var(--success);font-weight:700;}
+.cp-rpx-div{height:1px;background:var(--border);margin:12px 0 0;}
+.cp-rpx-invbtn{display:block;text-align:center;margin-top:11px;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--accent);font-size:12px;font-weight:700;text-decoration:none;transition:background .12s,border-color .12s;}
+.cp-rpx-invbtn:hover{background:var(--accent-soft);border-color:var(--accent);}
+.cp-rpx-toggle{width:100%;margin-top:11px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--accent);font-size:12px;font-weight:700;padding:8px;cursor:pointer;font-family:inherit;transition:background .12s;}
 .cp-rpx-toggle:hover{background:var(--accent-soft);}
 .cp-navlink{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:9px;color:var(--text-muted);text-decoration:none;font-size:13.5px;font-weight:600;transition:background .12s,color .12s;}
 .cp-navlink:hover{background:var(--surface2);color:var(--text);}
