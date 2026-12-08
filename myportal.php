@@ -582,6 +582,10 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         }
         $title  = $pnames ? implode(' · ', array_keys($pnames)) : $orderRef;
         $invUrl = (is_array($o['accountingInvoice'] ?? null) && !empty($o['accountingInvoice']['url'])) ? (string)$o['accountingInvoice']['url'] : '';
+        // Order total + current balance, so each payment row can show "what % of
+        // the order this was" and "what's still owed."
+        $oBase = cpOrderTotal($o, $wbTotals);
+        $oPay  = cpOrderPayments($o, $oBase);
         foreach ($o['payments'] as $p) {
             if (!is_array($p)) continue;
             $amt = (float)($p['amountUsd'] ?? 0);
@@ -590,7 +594,8 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
             $ts  = $dt !== '' ? strtotime($dt) : false;
             $recent[] = ['ts' => $ts !== false ? $ts : 0, 'amount' => $amt,
                          'title' => $title, 'ref' => $orderRef, 'inv' => $invUrl,
-                         'type' => (string)($p['type'] ?? ''), 'date' => $ts !== false ? date('M j, Y', $ts) : ''];
+                         'type' => (string)($p['type'] ?? ''), 'date' => $ts !== false ? date('M j, Y', $ts) : '',
+                         'base' => $oBase, 'remaining' => $oPay['owed'], 'paidTotal' => $oPay['paidTotal']];
         }
     }
     usort($recent, function ($a, $b) { return $b['ts'] <=> $a['ts']; });
@@ -633,10 +638,24 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
             $invLink = $pm['inv'] !== ''
                 ? ' · <a class="cp-rp-inv" href="' . cpEsc(cpAbsUrl((string)$pm['inv'])) . '" target="_blank" rel="noopener">View invoice</a>'
                 : '';
+            // "50% of $1,000.00 · $500.00 remaining" — only when there's an
+            // invoice total to measure against.
+            $prog = '';
+            $pbase = (float)($pm['base'] ?? 0);
+            if ($pbase > 0.009) {
+                $pctOfTotal = (int)round((float)$pm['amount'] / $pbase * 100);
+                $remain = (float)($pm['remaining'] ?? 0);
+                $prog = '<span class="cp-rp-prog"><span class="cp-rp-pct">' . $pctOfTotal . '% of ' . cpMoney($pbase) . '</span>'
+                      . ' · ' . ($remain > 0.009
+                            ? '<span class="cp-rp-remain">' . cpMoney($remain) . ' remaining</span>'
+                            : '<span class="cp-rp-paidfull">Paid in full</span>')
+                      . '</span>';
+            }
             $rp .= '<div class="cp-rp-row">'
                  . '<div class="cp-rp-left">'
                  . '<span class="cp-rp-title">' . cpEsc($pm['title']) . '</span>'
                  . '<span class="cp-rp-meta">' . $sub . $invLink . '</span>'
+                 . $prog
                  . '</div>'
                  . '<div class="cp-rp-right">'
                  . '<span class="cp-rp-amt">' . cpMoney((float)$pm['amount']) . '</span>'
@@ -1145,6 +1164,10 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-rp-meta{font-size:12px;color:var(--text-muted);}
 .cp-rp-inv{color:var(--accent);font-weight:700;text-decoration:none;}
 .cp-rp-inv:hover{text-decoration:underline;}
+.cp-rp-prog{font-size:12px;font-weight:600;color:var(--text-muted);margin-top:1px;}
+.cp-rp-pct{color:var(--text);font-weight:700;}
+.cp-rp-remain{color:#9a3412;font-weight:700;}
+.cp-rp-paidfull{color:var(--success);font-weight:700;}
 .cp-rp-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;}
 .cp-rp-amt{font-size:16px;font-weight:800;color:var(--success);font-variant-numeric:tabular-nums;}
 .cp-rp-date{font-size:12px;font-weight:600;color:var(--text-muted);white-space:nowrap;}
