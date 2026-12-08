@@ -207,9 +207,10 @@ if ($clientId <= 0 && $clientName !== '') {
 
 // Map of this client's workbooks → quote total + detail (for order totals and
 // the "waiting on you" approval cards).
-$wbById   = [];   // workbookId (string) → ['name'=>, 'detail'=>]
-$wbTotals = [];   // workbookId (string) → client quote total (USD)
-$waiting  = [];   // items awaiting this client's approval
+$wbById    = [];   // workbookId (string) → ['name'=>, 'detail'=>]
+$wbTotals  = [];   // workbookId (string) → client quote total (USD)
+$waiting   = [];   // items awaiting this client's approval
+$approvedWbs = []; // approved quotes (pre-production, not yet a real order)
 if ($clientId > 0) {
     try {
         $wbStmt = $pdo->prepare("SELECT id, product_name, detail_json FROM workbooks WHERE client_id = ? AND deleted_at IS NULL ORDER BY id DESC");
@@ -237,6 +238,19 @@ if ($clientId > 0) {
                     'change'  => is_array($d['clientChangeRequest'] ?? null) ? $d['clientChangeRequest'] : null,
                 ];
             }
+            // Approved (client said yes) but not yet further along — this is the
+            // "pre-production" state: the order is being set up. Shown as its own
+            // bucket until a real order record exists for it.
+            $isApproved = (!empty($d['approvedByClientAt']) || !empty($d['movedToOrders'])) && empty($d['waitingForClient']);
+            if ($isApproved) {
+                $approvedWbs[] = [
+                    'wbId'       => $wid,
+                    'name'       => $name,
+                    'detail'     => $d,
+                    'total'      => $tot,
+                    'approvedAt' => (string)($d['approvedByClientAt'] ?? $d['movedToOrdersAt'] ?? ''),
+                ];
+            }
         }
     } catch (PDOException $e) { /* ignore */ }
 }
@@ -255,8 +269,21 @@ foreach ($orders as $oid => $o) {
     if ($belongs) $myOrders[(string)$oid] = $o;
 }
 
+// Workbook ids already represented by a real order — those show under "Your
+// orders", so drop them from the pre-production bucket to avoid double-listing.
+$orderedWbIds = [];
+foreach ($myOrders as $o) {
+    foreach (($o['entries'] ?? []) as $e) {
+        $w = (string)($e['workbookId'] ?? '');
+        if ($w !== '') $orderedWbIds[$w] = true;
+    }
+}
+$preprod = array_values(array_filter($approvedWbs, function ($a) use ($orderedWbIds) {
+    return !isset($orderedWbIds[$a['wbId']]);
+}));
+
 portalPage($clientName !== '' ? $clientName : 'Your Portal',
-           dashboardContent($clientName, $token, $myOrders, $shipments, $wbById, $wbTotals, $waiting));
+           dashboardContent($clientName, $token, $myOrders, $shipments, $wbById, $wbTotals, $waiting, $preprod));
 exit;
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -303,12 +330,15 @@ function cpShipStageIdx(array $s): int {
 function cpComputeStage(array $order, array $carrying): array {
     if (empty($carrying)) {
         $idx = !empty($order['notifiedAt']) ? 1 : 0;
-        return ['idx' => $idx, 'eta' => '', 'etaTs' => null, 'deliveredOn' => ''];
+        return ['idx' => $idx, 'eta' => '', 'etaTs' => null, 'deliveredOn' => '', 'shippedOn' => ''];
     }
-    $minIdx = 6; $etaCandidates = []; $deliveredDates = [];
+    $minIdx = 6; $etaCandidates = []; $deliveredDates = []; $shippedDates = [];
     foreach ($carrying as $s) {
         $si = cpShipStageIdx($s);
         if ($si < $minIdx) $minIdx = $si;
+        // Departure/ship date — shown under the "Shipped" rail milestone.
+        $sd = trim((string)($s['shippedOn'] ?? $s['shippedAt'] ?? $s['etd'] ?? ''));
+        if ($sd !== '') { $sts = strtotime($sd); if ($sts !== false) $shippedDates[] = $sts; }
         if ($si >= 5) {
             $d = trim((string)($s['deliveredOn'] ?? $s['receivedAt'] ?? ''));
             if ($d !== '') $deliveredDates[] = $d;
@@ -333,7 +363,9 @@ function cpComputeStage(array $order, array $carrying): array {
         $d = $deliveredDates[0]; $ts = strtotime($d);
         $deliveredOn = $ts !== false ? date('M j, Y', $ts) : $d;
     }
-    return ['idx' => $minIdx, 'eta' => $eta, 'etaTs' => $etaTs, 'deliveredOn' => $deliveredOn];
+    $shippedOn = '';
+    if ($minIdx >= 2 && $shippedDates) { sort($shippedDates); $shippedOn = date('M j, Y', $shippedDates[0]); }
+    return ['idx' => $minIdx, 'eta' => $eta, 'etaTs' => $etaTs, 'deliveredOn' => $deliveredOn, 'shippedOn' => $shippedOn];
 }
 
 // Shipments that carry a given order.
@@ -379,12 +411,37 @@ function cpOrderPayments(array $order, float $base): array {
     }
     $paidTotal = $paidDeposit + $paidBalance;
     $owed = max(0.0, $base - $paidTotal);
-    $status = $owed <= 0.009 ? 'paid' : ($paidTotal > 0.009 ? 'partial' : 'due');
+    // Status mirrors what the operator has recorded — it is NEVER inferred as
+    // "paid" from a $0 total. With no invoice amount yet, it's "pending"; with a
+    // real amount, paid only when the recorded payments actually cover it.
+    if ($base <= 0.009) {
+        $status = $paidTotal > 0.009 ? 'partial' : 'pending';
+    } else {
+        $status = $owed <= 0.009 ? 'paid' : ($paidTotal > 0.009 ? 'partial' : 'due');
+    }
     return [
-        'pct' => $pct, 'depositDue' => $depositDue, 'balanceDue' => $balanceDue,
+        'pct' => $pct, 'base' => $base, 'depositDue' => $depositDue, 'balanceDue' => $balanceDue,
         'paidDeposit' => $paidDeposit, 'paidBalance' => $paidBalance,
         'paidTotal' => $paidTotal, 'owed' => $owed, 'status' => $status, 'hasLedger' => $hasLedger,
     ];
+}
+
+// When the order was placed, formatted. Prefers the machine timestamp; falls
+// back to the operator's display date string.
+function cpOrderPlacedDate(array $o): string {
+    foreach (['notifiedAt', 'movedToProductionAt', 'createdAt'] as $k) {
+        $v = trim((string)($o[$k] ?? ''));
+        if ($v !== '') { $ts = strtotime($v); if ($ts !== false) return date('M j, Y', $ts); }
+    }
+    $dc = trim((string)($o['dateCreated'] ?? ''));
+    return $dc !== '' ? $dc : '';
+}
+function cpOrderPlacedTs(array $o): ?int {
+    foreach (['notifiedAt', 'movedToProductionAt', 'createdAt', 'dateCreated'] as $k) {
+        $v = trim((string)($o[$k] ?? ''));
+        if ($v !== '') { $ts = strtotime($v); if ($ts !== false) return $ts; }
+    }
+    return null;
 }
 
 function cpMoney(float $v): string { return '$' . number_format($v, 2); }
@@ -405,7 +462,7 @@ function cpAbsUrl(string $u): string {
 // DASHBOARD RENDER
 // ════════════════════════════════════════════════════════════════════════════
 
-function dashboardContent(string $clientName, string $token, array $myOrders, array $shipments, array $wbById, array $wbTotals, array $waiting): string {
+function dashboardContent(string $clientName, string $token, array $myOrders, array $shipments, array $wbById, array $wbTotals, array $waiting, array $preprod = []): string {
     // Pre-compute each order's stage, total, payment state once.
     $rows = [];
     foreach ($myOrders as $oid => $o) {
@@ -435,8 +492,8 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         else                $upcoming[]  = $r;
     }
 
-    // KPIs.
-    $onOrderCount = count($ongoing) + count($upcoming);
+    // KPIs + highlights.
+    $onOrderCount = count($ongoing) + count($upcoming) + count($preprod);
     $soonTs = null; $soonLabel = '';
     foreach ($ongoing as $r) {
         if ($r['stage']['etaTs'] && ($soonTs === null || $r['stage']['etaTs'] < $soonTs)) { $soonTs = $r['stage']['etaTs']; $soonLabel = $r['stage']['eta']; }
@@ -444,18 +501,74 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
     $outstanding = 0.0;
     foreach ($rows as $r) { if ($r['invoice']) $outstanding += (float)$r['pay']['owed']; }
 
-    $hello = '<div class="cp-head"><div class="cp-hello">Welcome' . ($clientName !== '' ? ', ' . cpEsc($clientName) : '') . '</div>'
-           . '<div class="cp-sub">Here\'s everything happening with your Market Sculpt orders — live, and always up to date.</div></div>';
+    // Last order placed (most recent across all this client's orders).
+    $lastOrderTs = null; $lastOrderName = ''; $lastOrderDate = '';
+    foreach ($rows as $r) {
+        $ts = cpOrderPlacedTs($r['order']);
+        if ($ts !== null && ($lastOrderTs === null || $ts > $lastOrderTs)) {
+            $lastOrderTs = $ts;
+            $lastOrderName = trim((string)($r['order']['name'] ?? '')) ?: ('Order #' . $r['id']);
+            $lastOrderDate = date('M j, Y', $ts);
+        }
+    }
 
-    // ── KPI strip ──
-    $kpi = '<div class="kpi-grid">'
-         . cpKpi('On order', (string)$onOrderCount, $onOrderCount === 1 ? 'active order' : 'active orders', 'box')
-         . cpKpi('Arriving soon', $soonLabel !== '' ? cpEsc($soonLabel) : '—', $soonLabel !== '' ? 'next estimated arrival' : 'no ETA yet', 'truck')
-         . cpKpi('Waiting on you', (string)count($waiting), count($waiting) === 1 ? 'needs your approval' : 'need your approval', 'clock', count($waiting) > 0)
-         . cpKpi('Outstanding', cpMoney($outstanding), 'balance across invoices', 'dollar')
-         . '</div>';
+    // Recent payments — actual payment events recorded in the deposit ledger.
+    $recent = [];
+    foreach ($myOrders as $oid => $o) {
+        if (empty($o['payments']) || !is_array($o['payments'])) continue;
+        $onm = trim((string)($o['name'] ?? '')) ?: ('Order #' . $oid);
+        foreach ($o['payments'] as $p) {
+            if (!is_array($p)) continue;
+            $amt = (float)($p['amountUsd'] ?? 0);
+            if ($amt <= 0) continue;
+            $dt  = trim((string)($p['dateIso'] ?? $p['date'] ?? ''));
+            $ts  = $dt !== '' ? strtotime($dt) : false;
+            $recent[] = ['ts' => $ts !== false ? $ts : 0, 'amount' => $amt, 'order' => $onm,
+                         'type' => (string)($p['type'] ?? ''), 'date' => $ts !== false ? date('M j, Y', $ts) : ''];
+        }
+    }
+    usort($recent, function ($a, $b) { return $b['ts'] <=> $a['ts']; });
+    $recent = array_slice($recent, 0, 4);
 
-    $body = $hello . $kpi;
+    // ── Left nav (built from the sections that actually render) ──
+    $nav = [['id' => 'cp-top', 'label' => 'Overview', 'icon' => 'home', 'count' => -1]];
+
+    // ── Splash hero ──
+    $waitN = count($waiting);
+    $heroTiles = ''
+        . cpHeroTile('box',    'On order',      (string)$onOrderCount, $onOrderCount === 1 ? 'active order' : 'active orders')
+        . cpHeroTile('truck',  'Arriving soon', $soonLabel !== '' ? cpEsc($soonLabel) : '—', $soonLabel !== '' ? 'next ETA' : 'no ETA yet')
+        . cpHeroTile('check',  'Last ordered',  $lastOrderDate !== '' ? cpEsc($lastOrderDate) : '—', $lastOrderName !== '' ? cpEsc($lastOrderName) : 'no orders yet')
+        . cpHeroTile('dollar', 'Outstanding',   cpMoney($outstanding), 'across invoices');
+    $heroBanner = $waitN > 0
+        ? '<a class="cp-hero-alert" href="#sec-waiting">' . cpIcon('clock', 16, '#fff')
+            . '<span><strong>' . $waitN . ' ' . ($waitN === 1 ? 'item needs' : 'items need') . ' your approval</strong> — review and approve</span>'
+            . '<span class="cp-hero-alert-arrow">Review →</span></a>'
+        : '';
+    $hero = '<div class="cp-hero" id="cp-top">'
+          . '<div class="cp-hero-glow"></div>'
+          . '<div class="cp-hero-inner">'
+          . '<div class="cp-hero-eyebrow">Your account</div>'
+          . '<div class="cp-hero-title">Welcome' . ($clientName !== '' ? ', ' . cpEsc($clientName) : '') . '</div>'
+          . '<div class="cp-hero-sub">Everything happening with your Market Sculpt orders — live, and always up to date.</div>'
+          . $heroBanner
+          . '<div class="cp-hero-tiles">' . $heroTiles . '</div>'
+          . '</div></div>';
+
+    $body = $hero;
+
+    // ── Recent payments (overview card) ──
+    if ($recent) {
+        $rp = '';
+        foreach ($recent as $pm) {
+            $lbl = $pm['type'] === 'balance' ? 'Balance' : ($pm['type'] === 'deposit' ? 'Deposit' : 'Payment');
+            $rp .= '<div class="cp-rp-row"><div class="cp-rp-left"><span class="cp-rp-amt">' . cpMoney((float)$pm['amount']) . '</span>'
+                 . '<span class="cp-rp-meta">' . $lbl . ' · ' . cpEsc($pm['order']) . '</span></div>'
+                 . '<span class="cp-rp-date">' . ($pm['date'] !== '' ? cpEsc($pm['date']) : '') . '</span></div>';
+        }
+        $body .= cpSection('Recent payments', 'dollar', $rp, -1, '', '', 'sec-recent');
+        $nav[] = ['id' => 'sec-recent', 'label' => 'Recent payments', 'icon' => 'dollar', 'count' => -1];
+    }
 
     // ── Waiting on you ──
     if ($waiting) {
@@ -463,25 +576,34 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         foreach ($waiting as $w) $cards .= cpWaitingCard($w, $token);
         $body .= cpSection('Waiting on you', 'clock',
             '<div class="cp-sec-note">These are ready for your review. Take a look and approve — or tell us what to change.</div>' . $cards,
-            count($waiting), '#b45309', '#fef3c7');
+            $waitN, '#b45309', '#fef3c7', 'sec-waiting');
+        $nav[] = ['id' => 'sec-waiting', 'label' => 'Waiting on you', 'icon' => 'clock', 'count' => $waitN];
+    }
+
+    // ── Pre-production (approved quotes being set up as orders) ──
+    if ($preprod) {
+        usort($preprod, function ($a, $b) { return strcmp((string)$b['approvedAt'], (string)$a['approvedAt']); });
+        $ppCards = '';
+        foreach ($preprod as $p) $ppCards .= cpPreprodCard($p);
+        $body .= cpSection('Pre-production', 'box',
+            '<div class="cp-sec-note">Approved and being set up — we\'re getting these ready for production.</div>' . $ppCards,
+            count($preprod), '#3730a3', '#e0e7ff', 'sec-preprod');
+        $nav[] = ['id' => 'sec-preprod', 'label' => 'Pre-production', 'icon' => 'box', 'count' => count($preprod)];
     }
 
     // ── Orders (Ongoing / Upcoming tabs) ──
     $ongoingHtml  = $ongoing  ? implode('', array_map('cpOrderCard', $ongoing))   : cpEmptyRow('No active orders right now.');
     $upcomingHtml = $upcoming ? implode('', array_map('cpOrderCard', $upcoming))  : cpEmptyRow('Nothing queued up at the moment.');
+    $delHtml = $delivered ? ('<details class="cp-collapse" style="margin:14px 0 0;"><summary>Delivered <span class="cp-tab-n">' . count($delivered) . '</span></summary><div style="margin-top:14px;">' . implode('', array_map('cpOrderCard', $delivered)) . '</div></details>') : '';
     $tabs = '<div class="cp-tabs">'
           . '<button class="cp-tab is-active" data-tab="ongoing" onclick="cpTab(this,\'ongoing\')">Ongoing <span class="cp-tab-n">' . count($ongoing) . '</span></button>'
           . '<button class="cp-tab" data-tab="upcoming" onclick="cpTab(this,\'upcoming\')">Upcoming <span class="cp-tab-n">' . count($upcoming) . '</span></button>'
           . '</div>'
           . '<div class="cp-tabpane" data-pane="ongoing">' . $ongoingHtml . '</div>'
-          . '<div class="cp-tabpane" data-pane="upcoming" style="display:none;">' . $upcomingHtml . '</div>';
-    $body .= cpSection('Your orders', 'box', $tabs, count($ongoing) + count($upcoming));
-
-    // ── Delivered (collapsible) ──
-    if ($delivered) {
-        $delHtml = implode('', array_map('cpOrderCard', $delivered));
-        $body .= '<details class="cp-collapse"><summary>Delivered <span class="cp-tab-n">' . count($delivered) . '</span></summary><div style="margin-top:14px;">' . $delHtml . '</div></details>';
-    }
+          . '<div class="cp-tabpane" data-pane="upcoming" style="display:none;">' . $upcomingHtml . '</div>'
+          . $delHtml;
+    $body .= cpSection('Your orders', 'box', $tabs, count($ongoing) + count($upcoming), '', '', 'sec-orders');
+    $nav[] = ['id' => 'sec-orders', 'label' => 'Your orders', 'icon' => 'box', 'count' => count($ongoing) + count($upcoming)];
 
     // ── Payments (orders with an attached invoice) ──
     $payRows = array_values(array_filter($rows, function ($r) { return (bool)$r['invoice']; }));
@@ -493,15 +615,16 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
             else                                 $due  .= cpPaymentRow($r);
         }
         $payInner = '';
-        if ($due !== '')  $payInner .= '<div class="cp-pay-group-label">Due</div>' . $due;
+        if ($due !== '')  $payInner .= '<div class="cp-pay-group-label">Outstanding</div>' . $due;
         if ($paid !== '') $payInner .= '<div class="cp-pay-group-label" style="margin-top:14px;">Paid</div>' . $paid;
         $body .= cpSection('Payments', 'dollar',
             '<div class="cp-sec-note">Invoices we\'ve issued for your orders. Reach out to your rep with any questions.</div>' . $payInner,
-            count($payRows));
+            count($payRows), '', '', 'sec-payments');
+        $nav[] = ['id' => 'sec-payments', 'label' => 'Payments', 'icon' => 'dollar', 'count' => -1];
     }
 
-    // Empty state (no orders, nothing waiting).
-    if (!$rows && !$waiting) {
+    // Empty state (no orders, nothing waiting, nothing in setup).
+    if (!$rows && !$waiting && !$preprod) {
         $body .= '<div class="cp-card"><div class="cp-card-body" style="text-align:center;padding:52px 24px;">'
                . '<div class="cp-empty-icon">' . cpIcon('box', 22, 'var(--accent)') . '</div>'
                . '<div style="font-size:18px;font-weight:800;color:var(--text);margin:4px 0 8px;">Nothing to show just yet</div>'
@@ -509,18 +632,48 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                . '</div></div>';
     }
 
+    // ── Assemble the nav + main shell ──
+    $navHtml = '';
+    foreach ($nav as $n) {
+        $cnt = ($n['count'] >= 0) ? '<span class="cp-navcount">' . $n['count'] . '</span>' : '';
+        $navHtml .= '<a class="cp-navlink" href="#' . $n['id'] . '" data-target="' . $n['id'] . '">'
+                  . '<span class="cp-navicon">' . cpIcon($n['icon'], 16, 'currentColor') . '</span>'
+                  . '<span class="cp-navlabel">' . cpEsc($n['label']) . '</span>' . $cnt . '</a>';
+    }
+    $shell = '<div class="cp-shell">'
+           . '<aside class="cp-nav"><nav class="cp-nav-sticky">' . $navHtml . '</nav></aside>'
+           . '<main class="cp-main">' . $body . '</main>'
+           . '</div>';
+    $body = $shell;
+
     $script = '<script>'
+            . 'var CP_TOKEN=' . json_encode($token) . ';'
             . 'function cpTab(btn,name){'
             . 'document.querySelectorAll(".cp-tab").forEach(function(b){b.classList.toggle("is-active",b===btn);});'
             . 'document.querySelectorAll(".cp-tabpane").forEach(function(p){p.style.display=(p.getAttribute("data-pane")===name)?"":"none";});}'
             . 'function cpToggleChanges(id){var el=document.getElementById(id);if(el)el.style.display=(el.style.display==="none"||!el.style.display)?"block":"none";}'
-            . 'function cpSubmitChanges(wb,tok,btn){var box=document.getElementById("cp-chg-"+wb);var note=(box?box.value:"").trim();'
+            . 'function cpApprove(wb,btn){if(!confirm("Approve this quote? We\'ll start preparing your order."))return;'
+            . 'btn.disabled=true;btn.textContent="Approving…";'
+            . 'fetch("api.php?action=portal_approve_quote",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wb:wb,t:CP_TOKEN})})'
+            . '.then(function(r){return r.json();}).then(function(j){'
+            . 'if(j&&j.success){location.reload();}'
+            . 'else{btn.disabled=false;btn.innerHTML=btn.getAttribute("data-label")||"Approve";alert((j&&j.error)||"Could not approve. Please try again.");}})'
+            . '.catch(function(){btn.disabled=false;btn.innerHTML=btn.getAttribute("data-label")||"Approve";alert("Network error — please try again.");});}'
+            . 'function cpSubmitChanges(wb,btn){var box=document.getElementById("cp-chg-"+wb);var note=(box?box.value:"").trim();'
             . 'if(!note){alert("Please describe the change you need.");return;}btn.disabled=true;btn.textContent="Sending…";'
-            . 'fetch("api.php?action=portal_request_changes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wb:wb,t:tok,note:note})})'
+            . 'fetch("api.php?action=portal_request_changes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wb:wb,t:CP_TOKEN,note:note})})'
             . '.then(function(r){return r.json();}).then(function(j){var wrap=document.getElementById("cp-chgwrap-"+wb);'
             . 'if(j&&j.success){if(wrap)wrap.innerHTML="<div class=\\"cp-chg-ok\\">Thanks — we\'ve got your change request and will be in touch.</div>";}'
             . 'else{btn.disabled=false;btn.textContent="Send change request";alert((j&&j.error)||"Could not send. Please try again.");}})'
             . '.catch(function(){btn.disabled=false;btn.textContent="Send change request";alert("Network error — please try again.");});}'
+            // Scrollspy: highlight the nav link for the section in view.
+            . '(function(){var links=[].slice.call(document.querySelectorAll(".cp-navlink"));if(!links.length||!("IntersectionObserver" in window))return;'
+            . 'var map={};links.forEach(function(a){map[a.getAttribute("data-target")]=a;});'
+            . 'function setActive(id){links.forEach(function(a){a.classList.toggle("is-active",a.getAttribute("data-target")===id);});}'
+            . 'var secs=[].slice.call(document.querySelectorAll(".cp-anchor, #cp-top"));'
+            . 'var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&map[e.target.id])setActive(e.target.id);});},{rootMargin:"-80px 0px -65% 0px",threshold:0});'
+            . 'secs.forEach(function(s){if(s.id)io.observe(s);});'
+            . 'links.forEach(function(a){a.addEventListener("click",function(){setActive(a.getAttribute("data-target"));});});})();'
             . '</script>';
 
     return $body . $script;
@@ -535,14 +688,24 @@ function cpKpi(string $label, string $value, string $sub, string $icon, bool $ho
          . '<div class="kpi-sub">' . cpEsc($sub) . '</div></div>';
 }
 
-// ── Section wrapper (icon-chip header + optional count) ──
-function cpSection(string $title, string $icon, string $inner, int $count = -1, string $cfg = '', string $cbg = ''): string {
+// ── Hero highlight tile (glassy, sits on the splash gradient) ──
+function cpHeroTile(string $icon, string $label, string $value, string $sub): string {
+    return '<div class="cp-htile">'
+         . '<span class="cp-htile-icon">' . cpIcon($icon, 16, '#fff') . '</span>'
+         . '<div class="cp-htile-label">' . cpEsc($label) . '</div>'
+         . '<div class="cp-htile-value">' . $value . '</div>'
+         . '<div class="cp-htile-sub">' . $sub . '</div></div>';
+}
+
+// ── Section wrapper (icon-chip header + optional count + anchor id) ──
+function cpSection(string $title, string $icon, string $inner, int $count = -1, string $cfg = '', string $cbg = '', string $id = ''): string {
     $badge = '';
     if ($count >= 0) {
         $style = ($cfg && $cbg) ? "background:$cbg;color:$cfg;" : 'background:var(--surface2);color:var(--text-muted);';
         $badge = '<span class="cp-sec-count" style="' . $style . '">' . $count . '</span>';
     }
-    return '<div class="cp-card"><div class="cp-sec-head">'
+    $idAttr = $id !== '' ? ' id="' . cpEsc($id) . '"' : '';
+    return '<div class="cp-card cp-anchor"' . $idAttr . '><div class="cp-sec-head">'
          . '<span class="cp-sec-chip">' . cpIcon($icon, 15, 'var(--accent)') . '</span>'
          . '<span class="cp-sec-title">' . cpEsc($title) . '</span>' . $badge
          . '</div><div class="cp-card-body">' . $inner . '</div></div>';
@@ -580,6 +743,22 @@ function cpOrderCard(array $r): string {
         $dots .= '<span class="cp-dot cp-dot-' . $state . '"></span>' . $line;
     }
 
+    // Milestone dates under the rail (Ordered / Shipped / Delivered).
+    $orderedDate = cpOrderPlacedDate($o);
+    $shippedDate = (string)($stage['shippedOn'] ?? '');
+    if ($done) {
+        $deliveredDate = $stage['deliveredOn'] !== '' ? $stage['deliveredOn'] : '';
+    } elseif ($stage['eta'] !== '') {
+        $deliveredDate = 'Est. ' . $stage['eta'];
+    } else {
+        $deliveredDate = '';
+    }
+    $railLabels = '<div class="cp-rail-labels">'
+        . '<span>Ordered' . ($orderedDate !== '' ? '<span class="cp-rl-d">' . cpEsc($orderedDate) . '</span>' : '') . '</span>'
+        . '<span>Shipped'  . ($shippedDate !== '' ? '<span class="cp-rl-d">' . cpEsc($shippedDate) . '</span>' : '') . '</span>'
+        . '<span>Delivered' . ($deliveredDate !== '' ? '<span class="cp-rl-d">' . cpEsc($deliveredDate) . '</span>' : '') . '</span>'
+        . '</div>';
+
     // Facts row.
     $facts = '';
     if ($r['total'] > 0)  $facts .= cpFact('Order total', cpMoney($r['total']));
@@ -596,7 +775,7 @@ function cpOrderCard(array $r): string {
          . '<div class="cp-order-sub">' . $sub . '</div>'
          . '<div class="cp-bar"><div class="cp-bar-fill" style="width:' . ($done ? 100 : round(($idx / 5) * 100)) . '%;"></div></div>'
          . '<div class="cp-rail">' . $dots . '</div>'
-         . '<div class="cp-rail-labels"><span>Ordered</span><span>Shipped</span><span>Delivered</span></div>'
+         . $railLabels
          . (($facts || $invBtn) ? '<div class="cp-order-foot">' . ($facts ? '<div class="cp-facts">' . $facts . '</div>' : '<span></span>') . $invBtn . '</div>' : '')
          . '</div>';
 }
@@ -645,22 +824,25 @@ function cpWaitingCard(array $w, string $token): string {
 
     $msg = $w['message'] !== '' ? '<div class="cp-wmsg">' . cpEsc($w['message']) . '</div>' : '';
 
-    // Actions.
-    $actions = '';
+    // Actions — the client approves (or requests changes) right here. Auth is the
+    // portal session (CP_TOKEN), so this works whether or not an email
+    // approvalToken was ever minted.
+    $wid = cpEsc($w['wbId']);
     if ($hasChange) {
-        $actions = '<div class="cp-chg-ok">You asked us for changes — we\'re on it and will follow up.</div>';
-    } elseif ($w['token'] !== '') {
-        $approveUrl = 'api.php?action=approve_quote&wb=' . rawurlencode($w['wbId']) . '&t=' . rawurlencode($w['token']);
-        $actions = '<div class="cp-wactions">'
-                 . '<a class="cp-btn-approve" href="' . cpEsc($approveUrl) . '">' . cpIcon('check', 14, 'currentColor') . ' Approve this quote</a>'
-                 . '<button type="button" class="cp-btn-ghost" onclick="cpToggleChanges(\'cp-chgwrap-' . cpEsc($w['wbId']) . '\')">Request changes</button>'
-                 . '</div>'
-                 . '<div class="cp-chgwrap" id="cp-chgwrap-' . cpEsc($w['wbId']) . '" style="display:none;">'
-                 . '<textarea class="cp-chg-box" id="cp-chg-' . cpEsc($w['wbId']) . '" rows="3" placeholder="Tell us what to change (sizing, colors, quantities, price…)"></textarea>'
-                 . '<button type="button" class="cp-btn-send" onclick="cpSubmitChanges(\'' . cpEsc($w['wbId']) . '\',\'' . cpEsc($w['token']) . '\',this)">Send change request</button>'
+        // Still let them approve after a change request, but lead with the status.
+        $actions = '<div class="cp-chg-ok" style="margin-top:14px;">You asked us for changes — we\'re on it and will follow up. You can still approve below once you\'re happy.</div>'
+                 . '<div class="cp-wactions">'
+                 . '<button type="button" class="cp-btn-approve" data-label="Approve this quote" onclick="cpApprove(\'' . $wid . '\',this)">' . cpIcon('check', 14, 'currentColor') . ' Approve this quote</button>'
                  . '</div>';
     } else {
-        $actions = '<div class="cp-sec-note">This item is with your rep — we\'ll reach out shortly.</div>';
+        $actions = '<div class="cp-wactions">'
+                 . '<button type="button" class="cp-btn-approve" data-label="Approve this quote" onclick="cpApprove(\'' . $wid . '\',this)">' . cpIcon('check', 14, 'currentColor') . ' Approve this quote</button>'
+                 . '<button type="button" class="cp-btn-ghost" onclick="cpToggleChanges(\'cp-chgwrap-' . $wid . '\')">Request changes</button>'
+                 . '</div>'
+                 . '<div class="cp-chgwrap" id="cp-chgwrap-' . $wid . '" style="display:none;">'
+                 . '<textarea class="cp-chg-box" id="cp-chg-' . $wid . '" rows="3" placeholder="Tell us what to change (sizing, colors, quantities, price…)"></textarea>'
+                 . '<button type="button" class="cp-btn-send" onclick="cpSubmitChanges(\'' . $wid . '\',this)">Send change request</button>'
+                 . '</div>';
     }
 
     return '<div class="cp-waiting">'
@@ -670,19 +852,32 @@ function cpWaitingCard(array $w, string $token): string {
          . '</div>';
 }
 
-// ── Payment row ──
+// ── Payment row ── shows exactly what the operator has recorded in Client
+// Payment Tracking: total invoiced, paid-to-date (deposit + balance), balance.
 function cpPaymentRow(array $r): string {
     $o    = $r['order'];
     $pay  = $r['pay'];
     $name = trim((string)($o['name'] ?? '')) ?: ('Order #' . $r['id']);
-    $statusCfg = $pay['status'] === 'paid' ? ['Paid', '#166534', '#dcfce7']
-               : ($pay['status'] === 'partial' ? ['Partial', '#9a3412', '#ffedd5'] : ['Due', '#b91c1c', '#fee2e2']);
+    $hasAmount = (float)$pay['base'] > 0.009;
+
+    switch ($pay['status']) {
+        case 'paid':    $statusCfg = ['Paid',    '#166534', '#dcfce7']; break;
+        case 'partial': $statusCfg = ['Partial', '#9a3412', '#ffedd5']; break;
+        case 'pending': $statusCfg = ['Awaiting amount', '#6b7494', '#eef1f8']; break;
+        default:        $statusCfg = ['Due',     '#b91c1c', '#fee2e2'];
+    }
     $pill = '<span class="cp-pill" style="color:' . $statusCfg[1] . ';background:' . $statusCfg[2] . ';">' . $statusCfg[0] . '</span>';
 
     $facts = '';
-    if ($r['total'] > 0)      $facts .= cpFact('Total', cpMoney($r['total']));
-    if ($pay['paidTotal'] > 0) $facts .= cpFact('Paid', cpMoney($pay['paidTotal']));
-    if ($pay['owed'] > 0.009)  $facts .= cpFact('Balance due', cpMoney($pay['owed']));
+    if ($hasAmount) {
+        $facts .= cpFact('Invoice total', cpMoney((float)$pay['base']));
+        $facts .= cpFact('Paid to date', cpMoney((float)$pay['paidTotal']));
+        if ((float)$pay['owed'] > 0.009) $facts .= cpFact('Balance due', cpMoney((float)$pay['owed']));
+    } else {
+        // Invoice attached but no dollar figure captured yet — don't imply $0/paid.
+        $facts .= '<div class="cp-fact"><span class="cp-fact-l">Amount</span><span class="cp-fact-v" style="font-weight:600;color:var(--text-muted);">To be confirmed</span></div>';
+        if ((float)$pay['paidTotal'] > 0.009) $facts .= cpFact('Paid to date', cpMoney((float)$pay['paidTotal']));
+    }
 
     $invBtn = '';
     if ($r['invoice']) {
@@ -696,6 +891,34 @@ function cpPaymentRow(array $r): string {
          . '</div>';
 }
 
+// ── Pre-production card: an approved quote being set up as an order ──
+function cpPreprodCard(array $p): string {
+    $name    = cpEsc($p['name']);
+    $total   = (float)($p['total'] ?? 0);
+    $appd    = trim((string)($p['approvedAt'] ?? ''));
+    $appdStr = $appd !== '' ? cpFmtDate($appd) : '';
+
+    // A 2-dot mini rail: Approved ✓ → Setting up (current).
+    $rail = '<div class="cp-rail" style="max-width:260px;">'
+          . '<span class="cp-dot cp-dot-done"></span>'
+          . '<span class="cp-dot-line is-filled"></span>'
+          . '<span class="cp-dot cp-dot-current"></span>'
+          . '</div>'
+          . '<div class="cp-rail-labels" style="max-width:260px;"><span>Approved</span><span>Setting up</span></div>';
+
+    $facts = '';
+    if ($total > 0)       $facts .= cpFact('Order total', cpMoney($total));
+    if ($appdStr !== '')  $facts .= cpFact('Approved', $appdStr);
+
+    return '<div class="cp-order">'
+         . '<div class="cp-order-top"><div class="cp-order-name">' . $name . '</div>'
+         . '<span class="cp-pill" style="color:#3730a3;background:#e0e7ff;">Approved</span></div>'
+         . '<div class="cp-order-sub">Approved — we\'re preparing your order</div>'
+         . $rail
+         . ($facts ? '<div class="cp-order-foot"><div class="cp-facts">' . $facts . '</div></div>' : '')
+         . '</div>';
+}
+
 // ── Inline icon set (stroke SVG, currentColor-ish via stroke arg) ──
 function cpIcon(string $name, int $size = 16, string $color = 'currentColor'): string {
     $paths = [
@@ -706,6 +929,7 @@ function cpIcon(string $name, int $size = 16, string $color = 'currentColor'): s
         'file'   => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
         'check'  => '<polyline points="20 6 9 17 4 12"/>',
         'lock'   => '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+        'home'   => '<path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/>',
     ];
     $p = $paths[$name] ?? $paths['box'];
     return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="' . $color . '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $p . '</svg>';
@@ -764,7 +988,46 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .ms-logout{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--text-muted);text-decoration:none;}
 .ms-logout:hover{color:var(--accent);}
 .ms-bar{height:3px;background:var(--accent);}
-.ms-wrap{max-width:1040px;width:100%;margin:0 auto;padding:26px 24px 72px;flex:1 0 auto;}
+.ms-wrap{max-width:1180px;width:100%;margin:0 auto;padding:24px 24px 72px;flex:1 0 auto;}
+/* Shell: left nav + main */
+.cp-shell{display:grid;grid-template-columns:216px minmax(0,1fr);gap:26px;align-items:start;}
+.cp-nav{position:sticky;top:84px;}
+.cp-nav-sticky{display:flex;flex-direction:column;gap:3px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:8px;}
+.cp-navlink{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:9px;color:var(--text-muted);text-decoration:none;font-size:13.5px;font-weight:600;transition:background .12s,color .12s;}
+.cp-navlink:hover{background:var(--surface2);color:var(--text);}
+.cp-navlink.is-active{background:var(--accent-soft);color:var(--accent);}
+.cp-navicon{display:inline-flex;align-items:center;justify-content:center;width:18px;flex:0 0 auto;opacity:.9;}
+.cp-navlabel{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cp-navcount{font-size:11px;font-weight:800;background:var(--surface2);color:var(--text-muted);border-radius:999px;padding:1px 8px;flex:0 0 auto;}
+.cp-navlink.is-active .cp-navcount{background:#fff;color:var(--accent);}
+.cp-main{min-width:0;}
+.cp-anchor{scroll-margin-top:84px;}
+/* Splash hero */
+.cp-hero{position:relative;overflow:hidden;border-radius:18px;background:linear-gradient(135deg,#4f46e5 0%,#6366f1 46%,#7c3aed 100%);box-shadow:0 10px 30px rgba(79,70,229,.28);margin-bottom:18px;scroll-margin-top:84px;}
+.cp-hero-glow{position:absolute;top:-60px;right:-40px;width:280px;height:280px;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 68%);pointer-events:none;}
+.cp-hero-inner{position:relative;padding:26px 28px 24px;}
+.cp-hero-eyebrow{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:rgba(255,255,255,.72);}
+.cp-hero-title{font-size:28px;font-weight:800;color:#fff;letter-spacing:-0.01em;margin-top:5px;line-height:1.1;}
+.cp-hero-sub{font-size:14px;color:rgba(255,255,255,.82);margin-top:7px;max-width:560px;line-height:1.55;}
+.cp-hero-alert{display:flex;align-items:center;gap:10px;margin-top:16px;padding:11px 15px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);border-radius:11px;color:#fff;text-decoration:none;font-size:13.5px;backdrop-filter:blur(4px);}
+.cp-hero-alert:hover{background:rgba(255,255,255,.22);}
+.cp-hero-alert span{min-width:0;}
+.cp-hero-alert-arrow{margin-left:auto;font-weight:800;white-space:nowrap;}
+.cp-hero-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:18px;}
+.cp-htile{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:13px 14px;}
+.cp-htile-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.18);}
+.cp-htile-label{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:rgba(255,255,255,.78);margin-top:10px;}
+.cp-htile-value{font-size:19px;font-weight:800;color:#fff;margin-top:3px;line-height:1.15;font-variant-numeric:tabular-nums;}
+.cp-htile-sub{font-size:11.5px;color:rgba(255,255,255,.72);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* Recent payments rows */
+.cp-rp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 2px;border-bottom:1px solid var(--border);}
+.cp-rp-row:last-child{border-bottom:none;}
+.cp-rp-left{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.cp-rp-amt{font-size:15px;font-weight:800;color:var(--success);font-variant-numeric:tabular-nums;}
+.cp-rp-meta{font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cp-rp-date{font-size:12.5px;font-weight:600;color:var(--text-muted);white-space:nowrap;flex:0 0 auto;}
+/* Rail milestone dates */
+.cp-rl-d{display:block;font-size:10.5px;font-weight:700;color:var(--text);margin-top:3px;text-transform:none;letter-spacing:0;}
 .cp-head{margin:2px 2px 20px;}
 .cp-hello{font-size:26px;font-weight:800;color:var(--text);line-height:1.12;letter-spacing:-0.01em;}
 .cp-sub{font-size:14px;color:var(--text-muted);margin-top:6px;line-height:1.6;}
@@ -850,11 +1113,19 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-collapse[open] summary::before{content:"▾";}
 .footer-bar{text-align:center;padding:24px 20px 40px;color:var(--text-muted);font-size:12px;line-height:1.8;margin-top:auto;}
 .footer-bar a{color:var(--accent);text-decoration:none;}
+@media (max-width:900px){
+  .cp-shell{grid-template-columns:1fr;gap:14px;}
+  .cp-nav{position:static;top:auto;}
+  .cp-nav-sticky{flex-direction:row;overflow-x:auto;padding:6px;gap:4px;-webkit-overflow-scrolling:touch;}
+  .cp-navlink{flex:0 0 auto;}
+  .cp-navlabel{white-space:nowrap;}
+}
 @media (max-width:620px){
   .ms-header{padding:0 16px;}
-  .ms-wrap{padding:18px 13px 56px;}
+  .ms-wrap{padding:16px 13px 56px;}
   .cp-card-body{padding:16px;}
-  .cp-hello{font-size:22px;}
+  .cp-hero-inner{padding:22px 18px 20px;}
+  .cp-hero-title{font-size:23px;}
   .kpi-value{font-size:23px;}
 }
 CSS;

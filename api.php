@@ -50,9 +50,11 @@ $_publicActions = [
     'crm_submit_onboarding' => true,
     // Client one-click quote approval link (token-verified in-handler).
     'approve_quote'         => true,
-    // Customer portal "Request changes" on a waiting quote — verifies the
-    // per-workbook approvalToken in-handler (same trust model as approve_quote).
+    // Customer portal actions on a waiting quote — verified in-handler by the
+    // client's portal token (workbook-ownership check) or the per-workbook
+    // approvalToken (email flow), same trust model as approve_quote.
     'portal_request_changes' => true,
+    'portal_approve_quote'   => true,
     // Parker cockpit agent endpoints — NOT truly public: each verifies the
     // PARKER_AGENT_TOKEN shared secret inside the handler. Allowlisted only
     // so the scheduled agent (no operator login) can reach them.
@@ -797,6 +799,40 @@ if ($_requestedAction === 'approve_quote') {
        . '<p style="font-size:14px;color:#4b5563;line-height:1.6;margin:0;">' . $msg . '</p>'
        . '</div></body></html>';
     exit;
+}
+
+// ─── Customer-portal auth helpers ───────────────────────────────────────
+// The client is authenticated to the portal by their 64-hex portal token
+// (client_portal_tokens) — the capability in their bookmarked link. These
+// let the portal's own Approve / Request-changes actions verify that the
+// caller holds that token AND that the workbook belongs to their client,
+// without needing a per-workbook approvalToken.
+function ms_portal_token_owner(PDO $pdo, string $token): array {
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) return ['ok' => false, 'client_id' => 0, 'client_name' => ''];
+    try {
+        $st = $pdo->prepare("SELECT client_id, client_name FROM client_portal_tokens WHERE token = ? LIMIT 1");
+        $st->execute([$token]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$r) return ['ok' => false, 'client_id' => 0, 'client_name' => ''];
+        $cid   = (int)($r['client_id'] ?? 0);
+        $cname = (string)($r['client_name'] ?? '');
+        if ($cid <= 0 && $cname !== '') {
+            $c = $pdo->prepare("SELECT id FROM clients WHERE name = ? AND deleted_at IS NULL LIMIT 1");
+            $c->execute([$cname]); $cid = (int)($c->fetchColumn() ?: 0);
+        }
+        return ['ok' => true, 'client_id' => $cid, 'client_name' => $cname];
+    } catch (PDOException $e) { return ['ok' => false, 'client_id' => 0, 'client_name' => '']; }
+}
+function ms_portal_owns_workbook(PDO $pdo, string $token, int $wbId): bool {
+    $o = ms_portal_token_owner($pdo, $token);
+    if (!$o['ok'] || $wbId <= 0 || (int)$o['client_id'] <= 0) return false;
+    try {
+        $st = $pdo->prepare("SELECT client_id FROM workbooks WHERE id = ? AND deleted_at IS NULL LIMIT 1");
+        $st->execute([$wbId]);
+        $wbCid = $st->fetchColumn();
+        if ($wbCid === false) return false;
+        return ((int)$wbCid === (int)$o['client_id']);
+    } catch (PDOException $e) { return false; }
 }
 
 // Trello REST API key + token:
@@ -9229,10 +9265,9 @@ switch ($action) {
 
     case 'portal_request_changes':
         // Customer-portal "Request changes" on a quote that's Waiting for Client.
-        // PUBLIC but verified: the caller must present the workbook's one-time
-        // approvalToken (same secret used by approve_quote), so only someone who
-        // holds the portal link + that token can file a change request. Records
-        // the note on the workbook's detail_json and pings the team.
+        // PUBLIC but verified: the caller holds the client's portal token (and the
+        // workbook belongs to that client) OR the workbook's one-time approvalToken
+        // (email flow). Records the note on detail_json and pings the team.
         $pcWbId  = (int)($input['wb'] ?? $_POST['wb'] ?? $_GET['wb'] ?? 0);
         $pcToken = (string)($input['t'] ?? $_POST['t'] ?? $_GET['t'] ?? '');
         $pcNote  = trim((string)($input['note'] ?? $_POST['note'] ?? ''));
@@ -9246,7 +9281,9 @@ switch ($action) {
             if (!$wrow) { echo json_encode(['success' => false, 'error' => 'That item no longer exists.']); break; }
             $d = json_decode($wrow['detail_json'] ?: '{}', true); if (!is_array($d)) $d = [];
             $stored = (string)($d['approvalToken'] ?? '');
-            if ($stored === '' || !hash_equals($stored, $pcToken)) {
+            $okAuth = ms_portal_owns_workbook($pdo, $pcToken, $pcWbId)
+                   || ($stored !== '' && hash_equals($stored, $pcToken));
+            if (!$okAuth) {
                 echo json_encode(['success' => false, 'error' => 'This link is no longer valid. Please contact your Market Sculpt representative.']);
                 break;
             }
@@ -9291,6 +9328,76 @@ switch ($action) {
             echo json_encode(['success' => true]);
         } catch (PDOException $e) {
             echo json_encode(['success' => false, 'error' => 'Could not save your request. Please try again.']);
+        }
+        break;
+
+    case 'portal_approve_quote':
+        // Customer-portal "Approve" on a quote that's Waiting for Client.
+        // Verified by the client's portal token (workbook-ownership check) OR
+        // the workbook's one-time approvalToken. Same state transition as the
+        // email approve_quote: clears Waiting, moves it into the Orders queue.
+        $pcWbId  = (int)($input['wb'] ?? $_POST['wb'] ?? $_GET['wb'] ?? 0);
+        $pcToken = (string)($input['t'] ?? $_POST['t'] ?? $_GET['t'] ?? '');
+        if ($pcWbId <= 0 || $pcToken === '') { echo json_encode(['success' => false, 'error' => 'Missing workbook or token.']); break; }
+        try {
+            $sel = $pdo->prepare("SELECT detail_json, product_name FROM workbooks WHERE id = ? AND deleted_at IS NULL");
+            $sel->execute([$pcWbId]);
+            $wrow = $sel->fetch();
+            if (!$wrow) { echo json_encode(['success' => false, 'error' => 'That item no longer exists.']); break; }
+            $d = json_decode($wrow['detail_json'] ?: '{}', true); if (!is_array($d)) $d = [];
+            $stored = (string)($d['approvalToken'] ?? '');
+            $okAuth = ms_portal_owns_workbook($pdo, $pcToken, $pcWbId)
+                   || ($stored !== '' && hash_equals($stored, $pcToken));
+            if (!$okAuth) {
+                echo json_encode(['success' => false, 'error' => 'This link is no longer valid. Please contact your Market Sculpt representative.']);
+                break;
+            }
+            $wasAlready = !empty($d['approvedByClientAt']);
+            if (empty($d['approvedByClientAt'])) $d['approvedByClientAt'] = gmdate('c');
+            $d['waitingForClient']  = false; $d['waitingForClientAt'] = null;
+            $d['movedToOrders']     = true;  if (empty($d['movedToOrdersAt'])) $d['movedToOrdersAt'] = gmdate('c');
+            $d['approvalToken']     = null;  // one-time use
+            unset($d['clientChangeRequest']);
+            $pdo->prepare("UPDATE workbooks SET detail_json = ?, flow_step = GREATEST(COALESCE(flow_step,0), 4), updated_at = NOW(), updated_by = 'client-portal' WHERE id = ?")
+                ->execute([json_encode($d), $pcWbId]);
+            if (!$wasAlready) {
+                $prodName = trim((string)($d['product'] ?? $wrow['product_name'] ?? 'A quote'));
+                $cn = trim((string)($d['client'] ?? ''));
+                try {
+                    $hb = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'wb.marketsculpt.com');
+                    $wbUrl = $hb . '/#/client/' . rawurlencode($cn) . '/workbook/' . $pcWbId;
+                    $txt = ":white_check_mark: *Client approved a quote* — *{$prodName}*" . ($cn !== '' ? " · {$cn}" : '') . " is approved (via the portal) and now in the Orders queue, ready to turn into an order.";
+                    if (function_exists('parker_slack_api') && defined('SLACK_APPROVALS_CHANNEL') && SLACK_APPROVALS_CHANNEL !== '' && defined('SLACK_BOT_TOKEN') && SLACK_BOT_TOKEN !== '') {
+                        parker_slack_api('chat.postMessage', [
+                            'channel' => SLACK_APPROVALS_CHANNEL,
+                            'text'    => $txt,
+                            'blocks'  => json_encode([
+                                ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $txt]],
+                                ['type' => 'actions', 'elements' => [['type' => 'button', 'text' => ['type' => 'plain_text', 'text' => 'Open workbook'], 'url' => $wbUrl]]],
+                            ]),
+                        ]);
+                    } elseif (defined('SLACK_WEBHOOK_URL') && SLACK_WEBHOOK_URL !== '') {
+                        $ch = curl_init(SLACK_WEBHOOK_URL);
+                        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_POSTFIELDS => json_encode(['text' => $txt])]);
+                        curl_exec($ch); curl_close($ch);
+                    }
+                } catch (Throwable $e) { /* never block the approval on a Slack hiccup */ }
+                // Attach the stored Client Quote PDF to #Accounting (for Kylie).
+                try {
+                    $qPath = __DIR__ . '/uploads/quotes/' . $pcWbId . '.pdf';
+                    if (is_file($qPath) && function_exists('ms_slack_upload_pdf') && defined('SLACK_ACCOUNTING_CHANNEL')) {
+                        $bytes = @file_get_contents($qPath);
+                        if ($bytes !== false && strlen($bytes) > 100) {
+                            $fnSlug = preg_replace('/[^A-Za-z0-9]+/', '-', $prodName) ?: 'Quote';
+                            $comment = ":white_check_mark: *Client Quote approved — ready to invoice* — *{$prodName}*" . ($cn !== '' ? " · {$cn}" : '') . "\nApproved by the client in the customer portal.";
+                            ms_slack_upload_pdf($bytes, 'Quote-' . $fnSlug . '.pdf', $comment, SLACK_ACCOUNTING_CHANNEL);
+                        }
+                    }
+                } catch (Throwable $e) { /* never block the approval on a Slack hiccup */ }
+            }
+            echo json_encode(['success' => true]);
+        } catch (PDOException $e) {
+            echo json_encode(['success' => false, 'error' => 'Could not approve right now. Please try again.']);
         }
         break;
 
