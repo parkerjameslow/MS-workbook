@@ -186,7 +186,8 @@ if ($requiredPin !== '' && empty($_SESSION[$sessOkKey])) {
                 }
             }
         }
-        portalPage('Enter Access PIN', pinContent($token, $clientName, $pinError));
+        portalPage('Enter Access PIN', pinContent($token, $clientName, $pinError),
+                   $clientName !== '' ? $clientName . ' Portal' : 'Client Portal');
         exit;
     }
 }
@@ -285,7 +286,8 @@ $preprod = array_values(array_filter($approvedWbs, function ($a) use ($orderedWb
 }));
 
 portalPage($clientName !== '' ? $clientName : 'Your Portal',
-           dashboardContent($clientName, $token, $myOrders, $shipments, $wbById, $wbTotals, $waiting, $preprod));
+           dashboardContent($clientName, $token, $myOrders, $shipments, $wbById, $wbTotals, $waiting, $preprod),
+           $clientName !== '' ? $clientName . ' Portal' : 'Client Portal');
 exit;
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1139,7 +1141,7 @@ function errorContent(string $msg): string {
 // PAGE SHELL (operator-app light theme)
 // ════════════════════════════════════════════════════════════════════════════
 
-function portalPage(string $title, string $content): void {
+function portalPage(string $title, string $content, string $subLabel = 'Client Portal'): void {
     global $token;
     $logout = (isset($token) && preg_match('/^[a-f0-9]{64}$/', (string)$token))
         ? '<a class="ms-logout" href="?t=' . urlencode((string)$token) . '&logout=1">Sign out</a>' : '';
@@ -1353,7 +1355,7 @@ CSS;
        . '<div class="ms-topwrap">'
        . '<header class="ms-header">'
        . '<img class="ms-logo-img" src="assets/logo.png" alt="Market Sculpt" />'
-       . '<div class="ms-logo-sub">Client Portal</div>'
+       . '<div class="ms-logo-sub">' . cpEsc($subLabel) . '</div>'
        . $logout
        . '</header>'
        . '<div class="ms-bar"></div>'
