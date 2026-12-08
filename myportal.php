@@ -703,7 +703,6 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
     // Empty state (no orders, nothing waiting, nothing in setup).
     if (!$rows && !$waiting && !$preprod) {
         $body .= '<div class="cp-card"><div class="cp-card-body" style="text-align:center;padding:52px 24px;">'
-               . '<div class="cp-empty-icon">' . cpIcon('box', 22, 'var(--accent)') . '</div>'
                . '<div style="font-size:18px;font-weight:800;color:var(--text);margin:4px 0 8px;">Nothing to show just yet</div>'
                . '<div style="font-size:14px;color:var(--text-muted);max-width:420px;margin:0 auto;line-height:1.6;">Your orders, approvals and invoices will appear here as we get going. Your Market Sculpt rep will be in touch.</div>'
                . '</div></div>';
@@ -714,7 +713,6 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
     foreach ($nav as $n) {
         $cnt = ($n['count'] >= 0) ? '<span class="cp-navcount">' . $n['count'] . '</span>' : '';
         $navHtml .= '<a class="cp-navlink" href="#' . $n['id'] . '" data-target="' . $n['id'] . '">'
-                  . '<span class="cp-navicon">' . cpIcon($n['icon'], 16, 'currentColor') . '</span>'
                   . '<span class="cp-navlabel">' . cpEsc($n['label']) . '</span>' . $cnt . '</a>';
     }
     $shell = '<div class="cp-shell">'
@@ -759,8 +757,7 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
 // ── KPI tile ──
 function cpKpi(string $label, string $value, string $sub, string $icon, bool $hot = false): string {
     return '<div class="kpi' . ($hot ? ' is-hot' : '') . '">'
-         . '<div class="kpi-top"><span class="kpi-icon">' . cpIcon($icon, 15, $hot ? '#b45309' : 'var(--accent)') . '</span>'
-         . '<span class="kpi-label">' . cpEsc($label) . '</span></div>'
+         . '<div class="kpi-top"><span class="kpi-label">' . cpEsc($label) . '</span></div>'
          . '<div class="kpi-value">' . $value . '</div>'
          . '<div class="kpi-sub">' . cpEsc($sub) . '</div></div>';
 }
@@ -768,7 +765,6 @@ function cpKpi(string $label, string $value, string $sub, string $icon, bool $ho
 // ── Hero highlight tile (glassy, sits on the splash gradient) ──
 function cpHeroTile(string $icon, string $label, string $value, string $sub): string {
     return '<div class="cp-htile">'
-         . '<span class="cp-htile-icon">' . cpIcon($icon, 16, '#fff') . '</span>'
          . '<div class="cp-htile-label">' . cpEsc($label) . '</div>'
          . '<div class="cp-htile-value">' . $value . '</div>'
          . '<div class="cp-htile-sub">' . $sub . '</div></div>';
@@ -783,7 +779,6 @@ function cpSection(string $title, string $icon, string $inner, int $count = -1, 
     }
     $idAttr = $id !== '' ? ' id="' . cpEsc($id) . '"' : '';
     return '<div class="cp-card cp-anchor"' . $idAttr . '><div class="cp-sec-head">'
-         . '<span class="cp-sec-chip">' . cpIcon($icon, 15, 'var(--accent)') . '</span>'
          . '<span class="cp-sec-title">' . cpEsc($title) . '</span>' . $badge
          . '</div><div class="cp-card-body">' . $inner . '</div></div>';
 }
@@ -1055,8 +1050,8 @@ function cpIcon(string $name, int $size = 16, string $color = 'currentColor'): s
         'lock'   => '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
         'home'   => '<path d="M3 9.5 12 3l9 6.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/>',
     ];
-    $p = $paths[$name] ?? $paths['box'];
-    return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="' . $color . '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $p . '</svg>';
+    // Icons removed from the customer portal — text-forward, no glyphs.
+    return '';
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1069,7 +1064,6 @@ function pinContent(string $token, string $clientName, string $error): string {
         : '';
     $who = $clientName !== '' ? cpEsc($clientName) . ', ' : '';
     return '<div class="cp-card" style="max-width:440px;margin:32px auto;"><div class="cp-card-body">'
-         . '<div class="cp-empty-icon" style="margin:0 0 14px;">' . cpIcon('lock', 24, 'var(--accent)') . '</div>'
          . '<h1 style="font-size:20px;font-weight:800;color:var(--text);margin:0 0 6px;">Enter your access PIN</h1>'
          . "<p style='font-size:14px;color:var(--text-muted);margin:0 0 18px;line-height:1.6;'>{$who}we emailed a 6-digit PIN to open your portal. Enter it below to continue.</p>"
          . $err
