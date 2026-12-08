@@ -1147,6 +1147,7 @@ function portalPage(string $title, string $content): void {
 :root{--bg:#f0f2f8;--surface:#ffffff;--surface2:#f5f7ff;--border:#e4e7f0;--text:#1a1d2e;--text-muted:#6b7494;--accent:#4F46E5;--accent-soft:#eef2ff;--success:#15803D;--radius:14px;--radius-sm:10px;--shadow:0 1px 3px rgba(17,24,39,.06),0 1px 2px rgba(17,24,39,.04);}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;}
+.ms-topwrap{position:sticky;top:0;z-index:60;}
 .ms-header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 28px;display:flex;align-items:center;height:64px;gap:14px;}
 .ms-logo-img{height:34px;width:auto;display:block;}
 .ms-logo-sub{font-size:11px;font-weight:600;color:var(--text-muted);letter-spacing:0.04em;text-transform:uppercase;padding-left:14px;border-left:1px solid var(--border);}
@@ -1349,12 +1350,14 @@ CSS;
        . '<title>' . cpEsc($title) . ' — Market Sculpt</title>'
        . '<style>' . $css . '</style>'
        . '</head><body>'
+       . '<div class="ms-topwrap">'
        . '<header class="ms-header">'
        . '<img class="ms-logo-img" src="assets/logo.png" alt="Market Sculpt" />'
        . '<div class="ms-logo-sub">Client Portal</div>'
        . $logout
        . '</header>'
        . '<div class="ms-bar"></div>'
+       . '</div>'
        . '<div class="ms-wrap">' . $content . '</div>'
        . '<footer class="footer-bar">Market Sculpt LLC &nbsp;·&nbsp; <a href="https://marketsculpt.com">marketsculpt.com</a><br>'
        . 'Questions? <a href="mailto:parker@marketsculpt.com">parker@marketsculpt.com</a></footer>'
