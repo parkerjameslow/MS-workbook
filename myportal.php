@@ -515,6 +515,40 @@ function cpAbsUrl(string $u): string {
     return $scheme . '://' . $host . '/' . ltrim($u, '/');
 }
 
+// Compact recent-payment row for the sidebar card (title + amount, meta,
+// % of order total, date + invoice link) — a narrow, stacked variant.
+function cpMiniPayRow(array $pm): string {
+    $lbl = ($pm['type'] ?? '') === 'balance' ? 'Balance payment'
+         : (($pm['type'] ?? '') === 'deposit' ? 'Deposit payment' : 'Payment');
+    $meta = $lbl;
+    if (($pm['ref'] ?? '') !== ($pm['title'] ?? '')) $meta .= ' · ' . cpEsc((string)$pm['ref']);
+    $prog = '';
+    $pbase = (float)($pm['base'] ?? 0);
+    if ($pbase > 0.009) {
+        $pct = (int)round((float)$pm['amount'] / $pbase * 100);
+        $remain = (float)($pm['remaining'] ?? 0);
+        $prog = '<div class="cp-rpx-prog"><span class="cp-rp-pct">' . $pct . '% of ' . cpMoney($pbase) . '</span> · '
+              . ($remain > 0.009
+                    ? '<span class="cp-rp-remain">' . cpMoney($remain) . ' left</span>'
+                    : '<span class="cp-rp-paidfull">Paid in full</span>')
+              . '</div>';
+    }
+    $foot = '';
+    $date = ($pm['date'] ?? '') !== '' ? cpEsc((string)$pm['date']) : '';
+    $inv  = ($pm['inv'] ?? '') !== ''
+        ? '<a class="cp-rp-inv" href="' . cpEsc(cpAbsUrl((string)$pm['inv'])) . '" target="_blank" rel="noopener">View invoice</a>'
+        : '';
+    if ($date !== '' || $inv !== '') {
+        $foot = '<div class="cp-rpx-foot">' . $date . ($date !== '' && $inv !== '' ? ' · ' : '') . $inv . '</div>';
+    }
+    return '<div class="cp-rpx-row">'
+         . '<div class="cp-rpx-top"><span class="cp-rpx-title">' . cpEsc((string)$pm['title']) . '</span>'
+         . '<span class="cp-rpx-amt">' . cpMoney((float)$pm['amount']) . '</span></div>'
+         . '<div class="cp-rpx-meta">' . $meta . '</div>'
+         . $prog . $foot
+         . '</div>';
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // DASHBOARD RENDER
 // ════════════════════════════════════════════════════════════════════════════
@@ -599,7 +633,8 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         }
     }
     usort($recent, function ($a, $b) { return $b['ts'] <=> $a['ts']; });
-    $recent = array_slice($recent, 0, 4);
+    // Keep the 3 most recent visible + up to ~17 more behind the expand toggle.
+    $recent = array_slice($recent, 0, 20);
 
     // ── Left nav (built from the sections that actually render) ──
     $nav = [['id' => 'cp-top', 'label' => 'Overview', 'icon' => 'home', 'count' => -1]];
@@ -628,42 +663,23 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
 
     $body = $hero;
 
-    // ── Recent payments (overview card) ──
+    // ── Recent payments ── built as a compact SIDEBAR card (below the nav),
+    // showing the 3 most recent with an expand toggle for the rest.
+    $rpAside = '';
     if ($recent) {
-        $rp = '';
-        foreach ($recent as $pm) {
-            $lbl = $pm['type'] === 'balance' ? 'Balance payment' : ($pm['type'] === 'deposit' ? 'Deposit payment' : 'Payment');
-            $sub = $lbl;
-            if ($pm['ref'] !== $pm['title']) $sub .= ' · ' . cpEsc($pm['ref']);
-            $invLink = $pm['inv'] !== ''
-                ? ' · <a class="cp-rp-inv" href="' . cpEsc(cpAbsUrl((string)$pm['inv'])) . '" target="_blank" rel="noopener">View invoice</a>'
-                : '';
-            // "50% of $1,000.00 · $500.00 remaining" — only when there's an
-            // invoice total to measure against.
-            $prog = '';
-            $pbase = (float)($pm['base'] ?? 0);
-            if ($pbase > 0.009) {
-                $pctOfTotal = (int)round((float)$pm['amount'] / $pbase * 100);
-                $remain = (float)($pm['remaining'] ?? 0);
-                $prog = '<span class="cp-rp-prog"><span class="cp-rp-pct">' . $pctOfTotal . '% of ' . cpMoney($pbase) . '</span>'
-                      . ' · ' . ($remain > 0.009
-                            ? '<span class="cp-rp-remain">' . cpMoney($remain) . ' remaining</span>'
-                            : '<span class="cp-rp-paidfull">Paid in full</span>')
-                      . '</span>';
-            }
-            $rp .= '<div class="cp-rp-row">'
-                 . '<div class="cp-rp-left">'
-                 . '<span class="cp-rp-title">' . cpEsc($pm['title']) . '</span>'
-                 . '<span class="cp-rp-meta">' . $sub . $invLink . '</span>'
-                 . $prog
-                 . '</div>'
-                 . '<div class="cp-rp-right">'
-                 . '<span class="cp-rp-amt">' . cpMoney((float)$pm['amount']) . '</span>'
-                 . '<span class="cp-rp-date">' . ($pm['date'] !== '' ? cpEsc($pm['date']) : '') . '</span>'
-                 . '</div></div>';
+        $vis = ''; $hid = '';
+        foreach ($recent as $idx => $pm) {
+            $row = cpMiniPayRow($pm);
+            if ($idx < 3) $vis .= $row; else $hid .= $row;
         }
-        $body .= cpSection('Recent payments', 'dollar', $rp, -1, '', '', 'sec-recent');
-        $nav[] = ['id' => 'sec-recent', 'label' => 'Recent payments', 'icon' => 'dollar', 'count' => -1];
+        $extra = count($recent) - 3;
+        $more = $extra > 0
+            ? '<div class="cp-rpx-hidden" id="cp-rpx-more" style="display:none;">' . $hid . '</div>'
+              . '<button type="button" class="cp-rpx-toggle" id="cp-rpx-toggle" onclick="cpToggleRecent(this)" data-more="' . $extra . '">'
+              . 'Show ' . $extra . ' more</button>'
+            : '';
+        $rpAside = '<div class="cp-aside-card"><div class="cp-aside-head">Recent payments</div>'
+                 . '<div class="cp-rpx-list">' . $vis . '</div>' . $more . '</div>';
     }
 
     // ── Waiting on you ──
@@ -735,7 +751,7 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                   . '<span class="cp-navlabel">' . cpEsc($n['label']) . '</span>' . $cnt . '</a>';
     }
     $shell = '<div class="cp-shell">'
-           . '<aside class="cp-nav"><nav class="cp-nav-sticky">' . $navHtml . '</nav></aside>'
+           . '<aside class="cp-nav"><nav class="cp-nav-sticky">' . $navHtml . '</nav>' . $rpAside . '</aside>'
            . '<main class="cp-main">' . $body . '</main>'
            . '</div>';
     $body = $shell;
@@ -746,6 +762,9 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
             . 'document.querySelectorAll(".cp-tab").forEach(function(b){b.classList.toggle("is-active",b===btn);});'
             . 'document.querySelectorAll(".cp-tabpane").forEach(function(p){p.style.display=(p.getAttribute("data-pane")===name)?"":"none";});}'
             . 'function cpToggleChanges(id){var el=document.getElementById(id);if(el)el.style.display=(el.style.display==="none"||!el.style.display)?"block":"none";}'
+            . 'function cpToggleRecent(btn){var m=document.getElementById("cp-rpx-more");if(!m)return;'
+            . 'var open=m.style.display!=="none"&&m.style.display!=="";m.style.display=open?"none":"block";'
+            . 'btn.textContent=open?("Show "+btn.getAttribute("data-more")+" more"):"Show less";}'
             . 'function cpApprove(wb,btn){if(!confirm("Approve this quote? We\'ll start preparing your order."))return;'
             . 'btn.disabled=true;btn.textContent="Approving…";'
             . 'fetch("api.php?action=portal_approve_quote",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wb:wb,t:CP_TOKEN})})'
@@ -1130,6 +1149,19 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-shell{display:grid;grid-template-columns:216px minmax(0,1fr);gap:26px;align-items:start;}
 .cp-nav{position:sticky;top:84px;}
 .cp-nav-sticky{display:flex;flex-direction:column;gap:3px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:8px;}
+/* Recent-payments sidebar card (sits below the nav, same width). */
+.cp-aside-card{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 12px 11px;}
+.cp-aside-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);padding:1px 2px 8px;}
+.cp-rpx-row{padding:9px 2px;border-top:1px solid var(--border);}
+.cp-rpx-list>.cp-rpx-row:first-child{border-top:none;}
+.cp-rpx-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}
+.cp-rpx-title{font-size:13px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.cp-rpx-amt{font-size:13.5px;font-weight:800;color:var(--success);font-variant-numeric:tabular-nums;flex:0 0 auto;}
+.cp-rpx-meta{font-size:11px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cp-rpx-prog{font-size:11px;font-weight:600;color:var(--text-muted);margin-top:3px;line-height:1.35;}
+.cp-rpx-foot{font-size:11px;color:var(--text-muted);margin-top:3px;}
+.cp-rpx-toggle{width:100%;margin-top:9px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--accent);font-size:12px;font-weight:700;padding:7px;cursor:pointer;font-family:inherit;transition:background .12s;}
+.cp-rpx-toggle:hover{background:var(--accent-soft);}
 .cp-navlink{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:9px;color:var(--text-muted);text-decoration:none;font-size:13.5px;font-weight:600;transition:background .12s,color .12s;}
 .cp-navlink:hover{background:var(--surface2);color:var(--text);}
 .cp-navlink.is-active{background:var(--accent-soft);color:var(--accent);}
