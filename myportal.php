@@ -57,6 +57,10 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS client_portal_remember (
 
 const CP_REMEMBER_COOKIE = 'msportal_remember';
 const CP_REMEMBER_DAYS   = 90;
+// Order-progress step labels. Defined here (not below the helpers) because the
+// dashboard renders and exits before the helper section's top-level statements
+// would run — a `const` further down would never be reached in time.
+const CP_STEPS = ['Ordered', 'In Production', 'Shipped', 'In Transit', 'Arriving', 'Delivered'];
 
 function cpRememberCookieParams(): array {
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
@@ -396,8 +400,6 @@ function cpAbsUrl(string $u): string {
     $host   = $_SERVER['HTTP_HOST'] ?? 'wb.marketsculpt.com';
     return $scheme . '://' . $host . '/' . ltrim($u, '/');
 }
-
-const CP_STEPS = ['Ordered', 'In Production', 'Shipped', 'In Transit', 'Arriving', 'Delivered'];
 
 // ════════════════════════════════════════════════════════════════════════════
 // DASHBOARD RENDER
