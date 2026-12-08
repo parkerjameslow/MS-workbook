@@ -478,6 +478,30 @@ function cpQuoteDiffs(array $currentLines, array $baseline): array {
     }
     return $diffs;
 }
+
+// Index a baseline's lines by normalized name (+ by position) using the SAME
+// matching as cpQuoteDiffs, so the quote table can box exactly which cell moved.
+function cpBaselineIndex(array $baseline): array {
+    $baseLines = is_array($baseline['lines'] ?? null) ? $baseline['lines'] : [];
+    $byName = []; $byIdx = [];
+    foreach ($baseLines as $i => $bl) {
+        if (!is_array($bl)) continue;
+        $byIdx[$i] = $bl;
+        $key = strtolower(trim((string)($bl['name'] ?? '')));
+        if ($key !== '' && !isset($byName[$key])) $byName[$key] = $bl;
+    }
+    return ['byName' => $byName, 'byIdx' => $byIdx];
+}
+
+// Render a quote-table cell. When the value changed from the baseline, box the
+// new value (green) and show the old value struck-through beneath it, so the
+// client sees exactly what moved (e.g. a box around "2,000" with "was 1,500").
+function cpCell(string $display, bool $changed, string $was = ''): string {
+    if (!$changed) return $display;
+    return '<span class="cp-chg"><span class="cp-chg-now">' . $display . '</span>'
+         . ($was !== '' ? '<span class="cp-chg-was">was ' . $was . '</span>' : '')
+         . '</span>';
+}
 function cpFmtDate(string $d): string { $ts = strtotime($d); return $ts ? date('M j, Y', $ts) : htmlspecialchars($d); }
 function cpEsc($v): string { return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8'); }
 
@@ -854,21 +878,36 @@ function cpWaitingCard(array $w, string $token): string {
     }
     if ($imgs !== '') $imgs = '<div class="cp-wimgs">' . $imgs . '</div>';
 
-    // Line-item breakdown (what exactly they're approving).
+    // Line-item breakdown (what exactly they're approving). When this quote was
+    // revised, box any cell that changed from the baseline so the client can see
+    // the new numbers at a glance (not just in the "what changed" summary).
+    $baseIdx = ($isRevised && is_array($w['baseline'] ?? null)) ? cpBaselineIndex($w['baseline']) : null;
     $linesHtml = '';
     if ($w['lines']) {
         $rows = '';
-        foreach ($w['lines'] as $l) {
+        foreach ($w['lines'] as $i => $l) {
             if (!is_array($l)) continue;
             $ln   = cpEsc($l['name'] ?? '');
             $qty  = (float)($l['qty'] ?? 0);
             $unit = (float)($l['saleUnit'] ?? 0);
             $lt   = (float)($l['lineTotal'] ?? 0);
             $qtyStr = $qty > 0 ? number_format($qty) : '—';
+            // Match this line against the baseline (name first, then position).
+            $bl = null;
+            if ($baseIdx) {
+                $k = strtolower(trim((string)($l['name'] ?? '')));
+                $bl = ($k !== '' && isset($baseIdx['byName'][$k])) ? $baseIdx['byName'][$k] : ($baseIdx['byIdx'][$i] ?? null);
+            }
+            $qCh = is_array($bl) && abs($qty  - (float)($bl['qty'] ?? 0))       > 0.0001;
+            $uCh = is_array($bl) && abs($unit - (float)($bl['saleUnit'] ?? 0))  > 0.0001;
+            $tCh = is_array($bl) && abs($lt   - (float)($bl['lineTotal'] ?? 0)) > 0.01;
+            $qWas = is_array($bl) ? ((float)($bl['qty'] ?? 0) > 0 ? number_format((float)$bl['qty']) : '—') : '';
+            $uWas = is_array($bl) ? ((float)($bl['saleUnit'] ?? 0) > 0 ? cpMoney((float)$bl['saleUnit']) : '—') : '';
+            $tWas = is_array($bl) ? ((float)($bl['lineTotal'] ?? 0) > 0 ? cpMoney((float)$bl['lineTotal']) : '—') : '';
             $rows .= '<tr><td>' . ($ln !== '' ? $ln : '—') . '</td>'
-                   . '<td class="cp-num">' . $qtyStr . '</td>'
-                   . '<td class="cp-num">' . ($unit > 0 ? cpMoney($unit) : '—') . '</td>'
-                   . '<td class="cp-num">' . ($lt > 0 ? cpMoney($lt) : '—') . '</td></tr>';
+                   . '<td class="cp-num">' . cpCell($qtyStr, $qCh, $qWas) . '</td>'
+                   . '<td class="cp-num">' . cpCell(($unit > 0 ? cpMoney($unit) : '—'), $uCh, $uWas) . '</td>'
+                   . '<td class="cp-num">' . cpCell(($lt > 0 ? cpMoney($lt) : '—'), $tCh, $tWas) . '</td></tr>';
         }
         if ($rows !== '') {
             $linesHtml = '<table class="cp-qtable"><thead><tr><th>Item</th><th class="cp-num">Qty</th><th class="cp-num">Unit</th><th class="cp-num">Total</th></tr></thead><tbody>'
@@ -1182,6 +1221,10 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-diff-from{color:var(--text-muted);text-decoration:line-through;}
 .cp-diff-arrow{color:#16a34a;font-weight:800;}
 .cp-diff-to{color:#166534;font-weight:800;}
+/* Boxed changed cell inside the quote table (qty/unit/total that moved). */
+.cp-chg{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px;line-height:1.15;}
+.cp-chg-now{display:inline-block;padding:2px 8px;border-radius:7px;background:#dcfce7;border:1px solid #86efac;color:#166534;font-weight:800;font-variant-numeric:tabular-nums;}
+.cp-chg-was{font-size:10.5px;color:var(--text-muted);text-decoration:line-through;font-variant-numeric:tabular-nums;}
 .cp-wmsg{font-size:13.5px;color:var(--text);line-height:1.6;margin:10px 0 0;padding:11px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);}
 .cp-wimgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
 .cp-wimg{width:64px;height:64px;object-fit:cover;border-radius:9px;border:1px solid var(--border);}

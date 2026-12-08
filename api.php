@@ -9422,6 +9422,21 @@ switch ($action) {
             if (!$wrow) { echo json_encode(['success' => false, 'error' => 'Workbook not found.']); break; }
             $d = json_decode($wrow['detail_json'] ?: '{}', true); if (!is_array($d)) $d = [];
             $now = gmdate('c');
+            // Seed a diff baseline from the operator's pre-edit snapshot ONLY if
+            // one doesn't already exist. A client change request already captured
+            // the quote the client objected to — that's the authoritative "from"
+            // — so never overwrite it. This covers the case where the operator
+            // revises a Waiting quote without a prior change request.
+            if (!is_array($d['revisionBaseline'] ?? null) || !($d['revisionBaseline']['lines'] ?? null)) {
+                $inBase = $input['baseline'] ?? null;
+                if (is_array($inBase) && is_array($inBase['lines'] ?? null) && count($inBase['lines'])) {
+                    $d['revisionBaseline'] = [
+                        'lines' => $inBase['lines'],
+                        'total' => (float)($inBase['total'] ?? 0),
+                        'at'    => $now,
+                    ];
+                }
+            }
             $d['revisedForClientAt'] = $now;
             $d['revisionCount']      = (int)($d['revisionCount'] ?? 0) + 1;
             unset($d['clientChangeRequest']);

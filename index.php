@@ -9345,6 +9345,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           <span>Notify Client</span>
         </button>
       </div>
+      <!-- Send Back for Approval — only shown when this quote is Waiting for
+           Client (and typically has a pending change request). Stays DISABLED
+           until the operator edits something on the workbook, then enables so
+           they can push the revised quote back to the client (flags it as
+           "Updated" + shows a what-changed diff in the portal). -->
+      <button id="btn-send-back-approval" class="wb-stage-btn" style="display:none;" onclick="sendBackForApprovalFromWorkbook(this)"
+        title="Make your changes first, then send the revised quote back to the client for approval">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a6 6 0 0 1 0 12h-3"/></svg>
+        <span>Send Back for Approval</span>
+      </button>
       <button id="btn-send-karen" onclick="sendWorkbookToKaren(currentClient, currentWorkbookId)" class="wb-watchers-btn" title="Send this workbook to Karen's queue">
         <span>Send to Karen</span>
       </button>
@@ -25603,6 +25613,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   let tierCount = 3;
   let _filling = false; // true while fillWorkbook is running, prevents auto-save
   let _appReady = false; // true after init completes — blocks all saves until then
+  // ── "Send Back for Approval" dirty tracking ──────────────────────────────
+  // When a workbook is Waiting for Client (esp. with a pending change request),
+  // the status bar shows a "Send Back for Approval" button that only ENABLES
+  // once the operator actually edits something here. _wbChangedSinceOpen flips
+  // true on the first real edit after the workbook opens; _wbWaitingBaseline is
+  // the pre-edit quote snapshot, used to show the client a "was X → now Y" diff
+  // when no server-side revisionBaseline exists yet.
+  let _wbChangedSinceOpen = false;
+  let _wbWaitingBaseline = null;
   // Per-workbook snapshot of the detail AS LOADED (keyed client|wbId). Sent
   // with every save so the server can 3-way merge — it only overwrites a
   // field this editor actually changed, so a concurrent save can't blank a
@@ -30593,8 +30612,40 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       notifyBtn.title = 'Preview, edit, and email this quote to the client';
     }
 
+    // Send Back for Approval — visible only while Waiting for Client; enables
+    // once the operator has edited something this session.
+    _refreshSendBackBtn();
+
     // Lock Product Overview tab once Quote to Client (index 2) or beyond
     lockWorkbookTab(currentIdx >= 2);
+  }
+
+  // Show/enable the status-bar "Send Back for Approval" button. Visible when
+  // the open workbook is Waiting for Client; ENABLED only after a real edit
+  // (so the operator can't resend an unchanged quote by accident). A pending
+  // change request makes it the primary call-to-action (green).
+  function _refreshSendBackBtn() {
+    const btn = document.getElementById('btn-send-back-approval');
+    if (!btn) return;
+    const detail = workbookDetail[`${currentClient}|${currentWorkbookId}`] || {};
+    const waiting = !!detail.waitingForClient;
+    const hasChg  = !!(detail.clientChangeRequest && detail.clientChangeRequest.note);
+    if (!waiting) { btn.style.display = 'none'; return; }
+    btn.style.display = '';
+    const ready = !!_wbChangedSinceOpen;
+    btn.disabled = !ready;
+    // Green + solid when there's a change request to answer; outlined otherwise.
+    btn.className = 'wb-stage-btn' + (ready ? ' active' : '');
+    btn.style.background   = ready && hasChg ? '#16a34a' : '';
+    btn.style.borderColor  = ready && hasChg ? '#16a34a' : '';
+    btn.style.color        = ready && hasChg ? '#fff' : '';
+    btn.title = !ready
+      ? (hasChg
+          ? 'This client asked for changes — make your edits, then this enables to send the updated quote back.'
+          : 'Edit the quote, then this enables to send the update back to the client.')
+      : (hasChg
+          ? 'Mark the requested changes done and send the revised quote back to the client for approval'
+          : 'Send the updated quote back to the client for approval');
   }
 
   /* ── Notification system ─────────────────────────────────────────────────── */
@@ -40009,6 +40060,18 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     currentClient = clientName;
     currentWorkbookId = workbookId;
 
+    // Fresh workbook open → "Send Back for Approval" starts disabled again, and
+    // we snapshot the quote AS LOADED so a plain operator edit (no prior client
+    // change request) can still show the client a "was X → now Y" diff.
+    _wbChangedSinceOpen = false;
+    try {
+      const _od = workbookDetail[`${clientName}|${workbookId}`] || {};
+      _wbWaitingBaseline = {
+        lines: Array.isArray(_od.pricingClientQuoteLines) ? JSON.parse(JSON.stringify(_od.pricingClientQuoteLines)) : [],
+        total: Number(_od.pricingClientQuoteTotal) || 0,
+      };
+    } catch (_) { _wbWaitingBaseline = null; }
+
     // Start presence heartbeat for this workbook (stops any previous one first)
     startPresenceHeartbeat(parseInt(workbookId, 10));
 
@@ -43150,6 +43213,66 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
   }
 
+  // In-workbook twin of sendBackForApproval: the operator edits the quote right
+  // here, then clicks the status-bar "Send Back for Approval" button. We FLUSH
+  // the edits to the server first (so the revised numbers are persisted before
+  // we snapshot), then flag it revised. _wbWaitingBaseline (captured at open)
+  // seeds the "was X → now Y" diff when there's no server-side change-request
+  // baseline yet.
+  async function sendBackForApprovalFromWorkbook(btn) {
+    if (!currentClient || !currentWorkbookId) return;
+    if (btn && btn.disabled) return;
+    const key  = `${currentClient}|${currentWorkbookId}`;
+    const dbId = (dbWorkbookMap && dbWorkbookMap[key]) || currentWorkbookId;
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span>Sending…</span>'; }
+    try {
+      // 1) Flush current edits FIRST. Refresh pricing caches so the quote lines
+      //    reflect the new qty/price, then save synchronously-collected detail.
+      clearTimeout(saveTimer);
+      try { if (typeof renderPalletViz  === 'function') renderPalletViz(); }  catch (_) {}
+      try { if (typeof calcFreight      === 'function') calcFreight(); }      catch (_) {}
+      try { if (typeof renderPricingTab === 'function') renderPricingTab(); } catch (_) {}
+      const detail = collectWorkbookDetail();
+      _guardRfqSilentBlanking(detail, _wbBaseDetail[key]);
+      try { const _cqd = _collectClientQuoteForExport(); if (_cqd && Array.isArray(_cqd.lineItems) && _cqd.lineItems.length) detail.clientQuoteExport = _cqd; } catch (_) {}
+      workbookDetail[key] = detail;
+      await apiCall('save_workbook_detail', { id: dbId, detail: detail, base: _wbBaseDetail[key], changed_by: getCurrentUser(), create_revision: true });
+      _wbBaseDetail[key] = detail;
+
+      // 2) Flag revised + send back. Pass the pre-edit baseline so the portal
+      //    can show the diff even without a prior client change request.
+      const res = await apiCall('mark_quote_revised', { wb: dbId, baseline: _wbWaitingBaseline });
+      if (!res || !res.success) {
+        if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+        showToast((res && res.error) || 'Could not send back for approval', 'error');
+        return;
+      }
+      const d = workbookDetail[key] || {};
+      delete d.clientChangeRequest;
+      delete d.approvedByClientAt;
+      d.revisedForClientAt = res.revisedForClientAt || new Date().toISOString();
+      d.revisionCount = res.revisionCount || ((d.revisionCount || 0) + 1);
+      d.waitingForClient = true;
+      if (!d.waitingForClientAt) d.waitingForClientAt = new Date().toISOString();
+      workbookDetail[key] = d;
+      _wbBaseDetail[key] = d;
+      _wbChangedSinceOpen = false;   // sent — button idles until the next edit
+      try { saveToLocalStorage(); } catch (_) {}
+      if (btn) btn.innerHTML = origHtml;
+      try { rebuildWaitingClientNav(); } catch (_) {}
+      try {
+        const it = (clientData[currentClient] || []).find(i => i.id === parseInt(currentWorkbookId, 10));
+        renderStatusBar(it && it.flow);
+      } catch (_) { _refreshSendBackBtn(); }
+      showToast('Sent back to the client for approval', 'success');
+    } catch (e) {
+      console.warn('sendBackForApprovalFromWorkbook:', e);
+      if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+      showToast('Network error — please try again', 'error');
+    }
+  }
+
   function renderWaitingClientDashboard() {
     document.getElementById('header-title').textContent = 'Waiting for Client';
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(a => a.classList.remove('active'));
@@ -44432,6 +44555,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
 
   function autoSaveWorkbook() {
     if (!currentClient || !currentWorkbookId || _filling || !_appReady) return;
+    // First real edit this session → enable "Send Back for Approval".
+    if (!_wbChangedSinceOpen) {
+      _wbChangedSinceOpen = true;
+      try { _refreshSendBackBtn(); } catch (_) {}
+    }
     _wbSavePending = true;
     // Two-tier save: write to localStorage IMMEDIATELY so a hard
     // refresh within the next second never loses data, then debounce
