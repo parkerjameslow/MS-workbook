@@ -9352,7 +9352,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
            "Updated" + shows a what-changed diff in the portal). -->
       <button id="btn-send-back-approval" class="wb-stage-btn" style="display:none;" onclick="sendBackForApprovalFromWorkbook(this)"
         title="Make your changes first, then send the revised quote back to the client for approval">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a6 6 0 0 1 0 12h-3"/></svg>
         <span>Send Back for Approval</span>
       </button>
       <button id="btn-send-karen" onclick="sendWorkbookToKaren(currentClient, currentWorkbookId)" class="wb-watchers-btn" title="Send this workbook to Karen's queue">
