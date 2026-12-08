@@ -853,22 +853,21 @@ function cpWaitingCard(array $w, string $token): string {
     // portal session (CP_TOKEN), so this works whether or not an email
     // approvalToken was ever minted.
     $wid = cpEsc($w['wbId']);
+    // Approve + Request changes are ALWAYS available — even while a change
+    // request is already in progress the client may need to send another one.
+    $changeLabel = $hasChange ? 'Request another change' : 'Request changes';
+    $actions = '';
     if ($hasChange) {
-        // Still let them approve after a change request, but lead with the status.
-        $actions = '<div class="cp-chg-ok" style="margin-top:14px;">You asked us for changes — we\'re on it and will follow up. You can still approve below once you\'re happy.</div>'
-                 . '<div class="cp-wactions">'
-                 . '<button type="button" class="cp-btn-approve" data-label="Approve this quote" onclick="cpApprove(\'' . $wid . '\',this)">' . cpIcon('check', 14, 'currentColor') . ' Approve this quote</button>'
-                 . '</div>';
-    } else {
-        $actions = '<div class="cp-wactions">'
-                 . '<button type="button" class="cp-btn-approve" data-label="Approve this quote" onclick="cpApprove(\'' . $wid . '\',this)">' . cpIcon('check', 14, 'currentColor') . ' Approve this quote</button>'
-                 . '<button type="button" class="cp-btn-ghost" onclick="cpToggleChanges(\'cp-chgwrap-' . $wid . '\')">Request changes</button>'
-                 . '</div>'
-                 . '<div class="cp-chgwrap" id="cp-chgwrap-' . $wid . '" style="display:none;">'
-                 . '<textarea class="cp-chg-box" id="cp-chg-' . $wid . '" rows="3" placeholder="Tell us what to change (sizing, colors, quantities, price…)"></textarea>'
-                 . '<button type="button" class="cp-btn-send" onclick="cpSubmitChanges(\'' . $wid . '\',this)">Send change request</button>'
-                 . '</div>';
+        $actions .= '<div class="cp-chg-ok" style="margin-top:14px;">You asked us for changes — we\'re on it and will follow up. You can still approve below, or send another change if something\'s different.</div>';
     }
+    $actions .= '<div class="cp-wactions">'
+             . '<button type="button" class="cp-btn-approve" data-label="Approve this quote" onclick="cpApprove(\'' . $wid . '\',this)">' . cpIcon('check', 14, 'currentColor') . ' Approve this quote</button>'
+             . '<button type="button" class="cp-btn-ghost" onclick="cpToggleChanges(\'cp-chgwrap-' . $wid . '\')">' . $changeLabel . '</button>'
+             . '</div>'
+             . '<div class="cp-chgwrap" id="cp-chgwrap-' . $wid . '" style="display:none;">'
+             . '<textarea class="cp-chg-box" id="cp-chg-' . $wid . '" rows="3" placeholder="Tell us what to change (sizing, colors, quantities, price…)"></textarea>'
+             . '<button type="button" class="cp-btn-send" onclick="cpSubmitChanges(\'' . $wid . '\',this)">Send change request</button>'
+             . '</div>';
 
     $pill = $isRevised
         ? '<span class="cp-pill" style="color:#166534;background:#dcfce7;">Updated</span>'
