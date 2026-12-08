@@ -7834,6 +7834,19 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .wc-card .rec-wb, .rfq-card .rec-wb, .us-card .rec-wb, .review-card .rec-wb {
       flex: 0 0 230px; justify-content: flex-start;
     }
+    /* Waiting-for-Client cards with a pending change request — floated to the
+       top and called out so they get actioned first. */
+    .wc-card.wc-flagged {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 1px #f59e0b, 0 6px 18px rgba(217,119,6,0.14);
+      background: linear-gradient(180deg, #fffaf2, var(--surface));
+    }
+    .wc-flag-tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: #ffedd5; color: #9a3412; font-size: 10.5px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.04em; padding: 3px 9px;
+      border-radius: 999px; white-space: nowrap;
+    }
     /* RFQ + Review pack more into the value (USD + ¥RMB + lines + units),
        so give them a wider column and stack the USD over its sub-line —
        otherwise the USD clips to "$…" and the sub spills into the actions. */
@@ -8430,6 +8443,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       border-radius: 10px; padding: 2px 6px;
     }
     .nav-badge-pill.attention { background: var(--accent); animation: badge-pulse 2s ease-in-out infinite; }
+    .nav-badge-pill.flag { background: #f59e0b; animation: badge-pulse 2s ease-in-out infinite; }
     /* Orange attention variant (legacy single-badge) */
     .nav-badge.attention { background: var(--accent); animation: badge-pulse 2s ease-in-out infinite; }
     @keyframes badge-pulse {
@@ -43059,7 +43073,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return out;
   }
   function rebuildWaitingClientNav() {
-    try { _applyNavBadge(document.getElementById('badge-waiting-client'), 0, collectAllWaitingClient().length); } catch (_) {}
+    try {
+      const _wc = collectAllWaitingClient();
+      // Change requests need a look → render that count as an ORANGE "flag" pill.
+      const _chg = _wc.filter(w => w.detail && w.detail.clientChangeRequest && w.detail.clientChangeRequest.note).length;
+      _applyNavBadge(document.getElementById('badge-waiting-client'), _chg, _wc.length, 'flag');
+    } catch (_) {}
   }
 
   // Self-healing promotion: any quote the client has APPROVED
@@ -43158,8 +43177,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
     const _rfqNum = v => parseFloat(String(v == null ? '' : v).replace(/,/g, '')) || 0;
     const _fmtD = iso => { const dt = new Date(iso); return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); };
-    // Flat, oldest-first (longest-waiting at the top — matches the footer label).
-    const flat = all.slice().sort((a, b) => String(a.detail.waitingForClientAt || '').localeCompare(String(b.detail.waitingForClientAt || '')));
+    // Client change requests float to the very top (they need action), then
+    // oldest-first within each group (longest-waiting — matches the footer label).
+    const _hasChg = x => (x.detail && x.detail.clientChangeRequest && x.detail.clientChangeRequest.note) ? 1 : 0;
+    const flat = all.slice().sort((a, b) => {
+      const ca = _hasChg(a), cb = _hasChg(b);
+      if (ca !== cb) return cb - ca; // change-requested first
+      return String(a.detail.waitingForClientAt || '').localeCompare(String(b.detail.waitingForClientAt || ''));
+    });
     const clientSet = {};
     flat.forEach(w => { clientSet[w.clientName] = 1; });
     const clientCount = Object.keys(clientSet).length;
@@ -43192,10 +43217,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const quoteMid = total > 0
         ? `<div class="rec-wb-item" style="cursor:default;"><span class="rec-wb-name">${totalStr}</span>${qty > 0 ? `<span class="rec-wb-ord">${qty.toLocaleString('en-US')} units</span>` : ''}</div>`
         : `<span style="display:inline-block; padding:3px 10px; border-radius:99px; background:rgba(217,119,6,0.12); color:#d97706; font-size:11px; font-weight:600; white-space:nowrap;">No total yet</span>`;
-      return `<div class="ship-card2 rec-card-compact wc-card" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'">
+      return `<div class="ship-card2 rec-card-compact wc-card${chgReq ? ' wc-flagged' : ''}" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'">
         <div class="sc2-header">
           <div class="sc2-id">
             <div class="sc2-title-row">
+              ${chgReq ? `<span class="wc-flag-tag">⚠ Needs changes</span>` : ''}
               <span class="sc2-title">${esc(w.product)}</span>
               <span class="sc2-status" style="color:${stCol};"><span class="dot" style="background:${stCol};"></span>${stTxt}</span>
             </div>
@@ -55125,13 +55151,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // actionable > 0 → orange pulsing badge with actionable count
   // actionable = 0, total > 0 → blue badge with total count
   // total = 0 → badge hidden
-  function _applyNavBadge(badge, actionable, total) {
+  function _applyNavBadge(badge, actionable, total, actionableClass) {
     if (!badge) return;
     // Clear prior content + attention class (leftover from single-badge era)
     badge.classList.remove('attention');
     const remaining = Math.max(0, (total || 0) - (actionable || 0));
     const parts = [];
-    if (actionable > 0) parts.push(`<span class="nav-badge-pill attention">${actionable}</span>`);
+    if (actionable > 0) parts.push(`<span class="nav-badge-pill ${actionableClass || 'attention'}">${actionable}</span>`);
     if (remaining > 0)  parts.push(`<span class="nav-badge-pill">${remaining}</span>`);
     badge.innerHTML = parts.join('');
   }
