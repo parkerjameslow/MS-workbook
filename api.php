@@ -9291,6 +9291,13 @@ switch ($action) {
             // operator's Waiting queue (now flagged as changes-requested).
             $d['clientChangeRequest'] = ['note' => $pcNote, 'at' => gmdate('c')];
             $d['waitingForClient'] = true;
+            // Snapshot the quote the client is objecting to, so once the operator
+            // revises + resends, the portal can show a "was X → now Y" diff.
+            $d['revisionBaseline'] = [
+                'lines' => is_array($d['pricingClientQuoteLines'] ?? null) ? $d['pricingClientQuoteLines'] : [],
+                'total' => (float)($d['pricingClientQuoteTotal'] ?? 0),
+                'at'    => gmdate('c'),
+            ];
             $pdo->prepare("UPDATE workbooks SET detail_json = ?, updated_at = NOW(), updated_by = 'client-portal' WHERE id = ?")
                 ->execute([json_encode($d), $pcWbId]);
             // Notify the team (email + Slack). Never block the response on these.
@@ -9358,6 +9365,7 @@ switch ($action) {
             $d['movedToOrders']     = true;  if (empty($d['movedToOrdersAt'])) $d['movedToOrdersAt'] = gmdate('c');
             $d['approvalToken']     = null;  // one-time use
             unset($d['clientChangeRequest']);
+            unset($d['revisionBaseline']);
             $pdo->prepare("UPDATE workbooks SET detail_json = ?, flow_step = GREATEST(COALESCE(flow_step,0), 4), updated_at = NOW(), updated_by = 'client-portal' WHERE id = ?")
                 ->execute([json_encode($d), $pcWbId]);
             if (!$wasAlready) {

@@ -237,6 +237,7 @@ if ($clientId > 0) {
                     'message' => trim((string)($d['portalMessage'] ?? '')),
                     'change'  => is_array($d['clientChangeRequest'] ?? null) ? $d['clientChangeRequest'] : null,
                     'revised' => (string)($d['revisedForClientAt'] ?? ''),
+                    'baseline'=> is_array($d['revisionBaseline'] ?? null) ? $d['revisionBaseline'] : null,
                 ];
             }
             // Approved (client said yes) but not yet further along — this is the
@@ -446,6 +447,37 @@ function cpOrderPlacedTs(array $o): ?int {
 }
 
 function cpMoney(float $v): string { return '$' . number_format($v, 2); }
+function cpQty($v): string { $n = (float)$v; return $n > 0 ? number_format($n) : (string)$v; }
+
+// Diff the current quote lines against the snapshot taken when the client last
+// requested changes → a list of ['label','from','to'] for what the operator
+// changed. Matches lines by name (case-insensitive), falling back to index.
+function cpQuoteDiffs(array $currentLines, array $baseline): array {
+    $diffs = [];
+    $baseLines = is_array($baseline['lines'] ?? null) ? $baseline['lines'] : [];
+    // Index baseline by normalized name for matching.
+    $byName = [];
+    foreach ($baseLines as $i => $bl) {
+        if (!is_array($bl)) continue;
+        $key = strtolower(trim((string)($bl['name'] ?? ('#' . $i))));
+        if ($key !== '' && !isset($byName[$key])) $byName[$key] = $bl;
+    }
+    foreach ($currentLines as $i => $cl) {
+        if (!is_array($cl)) continue;
+        $name = trim((string)($cl['name'] ?? ''));
+        $key  = strtolower($name);
+        $bl   = ($key !== '' && isset($byName[$key])) ? $byName[$key] : ($baseLines[$i] ?? null);
+        if (!is_array($bl)) continue;
+        $label = $name !== '' ? $name : ('Item ' . ($i + 1));
+        $cq = (float)($cl['qty'] ?? 0);      $bq = (float)($bl['qty'] ?? 0);
+        $cu = (float)($cl['saleUnit'] ?? 0); $bu = (float)($bl['saleUnit'] ?? 0);
+        $ct = (float)($cl['lineTotal'] ?? 0);$bt = (float)($bl['lineTotal'] ?? 0);
+        if (abs($cq - $bq) > 0.0001) $diffs[] = ['label' => $label . ' · Qty',   'from' => cpQty($bq),   'to' => cpQty($cq)];
+        if (abs($cu - $bu) > 0.0001) $diffs[] = ['label' => $label . ' · Unit',  'from' => cpMoney($bu), 'to' => cpMoney($cu)];
+        if (abs($ct - $bt) > 0.01)   $diffs[] = ['label' => $label . ' · Total', 'from' => cpMoney($bt), 'to' => cpMoney($ct)];
+    }
+    return $diffs;
+}
 function cpFmtDate(string $d): string { $ts = strtotime($d); return $ts ? date('M j, Y', $ts) : htmlspecialchars($d); }
 function cpEsc($v): string { return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8'); }
 
@@ -878,9 +910,27 @@ function cpWaitingCard(array $w, string $token): string {
             . ($revisedStr !== '' ? ' · updated ' . cpEsc($revisedStr) : '') . '.</span></div>'
         : '';
 
+    // "What changed" box — from→to for anything the operator revised.
+    $diffBox = '';
+    if ($isRevised && is_array($w['baseline'] ?? null)) {
+        $diffs = cpQuoteDiffs($w['lines'], $w['baseline']);
+        $bTot  = (float)($w['baseline']['total'] ?? 0);
+        $cTot  = (float)($w['total'] ?? 0);
+        if (abs($cTot - $bTot) > 0.01) $diffs[] = ['label' => 'Quote total', 'from' => cpMoney($bTot), 'to' => cpMoney($cTot)];
+        if ($diffs) {
+            $rows = '';
+            foreach ($diffs as $df) {
+                $rows .= '<div class="cp-diff-row"><span class="cp-diff-label">' . cpEsc($df['label']) . '</span>'
+                       . '<span class="cp-diff-val"><span class="cp-diff-from">' . cpEsc($df['from']) . '</span>'
+                       . '<span class="cp-diff-arrow">→</span><span class="cp-diff-to">' . cpEsc($df['to']) . '</span></span></div>';
+            }
+            $diffBox = '<div class="cp-diff"><div class="cp-diff-h">' . cpIcon('check', 13, '#166534') . ' What changed since you asked</div>' . $rows . '</div>';
+        }
+    }
+
     return '<div class="cp-waiting' . ($isRevised ? ' is-updated' : '') . '">'
          . '<div class="cp-order-top"><div class="cp-order-name">' . $name . '</div>' . $pill . '</div>'
-         . $revisedBanner . $msg . $imgs . $linesHtml . $totalHtml . $actions
+         . $revisedBanner . $diffBox . $msg . $imgs . $linesHtml . $totalHtml . $actions
          . '</div>';
 }
 
@@ -1123,6 +1173,15 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-waiting.is-updated{border-color:#a7f3cf;background:linear-gradient(180deg,#f0fdf6,var(--surface));}
 .cp-updated{display:flex;align-items:flex-start;gap:9px;margin:12px 0 2px;padding:11px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:var(--radius-sm);color:#166534;font-size:13.5px;line-height:1.55;}
 .cp-updated svg{flex:0 0 auto;margin-top:1px;}
+.cp-diff{margin:12px 0 2px;border:1px solid #bbf7d0;border-radius:var(--radius-sm);overflow:hidden;background:var(--surface);}
+.cp-diff-h{display:flex;align-items:center;gap:6px;padding:8px 13px;background:#f0fdf4;color:#166534;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #bbf7d0;}
+.cp-diff-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 13px;border-bottom:1px solid var(--border);font-size:13px;}
+.cp-diff-row:last-child{border-bottom:none;}
+.cp-diff-label{color:var(--text);font-weight:600;min-width:0;}
+.cp-diff-val{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;font-variant-numeric:tabular-nums;}
+.cp-diff-from{color:var(--text-muted);text-decoration:line-through;}
+.cp-diff-arrow{color:#16a34a;font-weight:800;}
+.cp-diff-to{color:#166534;font-weight:800;}
 .cp-wmsg{font-size:13.5px;color:var(--text);line-height:1.6;margin:10px 0 0;padding:11px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);}
 .cp-wimgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
 .cp-wimg{width:64px;height:64px;object-fit:cover;border-radius:9px;border:1px solid var(--border);}
@@ -1131,6 +1190,7 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-qtable td{padding:9px 10px;border-bottom:1px solid var(--border);color:var(--text);}
 .cp-qtable tr:last-child td{border-bottom:none;}
 .cp-num{text-align:right;font-variant-numeric:tabular-nums;}
+.cp-qtable th.cp-num,.cp-qtable td.cp-num{text-align:right;}
 .cp-wtotal{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:2px solid var(--border);font-size:14px;color:var(--text-muted);font-weight:700;}
 .cp-wtotal strong{font-size:19px;color:var(--text);font-variant-numeric:tabular-nums;}
 .cp-wactions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}
