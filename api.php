@@ -50,6 +50,9 @@ $_publicActions = [
     'crm_submit_onboarding' => true,
     // Client one-click quote approval link (token-verified in-handler).
     'approve_quote'         => true,
+    // Customer portal "Request changes" on a waiting quote — verifies the
+    // per-workbook approvalToken in-handler (same trust model as approve_quote).
+    'portal_request_changes' => true,
     // Parker cockpit agent endpoints — NOT truly public: each verifies the
     // PARKER_AGENT_TOKEN shared secret inside the handler. Allowlisted only
     // so the scheduled agent (no operator login) can reach them.
@@ -250,6 +253,12 @@ try {
 // Stored as DECIMAL(5,2) so we can support 0.00–999.99% without precision loss.
 try {
     $pdo->exec("ALTER TABLE clients ADD COLUMN default_margin_pct DECIMAL(5,2) DEFAULT NULL");
+} catch (PDOException $e) { /* column already exists */ }
+// Per-client customer-portal switch. 0 = off (myportal.php link denied),
+// 1 = on. Off by default so a portal is never live until the operator
+// explicitly turns it on from the client detail screen.
+try {
+    $pdo->exec("ALTER TABLE clients ADD COLUMN portal_enabled TINYINT(1) NOT NULL DEFAULT 0");
 } catch (PDOException $e) { /* column already exists */ }
 
 // Auto-create commissions table.
@@ -3613,15 +3622,24 @@ switch ($action) {
                     'billing_address', 'shipping_address', 'notes',
                     'account_manager', 'salesperson', 'operations_person',
                     'account_manager_pct', 'salesperson_pct', 'operations_pct',
-                    'default_margin_pct'];
+                    'default_margin_pct', 'portal_enabled'];
         // Numeric overrides → NULL when blank so the helper falls back to the
         // default rate. Pre-validate so a stray "abc" can't poison the column.
         $numericCols = ['account_manager_pct' => true, 'salesperson_pct' => true, 'operations_pct' => true, 'default_margin_pct' => true];
+        // Boolean (0/1) columns — coerced to a strict int so the switch can't
+        // be poisoned by a stray value.
+        $boolCols = ['portal_enabled' => true];
         $fields = [];
         $params = [];
         foreach ($allowed as $col) {
             if (array_key_exists($col, $input)) {
                 $val = $input[$col];
+                if (isset($boolCols[$col])) {
+                    $val = (!empty($val) && $val !== '0') ? 1 : 0;
+                    $fields[] = "$col = ?";
+                    $params[] = $val;
+                    continue;
+                }
                 if (isset($numericCols[$col])) {
                     if ($val === '' || $val === null) {
                         $val = null;
@@ -9149,6 +9167,24 @@ switch ($action) {
         $cpClient   = trim((string)($input['client_name'] ?? ''));
         if (!$cpClientId && $cpClient === '') { echo json_encode(['success' => false, 'error' => 'client_id or client_name required']); break; }
 
+        // Gate: the customer portal must be turned ON for this client (the
+        // toggle on the client detail screen). Off by default, so a link is
+        // never minted until the operator opts the client in.
+        try {
+            if ($cpClientId) {
+                $pe = $pdo->prepare("SELECT portal_enabled FROM clients WHERE id = ? AND deleted_at IS NULL");
+                $pe->execute([$cpClientId]);
+            } else {
+                $pe = $pdo->prepare("SELECT portal_enabled FROM clients WHERE name = ? AND deleted_at IS NULL LIMIT 1");
+                $pe->execute([$cpClient]);
+            }
+            $peRow = $pe->fetch();
+            if ($peRow === false || (int)($peRow['portal_enabled'] ?? 0) !== 1) {
+                echo json_encode(['success' => false, 'error' => 'The customer portal is turned off for this client. Turn it on from the client detail screen first.']);
+                break;
+            }
+        } catch (PDOException $e) { /* portal_enabled column missing → treat as a fresh DB; fall through (toggle not yet migrated) */ }
+
         $pdo->exec("CREATE TABLE IF NOT EXISTS client_portal_tokens (
             id INT AUTO_INCREMENT PRIMARY KEY,
             token CHAR(64) NOT NULL,
@@ -9189,6 +9225,73 @@ switch ($action) {
         $cpScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
         $cpHost   = $_SERVER['HTTP_HOST'] ?? 'wb.marketsculpt.com';
         echo json_encode(['success' => true, 'token' => $cpToken, 'pin' => $cpPin, 'url' => "{$cpScheme}://{$cpHost}/myportal.php?t={$cpToken}"]);
+        break;
+
+    case 'portal_request_changes':
+        // Customer-portal "Request changes" on a quote that's Waiting for Client.
+        // PUBLIC but verified: the caller must present the workbook's one-time
+        // approvalToken (same secret used by approve_quote), so only someone who
+        // holds the portal link + that token can file a change request. Records
+        // the note on the workbook's detail_json and pings the team.
+        $pcWbId  = (int)($input['wb'] ?? $_POST['wb'] ?? $_GET['wb'] ?? 0);
+        $pcToken = (string)($input['t'] ?? $_POST['t'] ?? $_GET['t'] ?? '');
+        $pcNote  = trim((string)($input['note'] ?? $_POST['note'] ?? ''));
+        if ($pcWbId <= 0 || $pcToken === '') { echo json_encode(['success' => false, 'error' => 'Missing workbook or token.']); break; }
+        if ($pcNote === '') { echo json_encode(['success' => false, 'error' => 'Please describe the change you need.']); break; }
+        if (strlen($pcNote) > 4000) $pcNote = substr($pcNote, 0, 4000);
+        try {
+            $sel = $pdo->prepare("SELECT detail_json, product_name FROM workbooks WHERE id = ? AND deleted_at IS NULL");
+            $sel->execute([$pcWbId]);
+            $wrow = $sel->fetch();
+            if (!$wrow) { echo json_encode(['success' => false, 'error' => 'That item no longer exists.']); break; }
+            $d = json_decode($wrow['detail_json'] ?: '{}', true); if (!is_array($d)) $d = [];
+            $stored = (string)($d['approvalToken'] ?? '');
+            if ($stored === '' || !hash_equals($stored, $pcToken)) {
+                echo json_encode(['success' => false, 'error' => 'This link is no longer valid. Please contact your Market Sculpt representative.']);
+                break;
+            }
+            // Record the request; keep it Waiting for Client so it stays in the
+            // operator's Waiting queue (now flagged as changes-requested).
+            $d['clientChangeRequest'] = ['note' => $pcNote, 'at' => gmdate('c')];
+            $d['waitingForClient'] = true;
+            $pdo->prepare("UPDATE workbooks SET detail_json = ?, updated_at = NOW(), updated_by = 'client-portal' WHERE id = ?")
+                ->execute([json_encode($d), $pcWbId]);
+            // Notify the team (email + Slack). Never block the response on these.
+            $prodName = trim((string)($d['product'] ?? $wrow['product_name'] ?? 'A quote'));
+            $cn = trim((string)($d['client'] ?? ''));
+            try {
+                $hb = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'wb.marketsculpt.com');
+                $wbUrl = $hb . '/#/client/' . rawurlencode($cn) . '/workbook/' . $pcWbId;
+                $txt = ":pencil: *Client requested changes* — *{$prodName}*" . ($cn !== '' ? " · {$cn}" : '') . "\n>" . str_replace("\n", "\n>", $pcNote);
+                if (function_exists('parker_slack_api') && defined('SLACK_APPROVALS_CHANNEL') && SLACK_APPROVALS_CHANNEL !== '' && defined('SLACK_BOT_TOKEN') && SLACK_BOT_TOKEN !== '') {
+                    parker_slack_api('chat.postMessage', [
+                        'channel' => SLACK_APPROVALS_CHANNEL,
+                        'text'    => $txt,
+                        'blocks'  => json_encode([
+                            ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $txt]],
+                            ['type' => 'actions', 'elements' => [['type' => 'button', 'text' => ['type' => 'plain_text', 'text' => 'Open workbook'], 'url' => $wbUrl]]],
+                        ]),
+                    ]);
+                } elseif (defined('SLACK_WEBHOOK_URL') && SLACK_WEBHOOK_URL !== '') {
+                    $ch = curl_init(SLACK_WEBHOOK_URL);
+                    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_POSTFIELDS => json_encode(['text' => $txt])]);
+                    curl_exec($ch); curl_close($ch);
+                }
+            } catch (Throwable $e) { /* Slack hiccup never blocks the client */ }
+            try {
+                if (function_exists('ms_smtp_send') && function_exists('ms_email_wrap')) {
+                    $safeNote = nl2br(htmlspecialchars($pcNote));
+                    $body = "<h1 style='margin:0 0 6px;font-size:22px;font-weight:800;color:#1a1d2e;'>Client requested changes</h1>"
+                          . "<p style='margin:0 0 16px;font-size:15px;color:#6b7280;line-height:1.6;'>" . htmlspecialchars($cn !== '' ? $cn : 'A client') . " asked for changes on <strong>" . htmlspecialchars($prodName) . "</strong> before approving.</p>"
+                          . "<div style='padding:14px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;color:#9a3412;font-size:14px;line-height:1.6;'>{$safeNote}</div>";
+                    $html = ms_email_wrap('Client requested changes', 'A client requested changes on a quote', $body);
+                    ms_smtp_send(['parker@marketsculpt.com', 'jackson@marketsculpt.com', 'karen@marketsculpt.com'], 'Client requested changes — ' . $prodName, $html);
+                }
+            } catch (Throwable $e) { /* email hiccup never blocks the client */ }
+            echo json_encode(['success' => true]);
+        } catch (PDOException $e) {
+            echo json_encode(['success' => false, 'error' => 'Could not save your request. Please try again.']);
+        }
         break;
 
     // ── QuickBooks Online ──────────────────────────────────────────────

@@ -1,17 +1,22 @@
 <?php
-// Market Sculpt — Client Portal (live, per-client dashboard)
+// Market Sculpt — Customer Portal (rich per-client dashboard)
 // One stable link per client (?t=<64 hex>), gated by a 6-digit PIN emailed
-// to the client. Shows LIVE status for ALL of the client's orders — the
-// stage (Ordered → In Production → Shipped → In Transit → Arriving →
-// Delivered), ETA, and shipment info — read from app_state each visit.
-// No pricing or tracking numbers. Mirrors track.php's stage logic, but
-// aggregated across every order instead of a single one.
+// separately from the link. After the first PIN entry the client can stay
+// signed in on the device (remember-me cookie). The portal must be turned ON
+// for the client (clients.portal_enabled) by the operator.
+//
+// Shows, at a glance: what's on order and when it arrives, what's waiting on
+// the client to approve (with a clear detailed view + inline Approve / Request
+// changes), and payments (invoices the operator attached via the Accounting
+// button, with amounts owed vs paid). All read live from app_state each visit.
+// Matches the operator app's light theme (white cards, indigo accent).
 session_start();
 
-$DB_HOST = 'localhost';
-$DB_NAME = 'markewq4_workbook';
-$DB_USER = 'markewq4_workbook';
-$DB_PASS = 'MarketFun123';
+require_once __DIR__ . '/dbconfig.php'; // the ONLY place the DB password lives
+$DB_HOST = defined('MS_DB_HOST') ? MS_DB_HOST : 'localhost';
+$DB_NAME = defined('MS_DB_NAME') ? MS_DB_NAME : '';
+$DB_USER = defined('MS_DB_USER') ? MS_DB_USER : '';
+$DB_PASS = defined('MS_DB_PASS') ? MS_DB_PASS : '';
 
 try {
     $pdo = new PDO("mysql:host=$DB_HOST;dbname=$DB_NAME;charset=utf8mb4", $DB_USER, $DB_PASS);
@@ -35,6 +40,66 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS client_portal_tokens (
     UNIQUE KEY uq_cpt_client (client_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+// Remember-me: a 90-day trusted-device token so a bookmarked portal opens
+// without re-entering the PIN. selector:validator split; only the sha256 of
+// the validator is stored (mirrors the operator auth.php pattern).
+$pdo->exec("CREATE TABLE IF NOT EXISTS client_portal_remember (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    token CHAR(64) NOT NULL,
+    selector CHAR(32) NOT NULL,
+    validator_hash CHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_used_at TIMESTAMP NULL DEFAULT NULL,
+    UNIQUE KEY uq_cpr_selector (selector),
+    KEY idx_cpr_token (token)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+const CP_REMEMBER_COOKIE = 'msportal_remember';
+const CP_REMEMBER_DAYS   = 90;
+
+function cpRememberCookieParams(): array {
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    return ['expires' => time() + CP_REMEMBER_DAYS * 86400, 'path' => '/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Lax'];
+}
+function cpIssueRemember(PDO $pdo, string $token): void {
+    try {
+        $selector  = bin2hex(random_bytes(16));           // 32 hex
+        $validator = bin2hex(random_bytes(32));           // 64 hex
+        $hash      = hash('sha256', $validator);
+        $expires   = date('Y-m-d H:i:s', time() + CP_REMEMBER_DAYS * 86400);
+        $pdo->prepare("INSERT INTO client_portal_remember (token, selector, validator_hash, expires_at) VALUES (?, ?, ?, ?)")
+            ->execute([$token, $selector, $hash, $expires]);
+        setcookie(CP_REMEMBER_COOKIE, $selector . ':' . $validator, cpRememberCookieParams());
+    } catch (Exception $e) { /* remember-me is best-effort */ }
+}
+function cpTryRemember(PDO $pdo, string $token): bool {
+    $raw = (string)($_COOKIE[CP_REMEMBER_COOKIE] ?? '');
+    if (strpos($raw, ':') === false) return false;
+    [$selector, $validator] = explode(':', $raw, 2);
+    if (!preg_match('/^[a-f0-9]{32}$/', $selector) || !preg_match('/^[a-f0-9]{64}$/', $validator)) return false;
+    try {
+        $st = $pdo->prepare("SELECT * FROM client_portal_remember WHERE selector = ? AND token = ? AND expires_at > NOW() LIMIT 1");
+        $st->execute([$selector, $token]);
+        $r = $st->fetch();
+        if (!$r) return false;
+        if (!hash_equals((string)$r['validator_hash'], hash('sha256', $validator))) return false;
+        try { $pdo->prepare("UPDATE client_portal_remember SET last_used_at = NOW() WHERE id = ?")->execute([$r['id']]); } catch (PDOException $e) {}
+        return true;
+    } catch (PDOException $e) { return false; }
+}
+function cpClearRemember(PDO $pdo): void {
+    $raw = (string)($_COOKIE[CP_REMEMBER_COOKIE] ?? '');
+    if (strpos($raw, ':') !== false) {
+        [$selector] = explode(':', $raw, 2);
+        if (preg_match('/^[a-f0-9]{32}$/', $selector)) {
+            try { $pdo->prepare("DELETE FROM client_portal_remember WHERE selector = ?")->execute([$selector]); } catch (PDOException $e) {}
+        }
+    }
+    $p = cpRememberCookieParams(); $p['expires'] = time() - 3600;
+    setcookie(CP_REMEMBER_COOKIE, '', $p);
+}
+
 // ── Validate token ──────────────────────────────────────────────────────────
 $token = trim($_GET['t'] ?? '');
 if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
@@ -50,88 +115,148 @@ if (!$row) {
 }
 
 $clientName = (string)$row['client_name'];
+$sessOkKey  = 'cportal_ok_' . $token;
 
-// ── PIN gate ──────────────────────────────────────────────────────────────
-// Requires the 6-digit PIN once per browser session before any data shows.
-// Rate-limited per token (6 misses → 15-min lockout) so it can't be
-// brute-forced. Legacy rows without a PIN open directly.
-$requiredPin = trim((string)($row['pin'] ?? ''));
-$sessOkKey   = 'cportal_ok_' . $token;
-if ($requiredPin !== '' && empty($_SESSION[$sessOkKey])) {
-    $pinError = '';
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pin'])) {
-        $now           = time();
-        $lockedUntilTs = !empty($row['locked_until']) ? strtotime((string)$row['locked_until']) : 0;
-        if ($lockedUntilTs > $now) {
-            $pinError = 'Too many incorrect attempts. Please wait a few minutes and try again.';
-        } else {
-            $entered = preg_replace('/\D/', '', (string)$_POST['pin']);
-            if ($entered !== '' && hash_equals($requiredPin, $entered)) {
-                $_SESSION[$sessOkKey] = true;
-                try { $pdo->prepare("UPDATE client_portal_tokens SET pin_attempts=0, locked_until=NULL WHERE token=?")->execute([$token]); } catch (PDOException $e) {}
-                header('Location: ?t=' . urlencode($token));
-                exit;
-            }
-            $priorAttempts = $lockedUntilTs > 0 ? 0 : (int)($row['pin_attempts'] ?? 0);
-            $attempts = $priorAttempts + 1;
-            if ($attempts >= 6) {
-                try { $pdo->prepare("UPDATE client_portal_tokens SET pin_attempts=?, locked_until=DATE_ADD(NOW(), INTERVAL 15 MINUTE) WHERE token=?")->execute([$attempts, $token]); } catch (PDOException $e) {}
-                $pinError = 'Too many incorrect attempts. Please wait 15 minutes and try again.';
-            } else {
-                try { $pdo->prepare("UPDATE client_portal_tokens SET pin_attempts=? WHERE token=?")->execute([$attempts, $token]); } catch (PDOException $e) {}
-                $pinError = "That PIN doesn't match. Please check the code we emailed you.";
-            }
-        }
-    }
-    portalPage('Enter Access PIN', pinContent($token, $clientName, $pinError));
+// ── Log out (clears the device remember + session) ───────────────────────────
+if (isset($_GET['logout'])) {
+    cpClearRemember($pdo);
+    unset($_SESSION[$sessOkKey]);
+    header('Location: ?t=' . urlencode($token));
     exit;
 }
 
-// ── Load the client's portal items ───────────────────────────────────────────
-// Board mirrors the internal pipeline (RFQ → Shipments). Each workbook the
-// operator toggled "Show in client portal" is placed in the column matching
-// its real pipeline stage. The operator's custom message + dates/tracking
-// show on the card. No pricing / internal notes.
+// ── Enablement gate ──────────────────────────────────────────────────────────
+// The operator must have turned the customer portal ON for this client.
+$clientId = (int)($row['client_id'] ?? 0);
+$portalEnabled = false;
+try {
+    if ($clientId > 0) {
+        $es = $pdo->prepare("SELECT id, portal_enabled FROM clients WHERE id = ? AND deleted_at IS NULL");
+        $es->execute([$clientId]);
+    } else {
+        $es = $pdo->prepare("SELECT id, portal_enabled FROM clients WHERE name = ? AND deleted_at IS NULL LIMIT 1");
+        $es->execute([$clientName]);
+    }
+    $erow = $es->fetch();
+    if ($erow) {
+        if ($clientId <= 0) $clientId = (int)($erow['id'] ?? 0);
+        $portalEnabled = ((int)($erow['portal_enabled'] ?? 0) === 1);
+    }
+} catch (PDOException $e) { $portalEnabled = false; }
+
+if (!$portalEnabled) {
+    portalPage('Portal Unavailable', errorContent('This portal isn\'t available right now. Please contact your Market Sculpt representative for an update.'));
+    exit;
+}
+
+// ── PIN gate (with 90-day remember-me) ───────────────────────────────────────
+$requiredPin = trim((string)($row['pin'] ?? ''));
+if ($requiredPin !== '' && empty($_SESSION[$sessOkKey])) {
+    // A valid remember cookie skips the PIN.
+    if (cpTryRemember($pdo, $token)) {
+        $_SESSION[$sessOkKey] = true;
+    } else {
+        $pinError = '';
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pin'])) {
+            $now           = time();
+            $lockedUntilTs = !empty($row['locked_until']) ? strtotime((string)$row['locked_until']) : 0;
+            if ($lockedUntilTs > $now) {
+                $pinError = 'Too many incorrect attempts. Please wait a few minutes and try again.';
+            } else {
+                $entered = preg_replace('/\D/', '', (string)$_POST['pin']);
+                if ($entered !== '' && hash_equals($requiredPin, $entered)) {
+                    $_SESSION[$sessOkKey] = true;
+                    try { $pdo->prepare("UPDATE client_portal_tokens SET pin_attempts=0, locked_until=NULL WHERE token=?")->execute([$token]); } catch (PDOException $e) {}
+                    if (!empty($_POST['remember'])) cpIssueRemember($pdo, $token);
+                    header('Location: ?t=' . urlencode($token));
+                    exit;
+                }
+                $priorAttempts = $lockedUntilTs > 0 ? 0 : (int)($row['pin_attempts'] ?? 0);
+                $attempts = $priorAttempts + 1;
+                if ($attempts >= 6) {
+                    try { $pdo->prepare("UPDATE client_portal_tokens SET pin_attempts=?, locked_until=DATE_ADD(NOW(), INTERVAL 15 MINUTE) WHERE token=?")->execute([$attempts, $token]); } catch (PDOException $e) {}
+                    $pinError = 'Too many incorrect attempts. Please wait 15 minutes and try again.';
+                } else {
+                    try { $pdo->prepare("UPDATE client_portal_tokens SET pin_attempts=? WHERE token=?")->execute([$attempts, $token]); } catch (PDOException $e) {}
+                    $pinError = "That PIN doesn't match. Please check the code we emailed you.";
+                }
+            }
+        }
+        portalPage('Enter Access PIN', pinContent($token, $clientName, $pinError));
+        exit;
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// LOAD DATA
+// ════════════════════════════════════════════════════════════════════════════
 $orders    = cpLoadState($pdo, 'ms_orders');
 $shipments = cpLoadState($pdo, 'ms_shipments');
 
-$clientId = (int)($row['client_id'] ?? 0);
 if ($clientId <= 0 && $clientName !== '') {
     try {
         $cidStmt = $pdo->prepare("SELECT id FROM clients WHERE name = ? LIMIT 1");
         $cidStmt->execute([$clientName]);
         $clientId = (int)($cidStmt->fetchColumn() ?: 0);
-    } catch (PDOException $e) { /* clients table shape may differ */ }
+    } catch (PDOException $e) { /* ignore */ }
 }
 
-$portalItems = [];
+// Map of this client's workbooks → quote total + detail (for order totals and
+// the "waiting on you" approval cards).
+$wbById   = [];   // workbookId (string) → ['name'=>, 'detail'=>]
+$wbTotals = [];   // workbookId (string) → client quote total (USD)
+$waiting  = [];   // items awaiting this client's approval
 if ($clientId > 0) {
     try {
-        $wbStmt = $pdo->prepare("SELECT id, product_name, detail_json FROM workbooks WHERE client_id = ? ORDER BY id DESC");
+        $wbStmt = $pdo->prepare("SELECT id, product_name, detail_json FROM workbooks WHERE client_id = ? AND deleted_at IS NULL ORDER BY id DESC");
         $wbStmt->execute([$clientId]);
         foreach ($wbStmt->fetchAll() as $wb) {
             $d = json_decode($wb['detail_json'] ?? '{}', true);
-            if (!is_array($d)) continue;
-            if (($d['showInPortal'] ?? '') !== '1' && ($d['showInPortal'] ?? null) !== true) continue;
-            $name  = trim((string)($wb['product_name'] ?? '')) ?: (trim((string)($d['product'] ?? '')) ?: 'Item');
-            $stage = cpWbPipelineStage($clientName, (string)$wb['id'], $d, $orders, $shipments);
-            $portalItems[] = [
-                'name'          => $name,
-                'stage'         => $stage,
-                'message'       => trim((string)($d['portalMessage'] ?? '')),
-                'dateSubmitted' => trim((string)($d['portalDateSubmitted'] ?? '')),
-                'dateExpected'  => trim((string)($d['portalDateExpected'] ?? '')),
-                'tracking'      => trim((string)($d['portalTracking'] ?? '')),
-            ];
+            if (!is_array($d)) $d = [];
+            $wid  = (string)$wb['id'];
+            $name = trim((string)($wb['product_name'] ?? '')) ?: (trim((string)($d['product'] ?? '')) ?: 'Item');
+            $wbById[$wid]   = ['name' => $name, 'detail' => $d];
+            $tot = (float)($d['pricingClientQuoteTotal'] ?? 0);
+            if ($tot > 0) $wbTotals[$wid] = $tot;
+            // Waiting for this client's approval?
+            $isWaiting = !empty($d['waitingForClient']) && empty($d['approvedByClientAt']);
+            if ($isWaiting) {
+                $waiting[] = [
+                    'wbId'    => $wid,
+                    'name'    => $name,
+                    'detail'  => $d,
+                    'token'   => (string)($d['approvalToken'] ?? ''),
+                    'total'   => $tot,
+                    'lines'   => is_array($d['pricingClientQuoteLines'] ?? null) ? $d['pricingClientQuoteLines'] : [],
+                    'images'  => is_array($d['clientQuoteImages'] ?? null) ? $d['clientQuoteImages'] : (!empty($d['clientQuoteImage']) ? [$d['clientQuoteImage']] : []),
+                    'message' => trim((string)($d['portalMessage'] ?? '')),
+                    'change'  => is_array($d['clientChangeRequest'] ?? null) ? $d['clientChangeRequest'] : null,
+                ];
+            }
         }
-    } catch (PDOException $e) { $portalItems = []; }
+    } catch (PDOException $e) { /* ignore */ }
 }
 
-portalPage($clientName !== '' ? $clientName : 'Your Portal', portalItemsContent($clientName, $portalItems));
+// Client's orders (match by top-level clientName or any entry clientName).
+$myOrders = [];
+foreach ($orders as $oid => $o) {
+    if (!is_array($o)) continue;
+    if (($o['status'] ?? '') === 'archived') continue;
+    $belongs = (trim((string)($o['clientName'] ?? '')) === $clientName && $clientName !== '');
+    if (!$belongs) {
+        foreach (($o['entries'] ?? []) as $e) {
+            if (is_array($e) && trim((string)($e['clientName'] ?? '')) === $clientName) { $belongs = true; break; }
+        }
+    }
+    if ($belongs) $myOrders[(string)$oid] = $o;
+}
+
+portalPage($clientName !== '' ? $clientName : 'Your Portal',
+           dashboardContent($clientName, $token, $myOrders, $shipments, $wbById, $wbTotals, $waiting));
 exit;
 
 // ════════════════════════════════════════════════════════════════════════════
-// DATA HELPERS (mirror track.php)
+// DATA HELPERS
 // ════════════════════════════════════════════════════════════════════════════
 
 function cpLoadState(PDO $pdo, string $key): array {
@@ -174,7 +299,7 @@ function cpShipStageIdx(array $s): int {
 function cpComputeStage(array $order, array $carrying): array {
     if (empty($carrying)) {
         $idx = !empty($order['notifiedAt']) ? 1 : 0;
-        return ['idx' => $idx, 'eta' => '', 'deliveredOn' => ''];
+        return ['idx' => $idx, 'eta' => '', 'etaTs' => null, 'deliveredOn' => ''];
     }
     $minIdx = 6; $etaCandidates = []; $deliveredDates = [];
     foreach ($carrying as $s) {
@@ -190,404 +315,562 @@ function cpComputeStage(array $order, array $carrying): array {
         }
     }
     if ($minIdx === 6) $minIdx = 2;
-    $eta = '';
+    $eta = ''; $etaTs = null;
     if ($etaCandidates) {
         usort($etaCandidates, function ($a, $b) {
             if ($a[0] === null) return 1; if ($b[0] === null) return -1; return $a[0] <=> $b[0];
         });
         $best = $etaCandidates[0];
-        $eta  = $best[0] !== null ? date('M j, Y', $best[0]) : $best[1];
+        $etaTs = $best[0];
+        $eta   = $best[0] !== null ? date('M j, Y', $best[0]) : $best[1];
     }
     $deliveredOn = '';
     if ($minIdx >= 5 && $deliveredDates) {
         $d = $deliveredDates[0]; $ts = strtotime($d);
         $deliveredOn = $ts !== false ? date('M j, Y', $ts) : $d;
     }
-    return ['idx' => $minIdx, 'eta' => $eta, 'deliveredOn' => $deliveredOn];
+    return ['idx' => $minIdx, 'eta' => $eta, 'etaTs' => $etaTs, 'deliveredOn' => $deliveredOn];
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// PAGE RENDERERS
-// ════════════════════════════════════════════════════════════════════════════
+// Shipments that carry a given order.
+function cpCarryingShipments(array $order, string $orderId, array $shipments): array {
+    $out = [];
+    foreach ($shipments as $s) {
+        if (is_array($s) && cpShipmentCarriesOrder($s, $order, $orderId)) $out[] = $s;
+    }
+    return $out;
+}
+
+// Order total (USD) = Σ of this client's workbook quote totals referenced by
+// the order's entries. Falls back to the order's own cached total if present.
+function cpOrderTotal(array $order, array $wbTotals): float {
+    $sum = 0.0; $seen = [];
+    foreach (($order['entries'] ?? []) as $e) {
+        if (!is_array($e)) continue;
+        $wid = (string)($e['workbookId'] ?? '');
+        if ($wid === '' || isset($seen[$wid])) continue;
+        if (isset($wbTotals[$wid])) { $sum += $wbTotals[$wid]; $seen[$wid] = true; }
+    }
+    return $sum;
+}
+
+// Deposit/balance paid-vs-owed from the order's payment ledger (mirrors the
+// operator's renderOrderDepositTracking math).
+function cpOrderPayments(array $order, float $base): array {
+    $pct = isset($order['depositPct']) && is_numeric($order['depositPct']) ? (float)$order['depositPct'] : 50.0;
+    $depositDue = $base * $pct / 100.0;
+    $balanceDue = max(0.0, $base - $depositDue);
+    $paidDeposit = 0.0; $paidBalance = 0.0; $hasLedger = false;
+    if (!empty($order['payments']) && is_array($order['payments'])) {
+        $hasLedger = true;
+        foreach ($order['payments'] as $p) {
+            if (!is_array($p)) continue;
+            $amt = (float)($p['amountUsd'] ?? 0);
+            if (($p['type'] ?? '') === 'balance') $paidBalance += $amt; else $paidDeposit += $amt;
+        }
+    } else {
+        // Legacy booleans → treat as fully paid for that portion.
+        if (!empty($order['depositPaid'])) $paidDeposit = $depositDue;
+        if (!empty($order['balancePaid'])) $paidBalance = $balanceDue;
+    }
+    $paidTotal = $paidDeposit + $paidBalance;
+    $owed = max(0.0, $base - $paidTotal);
+    $status = $owed <= 0.009 ? 'paid' : ($paidTotal > 0.009 ? 'partial' : 'due');
+    return [
+        'pct' => $pct, 'depositDue' => $depositDue, 'balanceDue' => $balanceDue,
+        'paidDeposit' => $paidDeposit, 'paidBalance' => $paidBalance,
+        'paidTotal' => $paidTotal, 'owed' => $owed, 'status' => $status, 'hasLedger' => $hasLedger,
+    ];
+}
+
+function cpMoney(float $v): string { return '$' . number_format($v, 2); }
+function cpFmtDate(string $d): string { $ts = strtotime($d); return $ts ? date('M j, Y', $ts) : htmlspecialchars($d); }
+function cpEsc($v): string { return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8'); }
+
+// Absolute URL for an attached-invoice / image path (stored relative).
+function cpAbsUrl(string $u): string {
+    $u = trim($u);
+    if ($u === '') return '';
+    if (preg_match('#^https?://#i', $u)) return $u;
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host   = $_SERVER['HTTP_HOST'] ?? 'wb.marketsculpt.com';
+    return $scheme . '://' . $host . '/' . ltrim($u, '/');
+}
 
 const CP_STEPS = ['Ordered', 'In Production', 'Shipped', 'In Transit', 'Arriving', 'Delivered'];
 
-// Client-facing status options (key → [friendly label, progress %]). Kept
-// for the detail-card message fallback.
-function cpPortalStatuses(): array {
-    return [
-        'request'     => ["We're working on your request", 10],
-        'quoting'     => ['Sourcing options & preparing your quote', 22],
-        'sampling'    => ['Preparing your samples', 38],
-        'sample_sent' => ['Samples sent — awaiting your review', 50],
-        'approved'    => ['Approved — prepping production', 62],
-        'production'  => ['In production', 75],
-        'shipped'     => ['Shipped — on the way', 92],
-        'delivered'   => ['Delivered', 100],
-    ];
-}
+// ════════════════════════════════════════════════════════════════════════════
+// DASHBOARD RENDER
+// ════════════════════════════════════════════════════════════════════════════
 
-// Portal board columns — mirror the internal pipeline (RFQ → Shipments).
-// key => [label, header-bg, header-fg].
-function cpBoardColumns(): array {
-    return [
-        'rfq'        => ['Sourcing & Quoting', '#dbeafe', '#1e40af'],
-        'review'     => ['In Review',          '#e0e7ff', '#3730a3'],
-        'samples'    => ['Sampling',           '#dcfce7', '#15803d'],
-        'orders'     => ['Order Placed',       '#fef3c7', '#a16207'],
-        'production' => ['In Production',       '#ffedd5', '#c2410c'],
-        'shipments'  => ['Shipping',           '#cffafe', '#0e7490'],
-    ];
-}
-
-// Compute a workbook's pipeline stage (PHP port of _pipelineStageFor). Returns
-// one of: rfq, review, samples, orders, production, shipments, receiving,
-// done, unstaged.
-function cpWbPipelineStage(string $clientName, string $wbId, array $detail, array $orders, array $shipments): string {
-    $wantKey = $clientName . '|' . $wbId;
-    $direct = function ($e) use ($clientName, $wbId) {
-        return is_array($e)
-            && (string)($e['clientName'] ?? '') === $clientName
-            && (string)($e['workbookId'] ?? '') === (string)$wbId;
-    };
-    // Shipments carrying this workbook (direct / via order / sample).
-    $ships = [];
-    foreach ($shipments as $s) {
-        if (!is_array($s)) continue;
-        $hit = false;
-        foreach (($s['entries'] ?? []) as $e) {
-            if ($direct($e)) { $hit = true; break; }
-            if (!empty($e['orderId']) && isset($orders[$e['orderId']])) {
-                foreach (($orders[$e['orderId']]['entries'] ?? []) as $oe) { if ($direct($oe)) { $hit = true; break 2; } }
-            }
-            if (isset($e['sampleKey']) && (string)$e['sampleKey'] === $wantKey) { $hit = true; break; }
-        }
-        if (!$hit) foreach (($s['sampleEntries'] ?? []) as $e) { if ($direct($e)) { $hit = true; break; } }
-        if ($hit) $ships[] = $s;
-    }
-    if ($ships) {
-        $allReceived = true; $anyDelivered = false; $anyActive = false;
-        foreach ($ships as $s) {
-            $st = (string)($s['status'] ?? '');
-            if ($st === 'delivered') $anyDelivered = true;
-            if ($st !== 'received') $allReceived = false;
-            if ($st !== 'received' && $st !== 'delivered') $anyActive = true;
-        }
-        if ($anyDelivered) return 'receiving';
-        if ($anyActive)    return 'shipments';
-        if ($allReceived)  return 'done';
-    }
-    // Orders for this workbook.
-    $inOrder = false; $inFulfillment = false;
-    foreach ($orders as $o) {
-        if (!is_array($o)) continue;
+function dashboardContent(string $clientName, string $token, array $myOrders, array $shipments, array $wbById, array $wbTotals, array $waiting): string {
+    // Pre-compute each order's stage, total, payment state once.
+    $rows = [];
+    foreach ($myOrders as $oid => $o) {
+        $carrying = cpCarryingShipments($o, (string)$oid, $shipments);
+        $stage    = cpComputeStage($o, $carrying);
+        $total    = cpOrderTotal($o, $wbTotals);
+        $pay      = cpOrderPayments($o, $total);
+        // Product summary = workbook names on the order.
+        $names = [];
         foreach (($o['entries'] ?? []) as $e) {
-            if ($direct($e)) { $inOrder = true; if (!empty($o['notifiedAt'])) $inFulfillment = true; break; }
+            $wid = (string)($e['workbookId'] ?? '');
+            if ($wid !== '' && isset($wbById[$wid])) $names[$wbById[$wid]['name']] = true;
         }
-    }
-    if ($inFulfillment) return 'production';
-    if ($inOrder)       return 'orders';
-    // Flag-based early stages.
-    if (!empty($detail['movedToOrders'])) return 'orders';
-    if (!empty($detail['sentForReview'])) return 'review';
-    if (!empty($detail['sentToRfq']))     return 'rfq';
-    if (!empty($detail['rfqItems']) && is_array($detail['rfqItems'])) {
-        foreach ($detail['rfqItems'] as $i) { if (is_array($i) && !empty($i['sample'])) return 'samples'; }
-    }
-    return 'unstaged';
-}
-
-// Map a raw stage to one of the 6 board columns (receiving → Shipments,
-// unstaged → RFQ so a freshly-shared item still shows; done → hidden).
-function cpStageToColumn(string $stage): string {
-    switch ($stage) {
-        case 'receiving': return 'shipments';
-        case 'unstaged':  return 'rfq';
-        case 'done':      return '';
-        default:          return $stage;
-    }
-}
-
-function portalItemsContent(string $clientName, array $items): string {
-    $header = '<div class="cp-head">'
-            . '<div class="cp-hello">Welcome' . ($clientName !== '' ? ', ' . htmlspecialchars($clientName) : '') . '</div>'
-            . '<div class="cp-sub">Here\'s what we\'re working on for you. This page updates as each item moves along.</div>'
-            . '</div>';
-
-    if (empty($items)) {
-        return $header . '<div class="card"><div class="card-body" style="text-align:center;padding:56px 24px;">'
-             . '<div class="soft-icon" style="background:#fff7ed;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#E8751A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>'
-             . '<h2 style="font-size:19px;font-weight:800;color:#1a1d2e;margin:4px 0 8px;">Nothing to show just yet</h2>'
-             . '<p style="font-size:14px;color:#6b7280;max-width:420px;margin:0 auto;line-height:1.6;">Your items will appear here with live status as we start working on them. Your Market Sculpt rep will be in touch in the meantime.</p>'
-             . '</div></div>';
+        $rows[(string)$oid] = [
+            'id' => (string)$oid, 'order' => $o, 'stage' => $stage, 'total' => $total,
+            'pay' => $pay, 'products' => array_keys($names),
+            'invoice' => (is_array($o['accountingInvoice'] ?? null) && !empty($o['accountingInvoice']['url'])) ? $o['accountingInvoice'] : null,
+        ];
     }
 
-    // Group items into their pipeline column.
-    $cols  = cpBoardColumns();
-    $byCol = [];
-    foreach ($items as $o) {
-        $col = cpStageToColumn((string)($o['stage'] ?? 'unstaged'));
-        if ($col === '' || !isset($cols[$col])) continue; // done / unknown → hide
-        $byCol[$col][] = $o;
+    // Buckets.
+    $ongoing = []; $upcoming = []; $delivered = [];
+    foreach ($rows as $r) {
+        $idx = (int)$r['stage']['idx'];
+        if ($idx >= 5)      $delivered[] = $r;
+        elseif ($idx >= 1)  $ongoing[]   = $r;
+        else                $upcoming[]  = $r;
     }
-    $shown = array_sum(array_map('count', $byCol));
-    $summary = '<div class="cp-summary">' . $shown . ' item' . ($shown === 1 ? '' : 's') . ' in progress</div>';
 
-    $colKeys = array_keys($cols);
-    $total   = count($colKeys);
-    $colsHtml = '';
-    foreach ($colKeys as $idx => $key) {
-        [$label, $bg, $fg] = $cols[$key];
-        $colItems = $byCol[$key] ?? [];
+    // KPIs.
+    $onOrderCount = count($ongoing) + count($upcoming);
+    $soonTs = null; $soonLabel = '';
+    foreach ($ongoing as $r) {
+        if ($r['stage']['etaTs'] && ($soonTs === null || $r['stage']['etaTs'] < $soonTs)) { $soonTs = $r['stage']['etaTs']; $soonLabel = $r['stage']['eta']; }
+    }
+    $outstanding = 0.0;
+    foreach ($rows as $r) { if ($r['invoice']) $outstanding += (float)$r['pay']['owed']; }
+
+    $hello = '<div class="cp-head"><div class="cp-hello">Welcome' . ($clientName !== '' ? ', ' . cpEsc($clientName) : '') . '</div>'
+           . '<div class="cp-sub">Here\'s everything happening with your Market Sculpt orders — live, and always up to date.</div></div>';
+
+    // ── KPI strip ──
+    $kpi = '<div class="kpi-grid">'
+         . cpKpi('On order', (string)$onOrderCount, $onOrderCount === 1 ? 'active order' : 'active orders', 'box')
+         . cpKpi('Arriving soon', $soonLabel !== '' ? cpEsc($soonLabel) : '—', $soonLabel !== '' ? 'next estimated arrival' : 'no ETA yet', 'truck')
+         . cpKpi('Waiting on you', (string)count($waiting), count($waiting) === 1 ? 'needs your approval' : 'need your approval', 'clock', count($waiting) > 0)
+         . cpKpi('Outstanding', cpMoney($outstanding), 'balance across invoices', 'dollar')
+         . '</div>';
+
+    $body = $hello . $kpi;
+
+    // ── Waiting on you ──
+    if ($waiting) {
         $cards = '';
-        foreach ($colItems as $o) $cards .= cpPortalCard($o, $idx, $total, $key);
-        if ($cards === '') $cards = '<div class="cp-col-empty">—</div>';
-        $colsHtml .= '<div class="cp-col">'
-                   . '<div class="cp-col-head" style="background:' . $bg . ';color:' . $fg . ';border-color:' . $bg . ';">'
-                   . '<span>' . htmlspecialchars($label) . '</span>'
-                   . '<span class="cp-col-count" style="color:' . $fg . ';">' . count($colItems) . '</span></div>'
-                   . '<div class="cp-col-body">' . $cards . '</div></div>';
+        foreach ($waiting as $w) $cards .= cpWaitingCard($w, $token);
+        $body .= cpSection('Waiting on you', 'clock',
+            '<div class="cp-sec-note">These are ready for your review. Take a look and approve — or tell us what to change.</div>' . $cards,
+            count($waiting), '#b45309', '#fef3c7');
     }
 
-    $note = '<div class="cp-watermark" aria-hidden="true">'
-          . '<img src="ms-watermark.png" alt="" class="cp-wm-img" onerror="this.style.display=\'none\';var s=this.nextElementSibling;if(s)s.style.display=\'inline-block\';">'
-          . '<span class="cp-wm-mark" style="display:none;">market<span class="cp-wm-sculpt">sculpt</span></span>'
-          . '</div>';
-    $board = '<div class="cp-board-wrap"><div class="cp-board" id="cp-board">' . $colsHtml . '</div>'
-           . '<div class="cp-board-fade" id="cp-board-fade"><span>›</span></div></div>';
-    // Watermark sits as a background layer BEHIND the board, so the cards
-    // render on top of it.
-    $boardArea = '<div class="cp-board-area">' . $note . $board . '</div>';
-    $script = '<script>(function(){var b=document.getElementById("cp-board"),f=document.getElementById("cp-board-fade");'
-            . 'if(!b||!f)return;function u(){f.style.opacity=(b.scrollWidth-b.clientWidth-b.scrollLeft>8)?"1":"0";}'
-            . 'b.addEventListener("scroll",u);window.addEventListener("resize",u);setTimeout(u,60);})();</script>';
-    return $header . $summary . $boardArea . $script;
-}
+    // ── Orders (Ongoing / Upcoming tabs) ──
+    $ongoingHtml  = $ongoing  ? implode('', array_map('cpOrderCard', $ongoing))   : cpEmptyRow('No active orders right now.');
+    $upcomingHtml = $upcoming ? implode('', array_map('cpOrderCard', $upcoming))  : cpEmptyRow('Nothing queued up at the moment.');
+    $tabs = '<div class="cp-tabs">'
+          . '<button class="cp-tab is-active" data-tab="ongoing" onclick="cpTab(this,\'ongoing\')">Ongoing <span class="cp-tab-n">' . count($ongoing) . '</span></button>'
+          . '<button class="cp-tab" data-tab="upcoming" onclick="cpTab(this,\'upcoming\')">Upcoming <span class="cp-tab-n">' . count($upcoming) . '</span></button>'
+          . '</div>'
+          . '<div class="cp-tabpane" data-pane="ongoing">' . $ongoingHtml . '</div>'
+          . '<div class="cp-tabpane" data-pane="upcoming" style="display:none;">' . $upcomingHtml . '</div>';
+    $body .= cpSection('Your orders', 'box', $tabs, count($ongoing) + count($upcoming));
 
-function cpFmtDate(string $d): string { $ts = strtotime($d); return $ts ? date('M j, Y', $ts) : htmlspecialchars($d); }
-
-// Client-friendly default line per board column (shown when the operator
-// hasn't written a custom message).
-function cpColDefaultMsg(string $colKey): string {
-    $m = [
-        'rfq'        => "We're sourcing options and preparing your quote.",
-        'review'     => "Finalizing the details and reviewing everything.",
-        'samples'    => "We're preparing your samples.",
-        'orders'     => "Your order is placed and queued for production.",
-        'production' => "Your order is in production.",
-        'shipments'  => "Your order is on its way.",
-    ];
-    return $m[$colKey] ?? "We're working on it.";
-}
-
-// Detailed portal card (name + a client-facing line + progress bar +
-// expected date/tracking). Uses the operator's CUSTOM message if set,
-// otherwise the column's default sentence.
-function cpPortalCard(array $o, int $colIdx = 0, int $total = 6, string $colKey = ''): string {
-    $name   = htmlspecialchars((string)($o['name'] ?? 'Item'));
-    $pct    = (int)round((($colIdx + 1) / max(1, $total)) * 100);
-    $last   = ($colIdx >= $total - 1);
-    $accent = $last ? '#0e7490' : '#E8751A';
-
-    // Custom message (anything that isn't one of the stock dropdown defaults)
-    // wins; otherwise fall back to the column's default line.
-    static $stockMsgs = null;
-    if ($stockMsgs === null) { $stockMsgs = []; foreach (cpPortalStatuses() as $r) $stockMsgs[$r[0]] = true; }
-    $raw     = trim((string)($o['message'] ?? ''));
-    $display = ($raw !== '' && !isset($stockMsgs[$raw])) ? $raw : cpColDefaultMsg($colKey);
-    $msgHtml = $display !== '' ? '<div class="cp-order-sub" style="margin:7px 0 0;">' . htmlspecialchars($display) . '</div>' : '';
-
-    $meta = [];
-    if (!empty($o['dateExpected'])) $meta[] = 'Expected ' . cpFmtDate((string)$o['dateExpected']);
-    if (!empty($o['tracking']))     $meta[] = 'Tracking: <strong>' . htmlspecialchars((string)$o['tracking']) . '</strong>';
-    $metaHtml = $meta ? '<div class="cp-order-sub" style="margin-top:12px;font-size:12.5px;">' . implode('<br>', $meta) . '</div>' : '';
-
-    return '<div class="card cp-order">'
-         . '<div class="card-body" style="padding:15px 17px;">'
-         . '<h2 class="cp-order-name" style="font-size:15px;">' . $name . '</h2>'
-         . $msgHtml
-         . '<div class="cp-bar" style="margin-top:12px;"><div class="cp-bar-fill" style="width:' . $pct . '%;background:' . $accent . ';"></div></div>'
-         . $metaHtml
-         . '</div></div>';
-}
-
-function dashboardContent(string $clientName, array $mine): string {
-    $activeCount = 0;
-    foreach ($mine as $o) if ($o['stage']['idx'] < 5) $activeCount++;
-
-    $header = '<div class="cp-head">'
-            . '<div class="cp-hello">Welcome' . ($clientName !== '' ? ', ' . htmlspecialchars($clientName) : '') . '</div>'
-            . '<div class="cp-sub">Live status for your orders with Market Sculpt. This page updates on its own as each order moves along.</div>'
-            . '</div>';
-
-    if (empty($mine)) {
-        return $header . '<div class="card"><div class="card-body" style="text-align:center;padding:56px 24px;">'
-             . '<div class="soft-icon" style="background:#fff7ed;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#E8751A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>'
-             . '<h2 style="font-size:19px;font-weight:800;color:#1a1d2e;margin:4px 0 8px;">No active orders yet</h2>'
-             . '<p style="font-size:14px;color:#6b7280;max-width:420px;margin:0 auto;line-height:1.6;">When your orders are placed they\'ll appear here with live status. Your Market Sculpt rep will be in touch in the meantime.</p>'
-             . '</div></div>';
+    // ── Delivered (collapsible) ──
+    if ($delivered) {
+        $delHtml = implode('', array_map('cpOrderCard', $delivered));
+        $body .= '<details class="cp-collapse"><summary>Delivered <span class="cp-tab-n">' . count($delivered) . '</span></summary><div style="margin-top:14px;">' . $delHtml . '</div></details>';
     }
 
-    $summary = '<div class="cp-summary">' . count($mine) . ' order' . (count($mine) === 1 ? '' : 's')
-             . ($activeCount ? ' · <strong>' . $activeCount . ' active</strong>' : '') . '</div>';
-
-    $cards = '';
-    foreach ($mine as $o) {
-        $cards .= cpOrderCard($o['name'], $o['stage']);
+    // ── Payments (orders with an attached invoice) ──
+    $payRows = array_values(array_filter($rows, function ($r) { return (bool)$r['invoice']; }));
+    if ($payRows) {
+        usort($payRows, function ($a, $b) { return ($b['pay']['owed'] <=> $a['pay']['owed']); });
+        $due = ''; $paid = '';
+        foreach ($payRows as $r) {
+            if ($r['pay']['status'] === 'paid') $paid .= cpPaymentRow($r);
+            else                                 $due  .= cpPaymentRow($r);
+        }
+        $payInner = '';
+        if ($due !== '')  $payInner .= '<div class="cp-pay-group-label">Due</div>' . $due;
+        if ($paid !== '') $payInner .= '<div class="cp-pay-group-label" style="margin-top:14px;">Paid</div>' . $paid;
+        $body .= cpSection('Payments', 'dollar',
+            '<div class="cp-sec-note">Invoices we\'ve issued for your orders. Reach out to your rep with any questions.</div>' . $payInner,
+            count($payRows));
     }
 
-    $note = '<p class="cp-footnote">Questions about an order? Reply to your Market Sculpt email or contact your representative any time.</p>';
+    // Empty state (no orders, nothing waiting).
+    if (!$rows && !$waiting) {
+        $body .= '<div class="cp-card"><div class="cp-card-body" style="text-align:center;padding:52px 24px;">'
+               . '<div class="cp-empty-icon">' . cpIcon('box', 22, 'var(--accent)') . '</div>'
+               . '<div style="font-size:18px;font-weight:800;color:var(--text);margin:4px 0 8px;">Nothing to show just yet</div>'
+               . '<div style="font-size:14px;color:var(--text-muted);max-width:420px;margin:0 auto;line-height:1.6;">Your orders, approvals and invoices will appear here as we get going. Your Market Sculpt rep will be in touch.</div>'
+               . '</div></div>';
+    }
 
-    return $header . $summary . $cards . $note;
+    $script = '<script>'
+            . 'function cpTab(btn,name){'
+            . 'document.querySelectorAll(".cp-tab").forEach(function(b){b.classList.toggle("is-active",b===btn);});'
+            . 'document.querySelectorAll(".cp-tabpane").forEach(function(p){p.style.display=(p.getAttribute("data-pane")===name)?"":"none";});}'
+            . 'function cpToggleChanges(id){var el=document.getElementById(id);if(el)el.style.display=(el.style.display==="none"||!el.style.display)?"block":"none";}'
+            . 'function cpSubmitChanges(wb,tok,btn){var box=document.getElementById("cp-chg-"+wb);var note=(box?box.value:"").trim();'
+            . 'if(!note){alert("Please describe the change you need.");return;}btn.disabled=true;btn.textContent="Sending…";'
+            . 'fetch("api.php?action=portal_request_changes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wb:wb,t:tok,note:note})})'
+            . '.then(function(r){return r.json();}).then(function(j){var wrap=document.getElementById("cp-chgwrap-"+wb);'
+            . 'if(j&&j.success){if(wrap)wrap.innerHTML="<div class=\\"cp-chg-ok\\">Thanks — we\'ve got your change request and will be in touch.</div>";}'
+            . 'else{btn.disabled=false;btn.textContent="Send change request";alert((j&&j.error)||"Could not send. Please try again.");}})'
+            . '.catch(function(){btn.disabled=false;btn.textContent="Send change request";alert("Network error — please try again.");});}'
+            . '</script>';
+
+    return $body . $script;
 }
 
-function cpOrderCard(string $orderName, array $stage): string {
-    $idx    = (int)$stage['idx'];
-    $label  = CP_STEPS[$idx];
-    $done   = $idx >= 5;
-    $accent = $done ? '#16a34a' : '#E8751A';
-    $pct    = $done ? 100 : round(($idx / 5) * 100);
+// ── KPI tile ──
+function cpKpi(string $label, string $value, string $sub, string $icon, bool $hot = false): string {
+    return '<div class="kpi' . ($hot ? ' is-hot' : '') . '">'
+         . '<div class="kpi-top"><span class="kpi-icon">' . cpIcon($icon, 15, $hot ? '#b45309' : 'var(--accent)') . '</span>'
+         . '<span class="kpi-label">' . cpEsc($label) . '</span></div>'
+         . '<div class="kpi-value">' . $value . '</div>'
+         . '<div class="kpi-sub">' . cpEsc($sub) . '</div></div>';
+}
 
-    if ($done && $stage['deliveredOn'] !== '')            $sub = 'Delivered on ' . htmlspecialchars($stage['deliveredOn']);
-    elseif ($idx >= 2 && $idx < 5 && $stage['eta'] !== '') $sub = 'Estimated arrival · ' . htmlspecialchars($stage['eta']);
-    elseif ($idx === 1)                                    $sub = 'In production now.';
-    elseif ($idx === 0)                                    $sub = 'Order placed and confirmed.';
-    else                                                   $sub = 'On its way.';
+// ── Section wrapper (icon-chip header + optional count) ──
+function cpSection(string $title, string $icon, string $inner, int $count = -1, string $cfg = '', string $cbg = ''): string {
+    $badge = '';
+    if ($count >= 0) {
+        $style = ($cfg && $cbg) ? "background:$cbg;color:$cfg;" : 'background:var(--surface2);color:var(--text-muted);';
+        $badge = '<span class="cp-sec-count" style="' . $style . '">' . $count . '</span>';
+    }
+    return '<div class="cp-card"><div class="cp-sec-head">'
+         . '<span class="cp-sec-chip">' . cpIcon($icon, 15, 'var(--accent)') . '</span>'
+         . '<span class="cp-sec-title">' . cpEsc($title) . '</span>' . $badge
+         . '</div><div class="cp-card-body">' . $inner . '</div></div>';
+}
 
-    $badge = '<span class="cp-badge" style="background:' . ($done ? '#dcfce7' : '#fff7ed')
-           . ';color:' . ($done ? '#166534' : '#9a3412') . ';">' . htmlspecialchars($label) . '</span>';
+function cpEmptyRow(string $msg): string {
+    return '<div class="cp-emptyrow">' . cpEsc($msg) . '</div>';
+}
 
-    // Compact 6-dot progress rail with connecting fill.
+// ── Order card: status pill + products + ETA + progress rail + invoice ──
+function cpOrderCard(array $r): string {
+    $o     = $r['order'];
+    $stage = $r['stage'];
+    $idx   = (int)$stage['idx'];
+    $label = CP_STEPS[$idx];
+    $done  = $idx >= 5;
+    $name  = trim((string)($o['name'] ?? '')) ?: ('Order #' . $r['id']);
+
+    $badgeCfg = $done ? ['#166534', '#dcfce7'] : ($idx === 0 ? ['#3730a3', '#e0e7ff'] : ['#9a3412', '#ffedd5']);
+    $badge = '<span class="cp-pill" style="color:' . $badgeCfg[0] . ';background:' . $badgeCfg[1] . ';">' . cpEsc($label) . '</span>';
+
+    if ($done && $stage['deliveredOn'] !== '')            $sub = 'Delivered ' . cpEsc($stage['deliveredOn']);
+    elseif ($idx >= 2 && $idx < 5 && $stage['eta'] !== '') $sub = 'Estimated arrival · ' . cpEsc($stage['eta']);
+    elseif ($idx === 1)                                    $sub = 'In production now';
+    elseif ($idx === 0)                                    $sub = 'Order placed & confirmed';
+    else                                                   $sub = 'On its way';
+
+    $prod = $r['products'] ? cpEsc(implode(' · ', $r['products'])) : '';
+
+    // 6-dot progress rail.
     $dots = '';
     for ($i = 0; $i < 6; $i++) {
         $state = $i < $idx ? 'done' : ($i === $idx ? 'current' : 'todo');
         $line  = $i < 5 ? '<span class="cp-dot-line ' . ($i < $idx ? 'is-filled' : '') . '"></span>' : '';
-        $dots .= '<span class="cp-dot cp-dot-' . $state . '"' . ($state === 'current' ? ' style="--cp-accent:' . $accent . ';"' : '') . '></span>' . $line;
+        $dots .= '<span class="cp-dot cp-dot-' . $state . '"></span>' . $line;
     }
 
-    return '<div class="card cp-order">'
-         . '<div class="card-body">'
-         . '<div class="cp-order-top">'
-         . '<h2 class="cp-order-name">' . htmlspecialchars($orderName) . '</h2>' . $badge
-         . '</div>'
+    // Facts row.
+    $facts = '';
+    if ($r['total'] > 0)  $facts .= cpFact('Order total', cpMoney($r['total']));
+    if (!empty($o['invoiceNumber'])) $facts .= cpFact('Invoice', cpEsc($o['invoiceNumber']));
+    if ($idx >= 2 && $idx < 5 && $stage['eta'] !== '') $facts .= cpFact('Est. arrival', cpEsc($stage['eta']));
+    $invBtn = '';
+    if ($r['invoice']) {
+        $invBtn = '<a class="cp-linkbtn" href="' . cpEsc(cpAbsUrl((string)$r['invoice']['url'])) . '" target="_blank" rel="noopener">' . cpIcon('file', 13, 'currentColor') . ' View invoice</a>';
+    }
+
+    return '<div class="cp-order">'
+         . '<div class="cp-order-top"><div class="cp-order-name">' . cpEsc($name) . '</div>' . $badge . '</div>'
+         . ($prod ? '<div class="cp-order-prod">' . $prod . '</div>' : '')
          . '<div class="cp-order-sub">' . $sub . '</div>'
-         . '<div class="cp-bar"><div class="cp-bar-fill" style="width:' . $pct . '%;background:' . $accent . ';"></div></div>'
+         . '<div class="cp-bar"><div class="cp-bar-fill" style="width:' . ($done ? 100 : round(($idx / 5) * 100)) . '%;"></div></div>'
          . '<div class="cp-rail">' . $dots . '</div>'
          . '<div class="cp-rail-labels"><span>Ordered</span><span>Shipped</span><span>Delivered</span></div>'
-         . '</div></div>';
+         . (($facts || $invBtn) ? '<div class="cp-order-foot">' . ($facts ? '<div class="cp-facts">' . $facts . '</div>' : '<span></span>') . $invBtn . '</div>' : '')
+         . '</div>';
 }
+
+function cpFact(string $label, string $value): string {
+    return '<div class="cp-fact"><span class="cp-fact-l">' . cpEsc($label) . '</span><span class="cp-fact-v">' . $value . '</span></div>';
+}
+
+// ── Waiting-on-you approval card (the detailed "what you're approving" view) ──
+function cpWaitingCard(array $w, string $token): string {
+    $name  = cpEsc($w['name']);
+    $hasChange = !empty($w['change']) && !empty($w['change']['note']);
+
+    // Image thumbnails.
+    $imgs = '';
+    foreach (array_slice($w['images'], 0, 4) as $u) {
+        $abs = cpAbsUrl((string)$u);
+        if ($abs !== '') $imgs .= '<img class="cp-wimg" src="' . cpEsc($abs) . '" alt="" loading="lazy" />';
+    }
+    if ($imgs !== '') $imgs = '<div class="cp-wimgs">' . $imgs . '</div>';
+
+    // Line-item breakdown (what exactly they're approving).
+    $linesHtml = '';
+    if ($w['lines']) {
+        $rows = '';
+        foreach ($w['lines'] as $l) {
+            if (!is_array($l)) continue;
+            $ln   = cpEsc($l['name'] ?? '');
+            $qty  = (float)($l['qty'] ?? 0);
+            $unit = (float)($l['saleUnit'] ?? 0);
+            $lt   = (float)($l['lineTotal'] ?? 0);
+            $qtyStr = $qty > 0 ? number_format($qty) : '—';
+            $rows .= '<tr><td>' . ($ln !== '' ? $ln : '—') . '</td>'
+                   . '<td class="cp-num">' . $qtyStr . '</td>'
+                   . '<td class="cp-num">' . ($unit > 0 ? cpMoney($unit) : '—') . '</td>'
+                   . '<td class="cp-num">' . ($lt > 0 ? cpMoney($lt) : '—') . '</td></tr>';
+        }
+        if ($rows !== '') {
+            $linesHtml = '<table class="cp-qtable"><thead><tr><th>Item</th><th class="cp-num">Qty</th><th class="cp-num">Unit</th><th class="cp-num">Total</th></tr></thead><tbody>'
+                       . $rows . '</tbody></table>';
+        }
+    }
+    $totalHtml = $w['total'] > 0
+        ? '<div class="cp-wtotal"><span>Quote total</span><strong>' . cpMoney((float)$w['total']) . '</strong></div>'
+        : '';
+
+    $msg = $w['message'] !== '' ? '<div class="cp-wmsg">' . cpEsc($w['message']) . '</div>' : '';
+
+    // Actions.
+    $actions = '';
+    if ($hasChange) {
+        $actions = '<div class="cp-chg-ok">You asked us for changes — we\'re on it and will follow up.</div>';
+    } elseif ($w['token'] !== '') {
+        $approveUrl = 'api.php?action=approve_quote&wb=' . rawurlencode($w['wbId']) . '&t=' . rawurlencode($w['token']);
+        $actions = '<div class="cp-wactions">'
+                 . '<a class="cp-btn-approve" href="' . cpEsc($approveUrl) . '">' . cpIcon('check', 14, 'currentColor') . ' Approve this quote</a>'
+                 . '<button type="button" class="cp-btn-ghost" onclick="cpToggleChanges(\'cp-chgwrap-' . cpEsc($w['wbId']) . '\')">Request changes</button>'
+                 . '</div>'
+                 . '<div class="cp-chgwrap" id="cp-chgwrap-' . cpEsc($w['wbId']) . '" style="display:none;">'
+                 . '<textarea class="cp-chg-box" id="cp-chg-' . cpEsc($w['wbId']) . '" rows="3" placeholder="Tell us what to change (sizing, colors, quantities, price…)"></textarea>'
+                 . '<button type="button" class="cp-btn-send" onclick="cpSubmitChanges(\'' . cpEsc($w['wbId']) . '\',\'' . cpEsc($w['token']) . '\',this)">Send change request</button>'
+                 . '</div>';
+    } else {
+        $actions = '<div class="cp-sec-note">This item is with your rep — we\'ll reach out shortly.</div>';
+    }
+
+    return '<div class="cp-waiting">'
+         . '<div class="cp-order-top"><div class="cp-order-name">' . $name . '</div>'
+         . '<span class="cp-pill" style="color:#9a3412;background:#fef3c7;">Awaiting approval</span></div>'
+         . $msg . $imgs . $linesHtml . $totalHtml . $actions
+         . '</div>';
+}
+
+// ── Payment row ──
+function cpPaymentRow(array $r): string {
+    $o    = $r['order'];
+    $pay  = $r['pay'];
+    $name = trim((string)($o['name'] ?? '')) ?: ('Order #' . $r['id']);
+    $statusCfg = $pay['status'] === 'paid' ? ['Paid', '#166534', '#dcfce7']
+               : ($pay['status'] === 'partial' ? ['Partial', '#9a3412', '#ffedd5'] : ['Due', '#b91c1c', '#fee2e2']);
+    $pill = '<span class="cp-pill" style="color:' . $statusCfg[1] . ';background:' . $statusCfg[2] . ';">' . $statusCfg[0] . '</span>';
+
+    $facts = '';
+    if ($r['total'] > 0)      $facts .= cpFact('Total', cpMoney($r['total']));
+    if ($pay['paidTotal'] > 0) $facts .= cpFact('Paid', cpMoney($pay['paidTotal']));
+    if ($pay['owed'] > 0.009)  $facts .= cpFact('Balance due', cpMoney($pay['owed']));
+
+    $invBtn = '';
+    if ($r['invoice']) {
+        $up = !empty($r['invoice']['uploadedAt']) ? ' · issued ' . cpFmtDate((string)$r['invoice']['uploadedAt']) : '';
+        $invBtn = '<a class="cp-linkbtn" href="' . cpEsc(cpAbsUrl((string)$r['invoice']['url'])) . '" target="_blank" rel="noopener">' . cpIcon('file', 13, 'currentColor') . ' View invoice</a><span class="cp-pay-issued">' . cpEsc($up) . '</span>';
+    }
+
+    return '<div class="cp-payrow">'
+         . '<div class="cp-order-top"><div class="cp-order-name" style="font-size:15px;">' . cpEsc($name) . '</div>' . $pill . '</div>'
+         . '<div class="cp-order-foot"><div class="cp-facts">' . $facts . '</div>' . $invBtn . '</div>'
+         . '</div>';
+}
+
+// ── Inline icon set (stroke SVG, currentColor-ish via stroke arg) ──
+function cpIcon(string $name, int $size = 16, string $color = 'currentColor'): string {
+    $paths = [
+        'box'    => '<path d="M21 8V7l-9-5-9 5v10l9 5 9-5v-1"/><path d="M3.3 7 12 12l8.7-5"/><path d="M12 22V12"/>',
+        'truck'  => '<rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+        'clock'  => '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+        'dollar' => '<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+        'file'   => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+        'check'  => '<polyline points="20 6 9 17 4 12"/>',
+        'lock'   => '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    ];
+    $p = $paths[$name] ?? $paths['box'];
+    return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="' . $color . '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $p . '</svg>';
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// GATE PAGES
+// ════════════════════════════════════════════════════════════════════════════
 
 function pinContent(string $token, string $clientName, string $error): string {
     $err = $error !== ''
-        ? "<div style='margin:0 0 16px;padding:11px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#b91c1c;font-size:13px;line-height:1.5;'>" . htmlspecialchars($error) . "</div>"
+        ? "<div style='margin:0 0 16px;padding:11px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#b91c1c;font-size:13px;line-height:1.5;'>" . cpEsc($error) . "</div>"
         : '';
-    $who = $clientName !== '' ? htmlspecialchars($clientName) . ', ' : '';
-    return '<div class="card" style="max-width:440px;margin:32px auto;">'
-         . '<div class="card-body">'
-         . '<div class="soft-icon" style="background:#fff7ed;margin:0 0 14px;">'
-         . '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E8751A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
-         . '</div>'
-         . '<h1 style="font-size:20px;font-weight:800;color:#1a1d2e;margin:0 0 6px;">Enter your access PIN</h1>'
-         . "<p style='font-size:14px;color:#6b7280;margin:0 0 18px;line-height:1.6;'>{$who}we emailed a 6-digit PIN to open your portal. Enter it below to continue.</p>"
+    $who = $clientName !== '' ? cpEsc($clientName) . ', ' : '';
+    return '<div class="cp-card" style="max-width:440px;margin:32px auto;"><div class="cp-card-body">'
+         . '<div class="cp-empty-icon" style="margin:0 0 14px;">' . cpIcon('lock', 24, 'var(--accent)') . '</div>'
+         . '<h1 style="font-size:20px;font-weight:800;color:var(--text);margin:0 0 6px;">Enter your access PIN</h1>'
+         . "<p style='font-size:14px;color:var(--text-muted);margin:0 0 18px;line-height:1.6;'>{$who}we emailed a 6-digit PIN to open your portal. Enter it below to continue.</p>"
          . $err
          . '<form method="POST" action="?t=' . urlencode($token) . '">'
          . '<input type="text" name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••" autofocus '
-         . 'style="width:100%;text-align:center;font-size:28px;letter-spacing:12px;padding:14px 10px;border:1px solid #d1d5db;border-radius:10px;font-family:inherit;color:#1a1d2e;outline:none;box-sizing:border-box;" />'
-         . '<button type="submit" style="width:100%;margin-top:16px;background:#E8751A;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:700;padding:13px;cursor:pointer;font-family:inherit;">Open portal &rarr;</button>'
+         . 'style="width:100%;text-align:center;font-size:28px;letter-spacing:12px;padding:14px 10px;border:1px solid var(--border);border-radius:10px;font-family:inherit;color:var(--text);outline:none;box-sizing:border-box;" />'
+         . '<label style="display:flex;align-items:center;gap:8px;margin:14px 2px 0;font-size:13px;color:var(--text-muted);cursor:pointer;">'
+         . '<input type="checkbox" name="remember" value="1" checked style="width:16px;height:16px;accent-color:var(--accent);" /> Keep me signed in on this device</label>'
+         . '<button type="submit" style="width:100%;margin-top:16px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:700;padding:13px;cursor:pointer;font-family:inherit;">Open portal</button>'
          . '</form>'
-         . '<p style="margin:16px 0 0;font-size:12px;color:#9ba3c0;text-align:center;line-height:1.6;">Didn\'t get a PIN? Contact your Market Sculpt representative.</p>'
+         . '<p style="margin:16px 0 0;font-size:12px;color:var(--text-muted);text-align:center;line-height:1.6;">Didn\'t get a PIN? Contact your Market Sculpt representative.</p>'
          . '</div></div>';
 }
 
 function errorContent(string $msg): string {
-    return '<div class="card"><div class="card-body" style="text-align:center;padding:60px 24px;">'
-         . '<div class="soft-icon" style="background:#fef2f2;">'
-         . '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+    return '<div class="cp-card"><div class="cp-card-body" style="text-align:center;padding:60px 24px;">'
+         . '<div class="cp-empty-icon" style="background:#fef2f2;">'
+         . '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
          . '</div>'
-         . '<h1 style="font-size:22px;font-weight:800;color:#1a1d2e;margin:6px 0 10px;">Link Not Valid</h1>'
-         . '<p style="font-size:15px;color:#6b7280;max-width:420px;margin:0 auto;line-height:1.6;">' . htmlspecialchars($msg) . '</p>'
+         . '<h1 style="font-size:22px;font-weight:800;color:var(--text);margin:6px 0 10px;">We couldn\'t open this</h1>'
+         . '<p style="font-size:15px;color:var(--text-muted);max-width:420px;margin:0 auto;line-height:1.6;">' . cpEsc($msg) . '</p>'
          . '</div></div>';
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// PAGE SHELL (operator-app light theme)
+// ════════════════════════════════════════════════════════════════════════════
+
 function portalPage(string $title, string $content): void {
-    $css = '
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f0f2f5; color: #1a1d2e; min-height: 100vh; display: flex; flex-direction: column; }
-.ms-header { background: #181b26; padding: 0 28px; display: flex; align-items: center; height: 58px; gap: 16px; }
-.ms-logo { font-size: 18px; font-weight: 800; color: #E8751A; letter-spacing: -0.3px; }
-.ms-logo-sub { font-size: 11px; font-weight: 500; color: #6b7280; letter-spacing: 0.02em; }
-.ms-bar { height: 3px; background: #E8751A; }
-.ms-wrap { max-width: none; margin: 0; padding: 28px 28px 80px; flex: 1 0 auto; }
-.footer-bar { margin-top: auto; }
-.card { background: #fff; border-radius: 14px; border: 1px solid #e8eaf0; overflow: hidden; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
-.card-body { padding: 22px 24px; }
-.soft-icon { width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; }
-
-.cp-head { margin: 4px 2px 18px; }
-.cp-hello { font-size: 24px; font-weight: 800; color: #1a1d2e; line-height: 1.15; }
-.cp-sub { font-size: 14px; color: #6b7280; margin-top: 6px; line-height: 1.6; }
-.cp-summary { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #9ba3c0; margin: 0 2px 12px; }
-.cp-summary strong { color: #E8751A; }
-
-.cp-order-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.cp-order-name { font-size: 18px; font-weight: 800; color: #1a1d2e; line-height: 1.2; min-width: 0; }
-.cp-badge { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 5px 12px; border-radius: 20px; white-space: nowrap; flex-shrink: 0; }
-.cp-order-sub { font-size: 13.5px; color: #6b7280; font-weight: 500; margin: 8px 0 14px; }
-
-.cp-bar { height: 8px; background: #eef0f5; border-radius: 99px; overflow: hidden; }
-.cp-bar-fill { height: 100%; border-radius: 99px; transition: width 0.5s ease; }
-
-.cp-rail { display: flex; align-items: center; margin-top: 14px; }
-.cp-dot { width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; background: #dfe3ec; }
-.cp-dot-done { background: #16a34a; }
-.cp-dot-current { background: var(--cp-accent,#E8751A); box-shadow: 0 0 0 4px rgba(232,117,26,0.15); }
-.cp-dot-line { flex: 1; height: 3px; background: #e5e8f0; margin: 0 3px; border-radius: 2px; }
-.cp-dot-line.is-filled { background: #86d6a2; }
-.cp-rail-labels { display: flex; justify-content: space-between; margin-top: 7px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #a9b0c2; }
-
-.cp-footnote { font-size: 12.5px; color: #9ba3c0; line-height: 1.7; text-align: center; padding: 6px 8px; }
-.cp-board-area { position: relative; }
-.cp-watermark { position:absolute; left:0; right:0; top:90%; transform:translateY(-50%); display:flex; align-items:center; justify-content:center; z-index:0; margin:0; user-select:none; pointer-events:none; overflow:visible; }
-.cp-wm-img { width: min(1000px, 92%); height:auto; opacity: 0.08; }
-.cp-wm-mark { font-size: clamp(40px, 9vw, 120px); font-weight: 900; letter-spacing: -3px; color: #E8751A; opacity: 0.07; white-space: nowrap; line-height: 1; }
-.cp-wm-sculpt { color: #9ca3af; font-weight: 300; margin-left: 4px; }
-.footer-bar { text-align: center; padding: 24px 20px 40px; color: #9ba3c0; font-size: 12px; line-height: 1.8; }
-.footer-bar a { color: #E8751A; text-decoration: none; }
-
-/* Pipeline-style board: colored column headers, cards stacked below */
-.cp-board-wrap { position:relative; z-index:1; }
-.cp-board { display:flex; gap:16px; overflow-x:auto; padding-bottom:14px; align-items:flex-start; scrollbar-width:thin; }
-.cp-board::-webkit-scrollbar { height:9px; }
-.cp-board::-webkit-scrollbar-thumb { background:#cbd2df; border-radius:99px; }
-.cp-board::-webkit-scrollbar-track { background:#e8ebf1; border-radius:99px; }
-.cp-board-fade { position:absolute; top:0; right:-4px; bottom:16px; width:56px; pointer-events:none; opacity:0; transition:opacity .2s; background:linear-gradient(to right, rgba(240,242,245,0), #f0f2f5 75%); display:flex; align-items:center; justify-content:flex-end; }
-.cp-board-fade span { pointer-events:none; color:#8b93a7; font-size:22px; font-weight:800; margin-right:2px; }
-.cp-col { flex:1 0 258px; min-width:258px; }
-.cp-col-head { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.03em; padding:10px 14px; border-radius:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.cp-col-head > span:first-child { min-width:0; line-height:1.2; }
-.cp-col-count { background:rgba(255,255,255,.7); border-radius:999px; font-size:11.5px; font-weight:800; padding:1px 9px; flex:0 0 auto; }
-.cp-col-body { margin-top:12px; }
-.cp-col .card { margin-bottom:12px; }
-.cp-col .card:last-child { margin-bottom:0; }
-.cp-col-empty { font-size:12px; color:#b6bccb; text-align:center; padding:24px 6px; border:1px dashed #e2e6ef; border-radius:12px; }
-
-@media (max-width: 620px) {
-  .ms-wrap { padding: 18px 12px 60px; }
-  .card-body { padding: 18px 16px; }
-  .cp-hello { font-size: 21px; }
-  .cp-order-name { font-size: 16px; }
-}';
+    global $token;
+    $logout = (isset($token) && preg_match('/^[a-f0-9]{64}$/', (string)$token))
+        ? '<a class="ms-logout" href="?t=' . urlencode((string)$token) . '&logout=1">Sign out</a>' : '';
+    $css = <<<CSS
+:root{--bg:#f0f2f8;--surface:#ffffff;--surface2:#f5f7ff;--border:#e4e7f0;--text:#1a1d2e;--text-muted:#6b7494;--accent:#4F46E5;--accent-soft:#eef2ff;--success:#15803D;--radius:14px;--radius-sm:10px;--shadow:0 1px 3px rgba(17,24,39,.06),0 1px 2px rgba(17,24,39,.04);}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;}
+.ms-header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 28px;display:flex;align-items:center;height:60px;gap:12px;}
+.ms-logo{font-size:18px;font-weight:800;color:var(--text);letter-spacing:-0.3px;}
+.ms-logo b{color:var(--accent);}
+.ms-logo-sub{font-size:11px;font-weight:600;color:var(--text-muted);letter-spacing:0.04em;text-transform:uppercase;padding-left:12px;border-left:1px solid var(--border);}
+.ms-logout{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--text-muted);text-decoration:none;}
+.ms-logout:hover{color:var(--accent);}
+.ms-bar{height:3px;background:var(--accent);}
+.ms-wrap{max-width:1040px;width:100%;margin:0 auto;padding:26px 24px 72px;flex:1 0 auto;}
+.cp-head{margin:2px 2px 20px;}
+.cp-hello{font-size:26px;font-weight:800;color:var(--text);line-height:1.12;letter-spacing:-0.01em;}
+.cp-sub{font-size:14px;color:var(--text-muted);margin-top:6px;line-height:1.6;}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:22px;}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow);}
+.kpi.is-hot{border-color:#fcd9a8;background:linear-gradient(180deg,#fffaf3,var(--surface));}
+.kpi-top{display:flex;align-items:center;gap:8px;}
+.kpi-icon{width:28px;height:28px;border-radius:8px;background:var(--accent-soft);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;}
+.kpi.is-hot .kpi-icon{background:#fef3c7;}
+.kpi-label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);}
+.kpi-value{font-size:27px;font-weight:800;color:var(--text);margin-top:12px;line-height:1;letter-spacing:-0.01em;font-variant-numeric:tabular-nums;}
+.kpi-sub{font-size:12px;color:var(--text-muted);margin-top:6px;}
+.cp-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:18px;overflow:hidden;}
+.cp-sec-head{display:flex;align-items:center;gap:10px;padding:15px 20px;border-bottom:1px solid var(--border);background:var(--surface2);}
+.cp-sec-chip{width:30px;height:30px;border-radius:9px;background:var(--accent-soft);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;}
+.cp-sec-title{font-size:14px;font-weight:800;color:var(--text);letter-spacing:-0.01em;}
+.cp-sec-count{margin-left:auto;font-size:11.5px;font-weight:800;padding:3px 11px;border-radius:999px;}
+.cp-card-body{padding:20px;}
+.cp-sec-note{font-size:13px;color:var(--text-muted);line-height:1.6;margin-bottom:14px;}
+.cp-emptyrow{font-size:13px;color:var(--text-muted);text-align:center;padding:26px 10px;border:1px dashed var(--border);border-radius:var(--radius-sm);}
+.cp-empty-icon{width:58px;height:58px;border-radius:50%;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;margin:0 auto 14px;}
+.cp-pill{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;padding:4px 11px;border-radius:999px;white-space:nowrap;flex:0 0 auto;}
+/* Tabs */
+.cp-tabs{display:inline-flex;gap:4px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:3px;margin-bottom:16px;}
+.cp-tab{border:none;background:none;font-family:inherit;font-size:13px;font-weight:700;color:var(--text-muted);padding:7px 14px;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;}
+.cp-tab.is-active{background:var(--accent);color:#fff;}
+.cp-tab-n{font-size:11px;font-weight:800;background:rgba(0,0,0,0.08);border-radius:999px;padding:1px 7px;}
+.cp-tab.is-active .cp-tab-n{background:rgba(255,255,255,0.25);}
+/* Order card */
+.cp-order,.cp-waiting,.cp-payrow{border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px 18px;margin-bottom:12px;background:var(--surface);}
+.cp-order:last-child,.cp-payrow:last-child{margin-bottom:0;}
+.cp-order-top{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.cp-order-name{font-size:16px;font-weight:800;color:var(--text);min-width:0;line-height:1.2;}
+.cp-order-prod{font-size:13px;color:var(--text-muted);margin-top:4px;}
+.cp-order-sub{font-size:13px;color:var(--text-muted);font-weight:600;margin:10px 0 12px;}
+.cp-bar{height:8px;background:var(--surface2);border:1px solid var(--border);border-radius:99px;overflow:hidden;}
+.cp-bar-fill{height:100%;border-radius:99px;background:var(--accent);transition:width .5s ease;}
+.cp-rail{display:flex;align-items:center;margin-top:12px;}
+.cp-dot{width:12px;height:12px;border-radius:50%;flex:0 0 auto;background:#dfe3ef;}
+.cp-dot-done{background:var(--success);}
+.cp-dot-current{background:var(--accent);box-shadow:0 0 0 4px rgba(79,70,229,0.15);}
+.cp-dot-line{flex:1;height:3px;background:#e5e8f2;margin:0 3px;border-radius:2px;}
+.cp-dot-line.is-filled{background:#9ec9ad;}
+.cp-rail-labels{display:flex;justify-content:space-between;margin-top:7px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#a9b0c6;}
+.cp-order-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:13px;border-top:1px solid var(--border);}
+.cp-facts{display:flex;flex-wrap:wrap;gap:18px;}
+.cp-fact{display:flex;flex-direction:column;gap:2px;}
+.cp-fact-l{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);}
+.cp-fact-v{font-size:14px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;}
+.cp-linkbtn{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent);text-decoration:none;border:1px solid var(--border);border-radius:8px;padding:7px 12px;background:var(--surface);}
+.cp-linkbtn:hover{background:var(--accent-soft);}
+/* Waiting / approval */
+.cp-waiting{border-color:#fcd9a8;background:linear-gradient(180deg,#fffaf3,var(--surface));}
+.cp-wmsg{font-size:13.5px;color:var(--text);line-height:1.6;margin:10px 0 0;padding:11px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);}
+.cp-wimgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+.cp-wimg{width:64px;height:64px;object-fit:cover;border-radius:9px;border:1px solid var(--border);}
+.cp-qtable{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px;}
+.cp-qtable th{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);}
+.cp-qtable td{padding:9px 10px;border-bottom:1px solid var(--border);color:var(--text);}
+.cp-qtable tr:last-child td{border-bottom:none;}
+.cp-num{text-align:right;font-variant-numeric:tabular-nums;}
+.cp-wtotal{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:2px solid var(--border);font-size:14px;color:var(--text-muted);font-weight:700;}
+.cp-wtotal strong{font-size:19px;color:var(--text);font-variant-numeric:tabular-nums;}
+.cp-wactions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}
+.cp-btn-approve{display:inline-flex;align-items:center;gap:7px;background:var(--success);color:#fff;text-decoration:none;font-size:13.5px;font-weight:700;padding:11px 18px;border-radius:9px;}
+.cp-btn-approve:hover{filter:brightness(0.95);}
+.cp-btn-ghost{background:var(--surface);border:1px solid var(--border);color:var(--text);font-family:inherit;font-size:13.5px;font-weight:700;padding:11px 18px;border-radius:9px;cursor:pointer;}
+.cp-btn-ghost:hover{background:var(--surface2);}
+.cp-chgwrap{margin-top:14px;}
+.cp-chg-box{width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);padding:11px 13px;font-family:inherit;font-size:13.5px;color:var(--text);outline:none;resize:vertical;background:var(--surface);}
+.cp-chg-box:focus{border-color:var(--accent);}
+.cp-btn-send{margin-top:10px;background:var(--accent);color:#fff;border:none;font-family:inherit;font-size:13.5px;font-weight:700;padding:11px 18px;border-radius:9px;cursor:pointer;}
+.cp-btn-send:disabled{opacity:0.6;cursor:default;}
+.cp-chg-ok{margin-top:14px;font-size:13.5px;color:var(--success);background:#f0fdf4;border:1px solid #bbf7d0;border-radius:var(--radius-sm);padding:12px 14px;line-height:1.6;}
+/* Payments */
+.cp-pay-group-label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin:0 2px 10px;}
+.cp-pay-issued{font-size:11.5px;color:var(--text-muted);}
+/* Collapsible delivered */
+.cp-collapse{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:18px;padding:16px 20px;}
+.cp-collapse summary{font-size:14px;font-weight:800;color:var(--text);cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;}
+.cp-collapse summary::-webkit-details-marker{display:none;}
+.cp-collapse summary::before{content:"▸";color:var(--text-muted);font-size:12px;}
+.cp-collapse[open] summary::before{content:"▾";}
+.footer-bar{text-align:center;padding:24px 20px 40px;color:var(--text-muted);font-size:12px;line-height:1.8;margin-top:auto;}
+.footer-bar a{color:var(--accent);text-decoration:none;}
+@media (max-width:620px){
+  .ms-header{padding:0 16px;}
+  .ms-wrap{padding:18px 13px 56px;}
+  .cp-card-body{padding:16px;}
+  .cp-hello{font-size:22px;}
+  .kpi-value{font-size:23px;}
+}
+CSS;
 
     echo '<!DOCTYPE html><html lang="en"><head>'
        . '<meta charset="UTF-8">'
        . '<meta name="viewport" content="width=device-width,initial-scale=1">'
        . '<link rel="icon" type="image/svg+xml" href="favicon.svg">'
-       . '<title>' . htmlspecialchars($title) . ' — Market Sculpt Portal</title>'
+       . '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+       . '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">'
+       . '<title>' . cpEsc($title) . ' — Market Sculpt</title>'
        . '<style>' . $css . '</style>'
        . '</head><body>'
        . '<header class="ms-header">'
-       . '<div class="ms-logo">Market Sculpt</div>'
+       . '<div class="ms-logo">Market<b>Sculpt</b></div>'
        . '<div class="ms-logo-sub">Client Portal</div>'
+       . $logout
        . '</header>'
        . '<div class="ms-bar"></div>'
        . '<div class="ms-wrap">' . $content . '</div>'

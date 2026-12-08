@@ -1701,6 +1701,19 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .cdc-portal-btn:hover { background: var(--accent); color: #fff; }
     .cdc-portal-btn:active { transform: translateY(1px); }
+    .cdc-portal-btn.is-disabled,
+    .cdc-portal-btn:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+    /* Customer-portal enable card — toggle + link + hint. */
+    .cdc-portal-card { margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--surface2); }
+    .cdc-portal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .cdc-portal-row-label { font-size: 12.5px; font-weight: 700; color: var(--text); display: inline-flex; align-items: center; gap: 7px; }
+    .cdc-portal-hint { font-size: 11.5px; color: var(--text-muted); line-height: 1.5; margin-top: 7px; }
+    .cdc-switch { position: relative; display: inline-block; width: 40px; height: 22px; flex: 0 0 auto; }
+    .cdc-switch input { opacity: 0; width: 0; height: 0; }
+    .cdc-switch .cdc-slider { position: absolute; inset: 0; cursor: pointer; background: var(--border); border-radius: 999px; transition: background 0.15s; }
+    .cdc-switch .cdc-slider::before { content: ""; position: absolute; height: 16px; width: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+    .cdc-switch input:checked + .cdc-slider { background: var(--success); }
+    .cdc-switch input:checked + .cdc-slider::before { transform: translateX(18px); }
     .cdc-rfq-status {
       font-size: 12px;
       color: var(--text-muted);
@@ -31683,7 +31696,28 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // Mints (or re-fetches) the client's stable portal link + PIN, then shows
   // a copy modal. The portal is a live dashboard of ALL the client's orders
   // (status + shipments + ETAs), PIN-gated.
+  // Customer-portal on/off switch on the client detail screen. Persists the
+  // flag immediately (not via the debounced detail save) so the mint gate and
+  // the link button stay in lockstep, then reflects the new state inline.
+  function toggleClientPortal(cb, encName) {
+    const clientName = decodeURIComponent(encName);
+    const d = clientDetails[clientName] || (clientDetails[clientName] = {});
+    d.portal_enabled = cb.checked ? 1 : 0;
+    if (d.id) { try { apiCall('save_client_detail', { id: d.id, portal_enabled: d.portal_enabled }); } catch (_) {} }
+    const btn = document.getElementById('cdc-portal-link-btn');
+    if (btn) { btn.disabled = !cb.checked; btn.classList.toggle('is-disabled', !cb.checked); }
+    const hint = document.getElementById('cdc-portal-hint');
+    if (hint) hint.innerHTML = cb.checked
+      ? 'Portal is on — share the link + PIN with your client.'
+      : 'Turn on to generate this client&rsquo;s portal link.';
+  }
+
   async function openClientPortal(clientName) {
+    const cd = clientDetails[clientName];
+    if (!(cd && cd.portal_enabled && cd.portal_enabled !== '0' && cd.portal_enabled !== 0)) {
+      alert('Turn on the customer portal for this client first (the toggle above the button).');
+      return;
+    }
     const cid = (typeof dbClientMap === 'object' && dbClientMap && dbClientMap[clientName]) ||
                 (clientDetails[clientName] && clientDetails[clientName].id) || 0;
     try {
@@ -37782,10 +37816,26 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             </button>
             <div class="cdc-rfq-status" id="cdc-rfq-status" style="display:none;"></div>
           </div>
-          <button type="button" class="cdc-portal-btn" onclick="openClientPortal(decodeURIComponent('${_encName}'))" title="Get this client's live portal link — status + shipments for all their orders, PIN-protected">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-            Client Portal Link
-          </button>
+          ${(() => {
+            const portalOn = !!(d.portal_enabled && d.portal_enabled !== '0' && d.portal_enabled !== 0);
+            return `<div class="cdc-portal-card">
+              <div class="cdc-portal-row">
+                <span class="cdc-portal-row-label">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                  Customer portal
+                </span>
+                <label class="cdc-switch" title="Turn this client's customer portal on or off">
+                  <input type="checkbox" id="cdc-portal-toggle" ${portalOn ? 'checked' : ''} onchange="toggleClientPortal(this, '${_encName}')" />
+                  <span class="cdc-slider"></span>
+                </label>
+              </div>
+              <button type="button" class="cdc-portal-btn${portalOn ? '' : ' is-disabled'}" id="cdc-portal-link-btn" ${portalOn ? '' : 'disabled'} onclick="openClientPortal(decodeURIComponent('${_encName}'))" title="Get this client's live portal link — a full dashboard of their orders, ETAs, payments and approvals, PIN-protected">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                Client Portal Link
+              </button>
+              <div class="cdc-portal-hint" id="cdc-portal-hint">${portalOn ? 'Portal is on — share the link + PIN with your client.' : 'Turn on to generate this client&rsquo;s portal link.'}</div>
+            </div>`;
+          })()}
           <div class="cdc-financial">
             <div class="cdc-fin-title">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
@@ -43093,9 +43143,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const da = (() => { const t = new Date(d.waitingForClientAt).getTime(); return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000); })();
       let dgTxt = '', dgCol = 'var(--text-muted)';
       if (da != null) { dgTxt = da <= 0 ? 'today' : (da === 1 ? '1 day' : da + ' days'); dgCol = da >= 7 ? '#dc2626' : (da >= 3 ? '#d97706' : 'var(--text-muted)'); }
-      // Status chip (matches the Receiving card) — Approved / Sent / Not sent.
+      // Status chip (matches the Receiving card) — Approved / Changes requested / Sent / Not sent.
+      const chgReq = (d.clientChangeRequest && d.clientChangeRequest.note) ? d.clientChangeRequest : null;
       let stTxt = 'Not sent', stCol = 'var(--text-muted)';
       if (approved) { stTxt = 'Approved'; stCol = '#16a34a'; }
+      else if (chgReq) { stTxt = 'Changes requested'; stCol = '#d97706'; }
       else if (sentFlag) { stTxt = 'Sent'; stCol = '#2563eb'; }
       // Meta line — client · waiting-since date · age (color-coded).
       const waitTxt = dgTxt ? ` · <span style="color:${dgCol}; font-weight:600;">${dgTxt} waiting</span>` : '';
@@ -43121,6 +43173,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${jsName}', '${w.workbookId}', 'waitingClient');" title="Move this workbook into another pipeline stage" style="flex:0 0 auto;">Move…</button>
           </div>
         </div>
+        ${chgReq ? `<div class="wc-change" onclick="event.stopPropagation();" style="margin:10px 0 0; padding:10px 12px; background:rgba(217,119,6,0.08); border:1px solid rgba(217,119,6,0.32); border-radius:8px;">
+          <div style="display:flex; align-items:center; gap:6px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#b45309; margin-bottom:4px;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            Client requested changes${chgReq.at ? ' · ' + _fmtD(chgReq.at) : ''}
+          </div>
+          <div style="font-size:13px; color:var(--text); line-height:1.5; white-space:pre-wrap;">${esc(chgReq.note)}</div>
+        </div>` : ''}
       </div>`;
     }).join('');
     host.dataset.clients = String(clientCount);
