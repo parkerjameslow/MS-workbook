@@ -9401,6 +9401,33 @@ switch ($action) {
         }
         break;
 
+    case 'mark_quote_revised':
+        // Operator: after making the client's requested changes, send the quote
+        // back for approval. Clears the pending change request and flags it as
+        // revised so the portal shows an "updated — please review" state.
+        $mrWbId = (int)($input['wb'] ?? $_POST['wb'] ?? 0);
+        if ($mrWbId <= 0) { echo json_encode(['success' => false, 'error' => 'Missing workbook.']); break; }
+        try {
+            $sel = $pdo->prepare("SELECT detail_json FROM workbooks WHERE id = ? AND deleted_at IS NULL");
+            $sel->execute([$mrWbId]);
+            $wrow = $sel->fetch();
+            if (!$wrow) { echo json_encode(['success' => false, 'error' => 'Workbook not found.']); break; }
+            $d = json_decode($wrow['detail_json'] ?: '{}', true); if (!is_array($d)) $d = [];
+            $now = gmdate('c');
+            $d['revisedForClientAt'] = $now;
+            $d['revisionCount']      = (int)($d['revisionCount'] ?? 0) + 1;
+            unset($d['clientChangeRequest']);
+            unset($d['approvedByClientAt']);
+            $d['waitingForClient']   = true;
+            if (empty($d['waitingForClientAt'])) $d['waitingForClientAt'] = $now;
+            $pdo->prepare("UPDATE workbooks SET detail_json = ?, updated_at = NOW(), updated_by = 'operator' WHERE id = ?")
+                ->execute([json_encode($d), $mrWbId]);
+            echo json_encode(['success' => true, 'revisedForClientAt' => $now, 'revisionCount' => $d['revisionCount']]);
+        } catch (PDOException $e) {
+            echo json_encode(['success' => false, 'error' => 'Could not update the workbook. Please try again.']);
+        }
+        break;
+
     // ── QuickBooks Online ──────────────────────────────────────────────
     case 'qbo_status': {
         $conn = qbo_get_connection($pdo);

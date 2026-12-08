@@ -236,6 +236,7 @@ if ($clientId > 0) {
                     'images'  => is_array($d['clientQuoteImages'] ?? null) ? $d['clientQuoteImages'] : (!empty($d['clientQuoteImage']) ? [$d['clientQuoteImage']] : []),
                     'message' => trim((string)($d['portalMessage'] ?? '')),
                     'change'  => is_array($d['clientChangeRequest'] ?? null) ? $d['clientChangeRequest'] : null,
+                    'revised' => (string)($d['revisedForClientAt'] ?? ''),
                 ];
             }
             // Approved (client said yes) but not yet further along — this is the
@@ -742,7 +743,10 @@ function cpOrderCard(array $r): string {
     $idx   = (int)$stage['idx'];
     $label = CP_STEPS[$idx];
     $done  = $idx >= 5;
-    $name  = trim((string)($o['name'] ?? '')) ?: ('Order #' . $r['id']);
+    // Title = product/workbook name(s); the order number is the subtext.
+    $orderRef = trim((string)($o['name'] ?? '')) ?: ('Order #' . $r['id']);
+    $title    = $r['products'] ? implode(' · ', $r['products']) : $orderRef;
+    $subRef   = ($r['products'] && $title !== $orderRef) ? $orderRef : '';
 
     $badgeCfg = $done ? ['#166534', '#dcfce7'] : ($idx === 0 ? ['#3730a3', '#e0e7ff'] : ['#9a3412', '#ffedd5']);
     $badge = '<span class="cp-pill" style="color:' . $badgeCfg[0] . ';background:' . $badgeCfg[1] . ';">' . cpEsc($label) . '</span>';
@@ -752,8 +756,6 @@ function cpOrderCard(array $r): string {
     elseif ($idx === 1)                                    $sub = 'In production now';
     elseif ($idx === 0)                                    $sub = 'Order placed & confirmed';
     else                                                   $sub = 'On its way';
-
-    $prod = $r['products'] ? cpEsc(implode(' · ', $r['products'])) : '';
 
     // 6-dot progress rail.
     $dots = '';
@@ -790,8 +792,8 @@ function cpOrderCard(array $r): string {
     }
 
     return '<div class="cp-order">'
-         . '<div class="cp-order-top"><div class="cp-order-name">' . cpEsc($name) . '</div>' . $badge . '</div>'
-         . ($prod ? '<div class="cp-order-prod">' . $prod . '</div>' : '')
+         . '<div class="cp-order-top"><div class="cp-order-name">' . cpEsc($title) . '</div>' . $badge . '</div>'
+         . ($subRef !== '' ? '<div class="cp-order-prod">' . cpEsc($subRef) . '</div>' : '')
          . '<div class="cp-order-sub">' . $sub . '</div>'
          . '<div class="cp-bar"><div class="cp-bar-fill" style="width:' . ($done ? 100 : round(($idx / 5) * 100)) . '%;"></div></div>'
          . '<div class="cp-rail">' . $dots . '</div>'
@@ -808,6 +810,9 @@ function cpFact(string $label, string $value): string {
 function cpWaitingCard(array $w, string $token): string {
     $name  = cpEsc($w['name']);
     $hasChange = !empty($w['change']) && !empty($w['change']['note']);
+    // Revised = operator re-sent it after our change request (and nothing new is pending).
+    $isRevised = !$hasChange && trim((string)($w['revised'] ?? '')) !== '';
+    $revisedStr = $isRevised ? cpFmtDate((string)$w['revised']) : '';
 
     // Image thumbnails.
     $imgs = '';
@@ -865,10 +870,18 @@ function cpWaitingCard(array $w, string $token): string {
                  . '</div>';
     }
 
-    return '<div class="cp-waiting">'
-         . '<div class="cp-order-top"><div class="cp-order-name">' . $name . '</div>'
-         . '<span class="cp-pill" style="color:#9a3412;background:#fef3c7;">Awaiting approval</span></div>'
-         . $msg . $imgs . $linesHtml . $totalHtml . $actions
+    $pill = $isRevised
+        ? '<span class="cp-pill" style="color:#166534;background:#dcfce7;">Updated</span>'
+        : '<span class="cp-pill" style="color:#9a3412;background:#fef3c7;">Awaiting approval</span>';
+    $revisedBanner = $isRevised
+        ? '<div class="cp-updated">' . cpIcon('check', 15, '#166534')
+            . '<span><strong>We\'ve updated this quote based on your request.</strong> Please review the details below and approve when you\'re happy'
+            . ($revisedStr !== '' ? ' · updated ' . cpEsc($revisedStr) : '') . '.</span></div>'
+        : '';
+
+    return '<div class="cp-waiting' . ($isRevised ? ' is-updated' : '') . '">'
+         . '<div class="cp-order-top"><div class="cp-order-name">' . $name . '</div>' . $pill . '</div>'
+         . $revisedBanner . $msg . $imgs . $linesHtml . $totalHtml . $actions
          . '</div>';
 }
 
@@ -877,7 +890,9 @@ function cpWaitingCard(array $w, string $token): string {
 function cpPaymentRow(array $r): string {
     $o    = $r['order'];
     $pay  = $r['pay'];
-    $name = trim((string)($o['name'] ?? '')) ?: ('Order #' . $r['id']);
+    $orderRef = trim((string)($o['name'] ?? '')) ?: ('Order #' . $r['id']);
+    $title    = $r['products'] ? implode(' · ', $r['products']) : $orderRef;
+    $subRef   = ($r['products'] && $title !== $orderRef) ? $orderRef : '';
     $hasAmount = (float)$pay['base'] > 0.009;
 
     switch ($pay['status']) {
@@ -906,7 +921,8 @@ function cpPaymentRow(array $r): string {
     }
 
     return '<div class="cp-payrow">'
-         . '<div class="cp-order-top"><div class="cp-order-name" style="font-size:15px;">' . cpEsc($name) . '</div>' . $pill . '</div>'
+         . '<div class="cp-order-top"><div class="cp-order-name" style="font-size:15px;">' . cpEsc($title) . '</div>' . $pill . '</div>'
+         . ($subRef !== '' ? '<div class="cp-order-prod" style="margin-top:2px;">' . cpEsc($subRef) . '</div>' : '')
          . '<div class="cp-order-foot"><div class="cp-facts">' . $facts . '</div>' . $invBtn . '</div>'
          . '</div>';
 }
@@ -1105,6 +1121,9 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-linkbtn:hover{background:var(--accent-soft);}
 /* Waiting / approval */
 .cp-waiting{border-color:#fcd9a8;background:linear-gradient(180deg,#fffaf3,var(--surface));}
+.cp-waiting.is-updated{border-color:#a7f3cf;background:linear-gradient(180deg,#f0fdf6,var(--surface));}
+.cp-updated{display:flex;align-items:flex-start;gap:9px;margin:12px 0 2px;padding:11px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:var(--radius-sm);color:#166534;font-size:13.5px;line-height:1.55;}
+.cp-updated svg{flex:0 0 auto;margin-top:1px;}
 .cp-wmsg{font-size:13.5px;color:var(--text);line-height:1.6;margin:10px 0 0;padding:11px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);}
 .cp-wimgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
 .cp-wimg{width:64px;height:64px;object-fit:cover;border-radius:9px;border:1px solid var(--border);}

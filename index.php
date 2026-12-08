@@ -43097,6 +43097,40 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return toMove.length;
   }
 
+  // Operator: the client asked for changes → after editing the quote, click
+  // "Send back for approval" to clear the request, flag it revised, and keep it
+  // in the Waiting queue. The portal then shows an "updated — please review"
+  // state so the client knows it changed.
+  async function sendBackForApproval(clientName, workbookId, btn) {
+    const key = clientName + '|' + workbookId;
+    const detail = workbookDetail[key];
+    const dbId = (typeof dbWorkbookMap === 'object' && dbWorkbookMap && dbWorkbookMap[key]) || workbookId;
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+    try {
+      const res = await apiCall('mark_quote_revised', { wb: dbId });
+      if (!res || !res.success) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Send back for approval'; }
+        alert('Could not send back for approval: ' + ((res && res.error) || 'unknown error'));
+        return;
+      }
+      if (detail) {
+        delete detail.clientChangeRequest;
+        delete detail.approvedByClientAt;
+        detail.revisedForClientAt = res.revisedForClientAt || new Date().toISOString();
+        detail.revisionCount = res.revisionCount || ((detail.revisionCount || 0) + 1);
+        detail.waitingForClient = true;
+        if (!detail.waitingForClientAt) detail.waitingForClientAt = new Date().toISOString();
+      }
+      try { saveToLocalStorage(); } catch (_) {}
+      try { renderWaitingClientDashboard(); } catch (_) {}
+      if (typeof showToast === 'function') showToast('Sent back to the client for approval', 'success');
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Send back for approval'; }
+      console.warn('sendBackForApproval:', e);
+      alert('Network error — please try again.');
+    }
+  }
+
   function renderWaitingClientDashboard() {
     document.getElementById('header-title').textContent = 'Waiting for Client';
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(a => a.classList.remove('active'));
@@ -43143,11 +43177,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const da = (() => { const t = new Date(d.waitingForClientAt).getTime(); return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000); })();
       let dgTxt = '', dgCol = 'var(--text-muted)';
       if (da != null) { dgTxt = da <= 0 ? 'today' : (da === 1 ? '1 day' : da + ' days'); dgCol = da >= 7 ? '#dc2626' : (da >= 3 ? '#d97706' : 'var(--text-muted)'); }
-      // Status chip (matches the Receiving card) — Approved / Changes requested / Sent / Not sent.
+      // Status chip (matches the Receiving card) — Approved / Changes requested / Revised / Sent / Not sent.
       const chgReq = (d.clientChangeRequest && d.clientChangeRequest.note) ? d.clientChangeRequest : null;
+      const revisedAt = (!chgReq && d.revisedForClientAt) ? d.revisedForClientAt : null;
       let stTxt = 'Not sent', stCol = 'var(--text-muted)';
       if (approved) { stTxt = 'Approved'; stCol = '#16a34a'; }
       else if (chgReq) { stTxt = 'Changes requested'; stCol = '#d97706'; }
+      else if (revisedAt) { stTxt = 'Revised — awaiting client'; stCol = '#2563eb'; }
       else if (sentFlag) { stTxt = 'Sent'; stCol = '#2563eb'; }
       // Meta line — client · waiting-since date · age (color-coded).
       const waitTxt = dgTxt ? ` · <span style="color:${dgCol}; font-weight:600;">${dgTxt} waiting</span>` : '';
@@ -43170,6 +43206,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="rec-wb-list">${quoteMid}</div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
+            ${chgReq ? `<button type="button" class="sc2-btn" style="flex:0 0 auto; background:#dcfce7; border-color:#86efac; color:#15803d;" onclick="event.stopPropagation(); sendBackForApproval('${jsName}', '${w.workbookId}', this);" title="Mark the requested changes done and send this quote back to the client for approval">Send back for approval</button>` : ''}
             <button type="button" class="sc2-btn" onclick="event.stopPropagation(); openStageMoveModal('${jsName}', '${w.workbookId}', 'waitingClient');" title="Move this workbook into another pipeline stage" style="flex:0 0 auto;">Move…</button>
           </div>
         </div>
@@ -43179,6 +43216,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             Client requested changes${chgReq.at ? ' · ' + _fmtD(chgReq.at) : ''}
           </div>
           <div style="font-size:13px; color:var(--text); line-height:1.5; white-space:pre-wrap;">${esc(chgReq.note)}</div>
+        </div>` : ''}
+        ${revisedAt ? `<div onclick="event.stopPropagation();" style="margin:10px 0 0; padding:9px 12px; background:rgba(37,99,235,0.07); border:1px solid rgba(37,99,235,0.28); border-radius:8px; font-size:12.5px; color:#1e40af; font-weight:600; display:flex; align-items:center; gap:7px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+          Revised &amp; sent back for approval${revisedAt ? ' · ' + _fmtD(revisedAt) : ''}${d.revisionCount ? ' · rev ' + d.revisionCount : ''}
         </div>` : ''}
       </div>`;
     }).join('');
