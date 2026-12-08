@@ -1144,9 +1144,9 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .ms-logout{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--text-muted);text-decoration:none;}
 .ms-logout:hover{color:var(--accent);}
 .ms-bar{height:3px;background:var(--accent);}
-.ms-wrap{max-width:1180px;width:100%;margin:0 auto;padding:24px 24px 72px;flex:1 0 auto;}
+.ms-wrap{max-width:1440px;width:100%;margin:0 auto;padding:24px 32px 72px;flex:1 0 auto;}
 /* Shell: left nav + main */
-.cp-shell{display:grid;grid-template-columns:216px minmax(0,1fr);gap:26px;align-items:start;}
+.cp-shell{display:grid;grid-template-columns:300px minmax(0,1fr);gap:30px;align-items:start;}
 .cp-nav{position:sticky;top:84px;}
 .cp-nav-sticky{display:flex;flex-direction:column;gap:3px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:8px;}
 /* Recent-payments sidebar card (sits below the nav, same width). */
