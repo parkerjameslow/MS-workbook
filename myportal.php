@@ -516,14 +516,23 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
     $recent = [];
     foreach ($myOrders as $oid => $o) {
         if (empty($o['payments']) || !is_array($o['payments'])) continue;
-        $onm = trim((string)($o['name'] ?? '')) ?: ('Order #' . $oid);
+        $orderRef = trim((string)($o['name'] ?? '')) ?: ('Order #' . $oid);
+        // Friendlier title = product name(s) on the order; fall back to the ref.
+        $pnames = [];
+        foreach (($o['entries'] ?? []) as $e) {
+            $wid = (string)($e['workbookId'] ?? '');
+            if ($wid !== '' && isset($wbById[$wid])) $pnames[$wbById[$wid]['name']] = true;
+        }
+        $title  = $pnames ? implode(' · ', array_keys($pnames)) : $orderRef;
+        $invUrl = (is_array($o['accountingInvoice'] ?? null) && !empty($o['accountingInvoice']['url'])) ? (string)$o['accountingInvoice']['url'] : '';
         foreach ($o['payments'] as $p) {
             if (!is_array($p)) continue;
             $amt = (float)($p['amountUsd'] ?? 0);
             if ($amt <= 0) continue;
             $dt  = trim((string)($p['dateIso'] ?? $p['date'] ?? ''));
             $ts  = $dt !== '' ? strtotime($dt) : false;
-            $recent[] = ['ts' => $ts !== false ? $ts : 0, 'amount' => $amt, 'order' => $onm,
+            $recent[] = ['ts' => $ts !== false ? $ts : 0, 'amount' => $amt,
+                         'title' => $title, 'ref' => $orderRef, 'inv' => $invUrl,
                          'type' => (string)($p['type'] ?? ''), 'date' => $ts !== false ? date('M j, Y', $ts) : ''];
         }
     }
@@ -561,10 +570,21 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
     if ($recent) {
         $rp = '';
         foreach ($recent as $pm) {
-            $lbl = $pm['type'] === 'balance' ? 'Balance' : ($pm['type'] === 'deposit' ? 'Deposit' : 'Payment');
-            $rp .= '<div class="cp-rp-row"><div class="cp-rp-left"><span class="cp-rp-amt">' . cpMoney((float)$pm['amount']) . '</span>'
-                 . '<span class="cp-rp-meta">' . $lbl . ' · ' . cpEsc($pm['order']) . '</span></div>'
-                 . '<span class="cp-rp-date">' . ($pm['date'] !== '' ? cpEsc($pm['date']) : '') . '</span></div>';
+            $lbl = $pm['type'] === 'balance' ? 'Balance payment' : ($pm['type'] === 'deposit' ? 'Deposit payment' : 'Payment');
+            $sub = $lbl;
+            if ($pm['ref'] !== $pm['title']) $sub .= ' · ' . cpEsc($pm['ref']);
+            $invLink = $pm['inv'] !== ''
+                ? ' · <a class="cp-rp-inv" href="' . cpEsc(cpAbsUrl((string)$pm['inv'])) . '" target="_blank" rel="noopener">View invoice</a>'
+                : '';
+            $rp .= '<div class="cp-rp-row">'
+                 . '<div class="cp-rp-left">'
+                 . '<span class="cp-rp-title">' . cpEsc($pm['title']) . '</span>'
+                 . '<span class="cp-rp-meta">' . $sub . $invLink . '</span>'
+                 . '</div>'
+                 . '<div class="cp-rp-right">'
+                 . '<span class="cp-rp-amt">' . cpMoney((float)$pm['amount']) . '</span>'
+                 . '<span class="cp-rp-date">' . ($pm['date'] !== '' ? cpEsc($pm['date']) : '') . '</span>'
+                 . '</div></div>';
         }
         $body .= cpSection('Recent payments', 'dollar', $rp, -1, '', '', 'sec-recent');
         $nav[] = ['id' => 'sec-recent', 'label' => 'Recent payments', 'icon' => 'dollar', 'count' => -1];
@@ -1020,12 +1040,16 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-htile-value{font-size:19px;font-weight:800;color:#fff;margin-top:3px;line-height:1.15;font-variant-numeric:tabular-nums;}
 .cp-htile-sub{font-size:11.5px;color:rgba(255,255,255,.72);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* Recent payments rows */
-.cp-rp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 2px;border-bottom:1px solid var(--border);}
+.cp-rp-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 2px;border-bottom:1px solid var(--border);}
 .cp-rp-row:last-child{border-bottom:none;}
-.cp-rp-left{display:flex;flex-direction:column;gap:2px;min-width:0;}
-.cp-rp-amt{font-size:15px;font-weight:800;color:var(--success);font-variant-numeric:tabular-nums;}
-.cp-rp-meta{font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.cp-rp-date{font-size:12.5px;font-weight:600;color:var(--text-muted);white-space:nowrap;flex:0 0 auto;}
+.cp-rp-left{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.cp-rp-title{font-size:14.5px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cp-rp-meta{font-size:12px;color:var(--text-muted);}
+.cp-rp-inv{color:var(--accent);font-weight:700;text-decoration:none;}
+.cp-rp-inv:hover{text-decoration:underline;}
+.cp-rp-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;}
+.cp-rp-amt{font-size:16px;font-weight:800;color:var(--success);font-variant-numeric:tabular-nums;}
+.cp-rp-date{font-size:12px;font-weight:600;color:var(--text-muted);white-space:nowrap;}
 /* Rail milestone dates */
 .cp-rl-d{display:block;font-size:10.5px;font-weight:700;color:var(--text);margin-top:3px;text-transform:none;letter-spacing:0;}
 .cp-head{margin:2px 2px 20px;}
