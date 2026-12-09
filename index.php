@@ -7897,9 +7897,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 13px; font-weight: 700;
     }
-    .sample-cb { flex: 0 0 auto; display: inline-flex; align-items: center; margin-right: 8px; }
-    /* A little breathing room between a row's select checkbox and its text. */
-    .us-card .sc2-header > label:first-child { margin-right: 8px; }
+    .sample-cb { flex: 0 0 auto; display: inline-flex; align-items: center; }
     .sample-col { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
     .sample-col.sample-qty { flex-basis: 64px; }
     .sample-dir-col { flex: 0 0 128px; display: flex; align-items: center; }
@@ -41468,7 +41466,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const notesOpen = (typeof _snExpanded !== 'undefined') && _snExpanded.has(compKey);
     return `<div class="ship-card2 rec-card-compact sample-card" data-sample-key="${esc(compKey)}">
         <div class="sc2-header">
-          <label class="sample-cb" onclick="event.stopPropagation();"><input type="checkbox" class="samples-row-checkbox" data-sample-key="${esc(compKey)}" ${checked} onchange="toggleSampleSelection('${esc(compKey)}', this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" /></label>
           <div class="sc2-id" onclick="location.hash='${wbHref.substring(1)}'" style="cursor:pointer;" title="Open ${esc(s.product || s.item)}">
             <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
             <div class="sc2-sub">${clientSub}</div>
@@ -42518,9 +42515,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         : `<span style="display:inline-block; padding:3px 10px; border-radius:99px; background:rgba(217,119,6,0.12); color:#d97706; font-size:11px; font-weight:600; white-space:nowrap;">No total yet</span>`;
       return `<div class="ship-card2 rec-card-compact us-card" data-search="${esc((w.product + ' ' + cn).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${w.workbookId}'">
         <div class="sc2-header">
-          <label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; flex:0 0 auto;" title="Select for bulk move">
-            <input type="checkbox" ${checked} onclick="event.stopPropagation();" onchange="toggleUnstagedSelection('${jsName}|${w.workbookId}', this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
-          </label>
           <div class="sc2-id">
             <div class="sc2-title-row"><span class="sc2-title">${esc(w.product)}</span></div>
             <div class="sc2-sub">${metaLine}</div>
@@ -42660,9 +42654,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const assignee = (typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + r.clientName + '|' + r.workbookId) : '';
       return `<div class="ship-card2 rec-card-compact rfq-card" data-search="${esc((r.product + ' ' + r.clientName).toLowerCase())}" onclick="location.hash='#/client/${enc}/workbook/${r.workbookId}'">
         <div class="sc2-header">
-          <label onclick="event.stopPropagation();" style="display:inline-flex; align-items:center; flex:0 0 auto;" title="Select for bulk send">
-            <input type="checkbox" class="rfq-queue-cb" data-wb-id="${r.workbookId}" ${_checked} onclick="event.stopPropagation();" onchange="toggleRfqQueueSelection(${r.workbookId}, this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" />
-          </label>
           <div class="sc2-id">
             <div class="sc2-title-row"><span class="sc2-title">${esc(r.product)}</span></div>
             <div class="sc2-sub">${esc(r.clientName)} · ${esc(_rfqTimeAgo(r.sentToRfqAt))}</div>
@@ -43299,12 +43290,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const _rfqNum = v => parseFloat(String(v == null ? '' : v).replace(/,/g, '')) || 0;
     const _fmtD = iso => { const dt = new Date(iso); return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); };
     // Client change requests float to the very top (they need action), then
-    // oldest-first within each group (longest-waiting — matches the footer label).
+    // NEWEST-first within each group — most recently added to Waiting at the top,
+    // longest-waiting (e.g. 25 days) at the bottom.
     const _hasChg = x => (x.detail && x.detail.clientChangeRequest && x.detail.clientChangeRequest.note) ? 1 : 0;
     const flat = all.slice().sort((a, b) => {
       const ca = _hasChg(a), cb = _hasChg(b);
       if (ca !== cb) return cb - ca; // change-requested first
-      return String(a.detail.waitingForClientAt || '').localeCompare(String(b.detail.waitingForClientAt || ''));
+      return String(b.detail.waitingForClientAt || '').localeCompare(String(a.detail.waitingForClientAt || ''));
     });
     const clientSet = {};
     flat.forEach(w => { clientSet[w.clientName] = 1; });
