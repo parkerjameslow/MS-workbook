@@ -7640,6 +7640,34 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       overflow-x: auto; overflow-y: hidden;
     }
     .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
+
+    /* ── Pipeline on phones ──────────────────────────────────────────────
+       The desktop board is locked to the viewport height (Trello-style): the
+       page can't scroll and each column scrolls inside a tiny nested region —
+       on a phone that reads as "it won't move down." On narrow screens we drop
+       that lock entirely: the columns STACK full-width and the whole page
+       scrolls naturally (endless), with no nested scroll areas. */
+    @media (max-width: 760px) {
+      .app-content:has(> #view-pipeline.active) {
+        height: auto; min-height: 0; overflow: visible; display: block;
+      }
+      .app-content:has(> #view-pipeline.active) > #view-pipeline.active,
+      .app-content:has(> #view-pipeline.active) > #view-pipeline.active > .container {
+        display: block; overflow: visible; min-height: 0; max-width: 100%;
+      }
+      .app-content:has(> #view-pipeline.active) .crm-board,
+      #view-pipeline .crm-board {
+        flex-direction: column; flex-wrap: nowrap;
+        overflow-x: visible; overflow-y: visible; min-height: 0;
+      }
+      .app-content:has(> #view-pipeline.active) .crm-column,
+      #view-pipeline .crm-column {
+        flex: 0 0 auto; width: 100%; max-width: 100%;
+        height: auto; min-height: 0; max-height: none; margin-bottom: 12px;
+      }
+      /* Each lane grows to fit its cards — no inner scrollbar on mobile. */
+      #view-pipeline .crm-col-body { overflow-y: visible; max-height: none; }
+    }
     /* Dark/charcoal cards — sit "in front of" the watermark with a
        deep slate background, light text, and a soft outer shadow so
        they feel floating rather than docked. */
