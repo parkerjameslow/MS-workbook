@@ -41145,9 +41145,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // Composite select-key for a standalone row (workbook rows use key|rowIndex).
   function _saCompKey(id) { return '__sa__:' + id; }
   // Map a standalone record onto the same row shape the table renderer uses.
+  // Shared short-date formatter for dashboard card sub-lines.
+  function _fmtWbDate(iso) {
+    const dt = new Date(iso);
+    return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+  }
   function _standaloneAsSampleRow(s) {
     return {
       clientName: s.client || '',
+      created: s.createdAt || '',
       workbookId: '',
       product: s.item || 'Reference sample',
       item: s.item || '—',
@@ -41268,6 +41274,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // Whole-workbook rule: once it moves forward it leaves the Samples
       // nav entirely, even if its line items are still flagged sample.
       if (_wbAdvancedPastSamples(clientName, workbookId, detail)) continue;
+      const _wbItem = (clientData[clientName] || []).find(i => String(i.id) === String(workbookId));
+      const _wbCreated = (_wbItem && _wbItem.createdAt) || '';
       detail.rfqItems.forEach((item, idx) => {
         if (!item.sample) return;
         // Skip blank sample rows — a contentless line item is meaningless
@@ -41282,6 +41290,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         results.push({
           clientName,
           workbookId,
+          created: _wbCreated,
           product: detail.product || 'Untitled',
           item: item.item || '—',
           qty: item.qty || '—',
@@ -41443,7 +41452,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <div class="sc2-header">
           <div class="sc2-id" onclick="event.stopPropagation(); openNewToChinaSampleModal('${saId}')" style="cursor:pointer;" title="Edit this sample">
             <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
-            <div class="sc2-sub">${clientSub} · <span style="color:var(--text-muted);">standalone</span></div>
+            <div class="sc2-sub"><span class="sc2-sub-k">Client Name:</span> ${clientSub} · <span style="color:var(--text-muted);">standalone</span></div>
+            <div class="sc2-sub"><span class="sc2-sub-k">Created Date:</span> ${_fmtWbDate(s.created)}</div>
           </div>
           <div class="sample-dir-col">${dirPill}</div>
           <div class="sample-col sample-qty"><div class="sample-k">Qty</div><div class="sample-v">${qtyNum(s.qty)}</div></div>
@@ -41469,7 +41479,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <div class="sc2-header">
           <div class="sc2-id" onclick="location.hash='${wbHref.substring(1)}'" style="cursor:pointer;" title="Open ${esc(s.product || s.item)}">
             <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
-            <div class="sc2-sub">${clientSub}</div>
+            <div class="sc2-sub"><span class="sc2-sub-k">Client Name:</span> ${clientSub}</div>
+            <div class="sc2-sub"><span class="sc2-sub-k">Created Date:</span> ${_fmtWbDate(s.created)}</div>
           </div>
           <div class="sample-dir-col">${dirPill}</div>
           <div class="sample-col sample-qty"><div class="sample-k">Qty</div><div class="sample-v">${qtyNum(s.qty)}</div></div>
@@ -42400,6 +42411,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         clientName,
         workbookId,
         key,
+        created: (item && item.createdAt) || '',
         product: detail.product || 'Untitled',
         sentToRfqAt: detail.sentToRfqAt || null,
         lineItems: (detail.rfqItems || []).length,
@@ -42658,7 +42670,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <div class="sc2-header">
           <div class="sc2-id">
             <div class="sc2-title-row"><span class="sc2-title">${esc(r.product)}</span></div>
-            <div class="sc2-sub">${esc(r.clientName)} · ${esc(_rfqTimeAgo(r.sentToRfqAt))}</div>
+            <div class="sc2-sub"><span class="sc2-sub-k">Client Name:</span> ${esc(r.clientName)}</div>
+            <div class="sc2-sub"><span class="sc2-sub-k">Created Date:</span> ${_fmtWbDate(r.created)}</div>
           </div>
           <div class="rec-wb">
             <span class="rec-wb-lbl">Quote</span>
@@ -43122,7 +43135,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (!detail) continue;
       const [clientName, workbookId] = key.split('|');
       if (typeof _pipelineStageFor === 'function' && _pipelineStageFor(clientName, workbookId, detail) !== 'waitingClient') continue;
-      out.push({ clientName, workbookId, key, detail, product: detail.product || 'Untitled' });
+      const _wbItem = (clientData[clientName] || []).find(i => String(i.id) === String(workbookId));
+      const created = (_wbItem && _wbItem.createdAt) || '';
+      out.push({ clientName, workbookId, key, detail, created, product: detail.product || 'Untitled' });
     }
     return out;
   }
@@ -43325,9 +43340,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       else if (chgReq) { stTxt = 'Changes requested'; stCol = '#d97706'; }
       else if (revisedAt) { stTxt = 'Revised — awaiting client'; stCol = '#2563eb'; }
       else if (sentFlag) { stTxt = 'Sent'; stCol = '#2563eb'; }
-      // Meta line — client · waiting-since date · age (color-coded).
-      const waitTxt = dgTxt ? ` · <span style="color:${dgCol}; font-weight:600;">${dgTxt} waiting</span>` : '';
-      const metaLine = `${esc(cn)} · ${_fmtD(d.waitingForClientAt)}${waitTxt}`;
+      // Labeled sub-lines — Client Name / Created Date, plus the waiting age.
+      const subLines = `<div class="sc2-sub"><span class="sc2-sub-k">Client Name:</span> ${esc(cn)}</div>`
+        + `<div class="sc2-sub"><span class="sc2-sub-k">Created Date:</span> ${_fmtWbDate(w.created)}</div>`
+        + (dgTxt ? `<div class="sc2-sub"><span class="sc2-sub-k">Waiting:</span> <span style="color:${dgCol}; font-weight:600;">${dgTxt}</span></div>` : '');
       // Center "Quote" reference column — the quote total + unit count.
       const quoteMid = total > 0
         ? `<div class="rec-wb-item" style="cursor:default;"><span class="rec-wb-name">${totalStr}</span>${qty > 0 ? `<span class="rec-wb-ord">${qty.toLocaleString('en-US')} units</span>` : ''}</div>`
@@ -43340,7 +43356,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
               <span class="sc2-title">${esc(w.product)}</span>
               <span class="sc2-status" style="color:${stCol};"><span class="dot" style="background:${stCol};"></span>${stTxt}</span>
             </div>
-            <div class="sc2-sub">${metaLine}</div>
+            ${subLines}
           </div>
           <div class="rec-wb">
             <span class="rec-wb-lbl">Quote</span>
