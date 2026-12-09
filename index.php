@@ -7750,6 +7750,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .sc2-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
     .sc2-status .dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
     .sc2-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+    .sc2-sub-k { font-weight: 600; color: var(--text); }
     .sc2-actions { display: flex; flex-direction: row; align-items: center; gap: 8px; flex: 0 0 auto; flex-wrap: nowrap; white-space: nowrap; justify-content: flex-end; }
     select.ship-status-badge.sc2-sel { height: 34px; box-sizing: border-box; background-color: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 12px; text-transform: none; letter-spacing: normal; padding: 0 30px 0 12px; border-radius: 8px; line-height: 32px; }
     select.ship-status-badge.sc2-sel:hover { border-color: var(--accent); }
@@ -42438,7 +42439,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (typeof _wbIsCompleted === 'function' && _wbIsCompleted(clientName, workbookId)) continue;
       const item = (clientData[clientName] || []).find(i => String(i.id) === String(workbookId));
       const ts = (item && (item.updatedAt || item.createdAt)) || '';
-      out.push({ clientName, workbookId, key, detail, item, product: detail.product || (item && item.product) || 'Untitled', ts });
+      const created = (item && item.createdAt) || '';
+      out.push({ clientName, workbookId, key, detail, item, product: detail.product || (item && item.product) || 'Untitled', ts, created });
     }
     return out;
   }
@@ -42497,8 +42499,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const clientSet = {};
     all.forEach(w => { clientSet[w.clientName] = 1; });
     const clientCount = Object.keys(clientSet).length;
-    // Flat, newest-first individual cards (same feel as Waiting for client).
-    const flat = all.slice().sort((a, b) => (b.ts ? new Date(b.ts).getTime() : 0) - (a.ts ? new Date(a.ts).getTime() : 0));
+    // Flat, newest-created first.
+    const flat = all.slice().sort((a, b) => (b.created ? new Date(b.created).getTime() : 0) - (a.created ? new Date(a.created).getTime() : 0));
     const cardsHtml = flat.map(w => {
       const cn = w.clientName;
       const jsName = String(cn).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
@@ -42508,8 +42510,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const total = parseFloat(d.pricingClientQuoteTotal) || 0;
       const checked = _unstagedSelected.has(w.key) ? 'checked' : '';
       const assignee = (typeof _assigneeSpotHtml === 'function') ? _assigneeSpotHtml('wb:' + w.key) : '';
-      const ago = (typeof _rfqTimeAgo === 'function') ? _rfqTimeAgo(w.ts) : '';
-      const metaLine = `${esc(cn)} · ${_fmtD(w.ts)}${ago && ago !== '—' ? ` · ${esc(ago)}` : ''}`;
+      const subLines = `<div class="sc2-sub"><span class="sc2-sub-k">Client Name:</span> ${esc(cn)}</div>`
+                     + `<div class="sc2-sub"><span class="sc2-sub-k">Created Date:</span> ${_fmtD(w.created)}</div>`;
       const quoteMid = total > 0
         ? `<div class="rec-wb-item" style="cursor:default;"><span class="rec-wb-name">$${total.toLocaleString('en-US', { minimumFractionDigits:3, maximumFractionDigits:3 })}</span>${qty > 0 ? `<span class="rec-wb-ord">${qty.toLocaleString('en-US')} units</span>` : ''}</div>`
         : `<span style="display:inline-block; padding:3px 10px; border-radius:99px; background:rgba(217,119,6,0.12); color:#d97706; font-size:11px; font-weight:600; white-space:nowrap;">No total yet</span>`;
@@ -42517,7 +42519,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <div class="sc2-header">
           <div class="sc2-id">
             <div class="sc2-title-row"><span class="sc2-title">${esc(w.product)}</span></div>
-            <div class="sc2-sub">${metaLine}</div>
+            ${subLines}
           </div>
           <div class="rec-wb">
             <span class="rec-wb-lbl">Workbook</span>
