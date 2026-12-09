@@ -7641,32 +7641,36 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
 
-    /* ── Pipeline on phones ──────────────────────────────────────────────
+    /* ── Pipeline on touch screens (phones, foldables, tablets) ───────────
        The desktop board is locked to the viewport height (Trello-style): the
        page can't scroll and each column scrolls inside a tiny nested region —
-       on a phone that reads as "it won't move down." On narrow screens we drop
+       on a touch device that reads as "it won't move down," and the board's
+       grey background shows as dead space at the bottom. Below 1024px we drop
        that lock entirely: the columns STACK full-width and the whole page
-       scrolls naturally (endless), with no nested scroll areas. */
-    @media (max-width: 760px) {
+       scrolls naturally (endless), with no nested scroll areas. 1024 (not 760)
+       so foldables/tablets that still show the sidebar — the "right panel" —
+       get it too. !important beats the base flex-chain + calc() column heights
+       regardless of source order. */
+    @media (max-width: 1024px) {
       .app-content:has(> #view-pipeline.active) {
-        height: auto; min-height: 0; overflow: visible; display: block;
+        height: auto !important; min-height: 0 !important; overflow: visible !important; display: block !important;
       }
       .app-content:has(> #view-pipeline.active) > #view-pipeline.active,
       .app-content:has(> #view-pipeline.active) > #view-pipeline.active > .container {
-        display: block; overflow: visible; min-height: 0; max-width: 100%;
+        display: block !important; overflow: visible !important; min-height: 0 !important; max-width: 100% !important;
       }
       .app-content:has(> #view-pipeline.active) .crm-board,
       #view-pipeline .crm-board {
-        flex-direction: column; flex-wrap: nowrap;
-        overflow-x: visible; overflow-y: visible; min-height: 0;
+        flex-direction: column !important; flex-wrap: nowrap !important;
+        overflow-x: visible !important; overflow-y: visible !important; min-height: 0 !important;
       }
       .app-content:has(> #view-pipeline.active) .crm-column,
       #view-pipeline .crm-column {
-        flex: 0 0 auto; width: 100%; max-width: 100%;
-        height: auto; min-height: 0; max-height: none; margin-bottom: 12px;
+        flex: 0 0 auto !important; width: 100% !important; max-width: 100% !important;
+        height: auto !important; min-height: 0 !important; max-height: none !important; margin-bottom: 12px;
       }
-      /* Each lane grows to fit its cards — no inner scrollbar on mobile. */
-      #view-pipeline .crm-col-body { overflow-y: visible; max-height: none; }
+      /* Each lane grows to fit its cards — no inner scrollbar on touch. */
+      #view-pipeline .crm-col-body { overflow-y: visible !important; max-height: none !important; }
     }
     /* Dark/charcoal cards — sit "in front of" the watermark with a
        deep slate background, light text, and a soft outer shadow so
