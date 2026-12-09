@@ -7798,6 +7798,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .sc2-stop-date { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 1px; }
     .sc2-rel { font-size: 11px; font-weight: 600; color: var(--accent); }
     .sc2-grid { display: grid; grid-template-columns: 1.15fr 1fr 1.15fr; border-top: 1px solid var(--border); }
+    /* EXT (total shipment profit) — small, bottom-right under the grid. */
+    .sc2-ext-foot { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; padding: 8px 16px; border-top: 1px solid var(--border); }
+    .sc2-ext-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .sc2-ext-val { font-size: 12px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
     .sc2-col { padding: 14px 16px; min-width: 0; }
     .sc2-col + .sc2-col { border-left: 1px solid var(--border); }
     .sc2-col-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 11px; }
@@ -47888,6 +47892,23 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
       </div>`;
 
+      // EXT = total order profit across this whole shipment (Σ of each
+      // workbook's Total USD − Landed Cost). Small, bottom-right.
+      let _extSum = 0, _extAny = false;
+      orderEntries.forEach(e => {
+        const order = orderData[e.orderId];
+        if (!order) return;
+        (order.entries || []).forEach(en => {
+          const _cn = en.clientName || order.clientName;
+          const _p = (typeof _plWbProfit === 'function') ? _plWbProfit(_cn, en.workbookId) : null;
+          if (_p !== null && _p !== undefined && !isNaN(_p)) { _extSum += _p; _extAny = true; }
+        });
+      });
+      const _extStr = (_extAny && typeof _plProfitStr === 'function') ? _plProfitStr(_extSum) : '';
+      const extFoot = _extStr
+        ? `<div class="sc2-ext-foot"><span class="sc2-ext-lbl">Ext</span><span class="sc2-ext-val">${esc(_extStr)}</span></div>`
+        : '';
+
       return `<div class="ship-card2${shipHasChangeRequest ? ' has-change-request' : ''}" onclick="location.hash='#/shipment/${id}'">
         <div class="sc2-header">
           <div class="sc2-id">
@@ -47900,6 +47921,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
         ${timelineHtml}
         <div class="sc2-grid">${shippingCol}${ordersCol}${loadCol}</div>
+        ${extFoot}
       </div>`;
     }
 
