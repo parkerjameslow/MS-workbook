@@ -7897,7 +7897,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 13px; font-weight: 700;
     }
-    .sample-cb { flex: 0 0 auto; display: inline-flex; align-items: center; }
+    .sample-cb { flex: 0 0 auto; display: inline-flex; align-items: center; margin-right: 8px; }
+    /* A little breathing room between a row's select checkbox and its text. */
+    .us-card .sc2-header > label:first-child { margin-right: 8px; }
     .sample-col { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
     .sample-col.sample-qty { flex-basis: 64px; }
     .sample-dir-col { flex: 0 0 128px; display: flex; align-items: center; }
@@ -41422,7 +41424,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const sc = SAMPLE_STATUS_COLORS[s.status] || SAMPLE_STATUS_COLORS.pending;
     const checked = _samplesSelected.has(compKey) ? 'checked' : '';
     const clientHref = `#/client/${encodeURIComponent(s.clientName)}`;
-    const avatar = _sampleAvatar(s.clientName || s.item, esc);
     const clientSub = s.clientName
       ? `<span onclick="event.stopPropagation(); location.hash='${clientHref.substring(1)}'" style="cursor:pointer;" title="Open ${esc(s.clientName)}">${esc(s.clientName)}</span>`
       : `<span style="color:var(--text-muted);">— no client —</span>`;
@@ -41441,7 +41442,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           : `<button onclick="event.stopPropagation(); createShipmentForToChinaSample('${saId}')" title="Create a trackable shipment for this sample" class="sample-track-btn" style="color:#fff; background:var(--accent); border-color:var(--accent);">+ Create Shipment</button>`);
       return `<div class="ship-card2 rec-card-compact sample-card">
         <div class="sc2-header">
-          <span class="sample-av" style="background:var(--surface2); color:var(--text-muted);" title="Standalone sample (no workbook)">R</span>
           <div class="sc2-id" onclick="event.stopPropagation(); openNewToChinaSampleModal('${saId}')" style="cursor:pointer;" title="Edit this sample">
             <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
             <div class="sc2-sub">${clientSub} · <span style="color:var(--text-muted);">standalone</span></div>
@@ -41469,7 +41469,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return `<div class="ship-card2 rec-card-compact sample-card" data-sample-key="${esc(compKey)}">
         <div class="sc2-header">
           <label class="sample-cb" onclick="event.stopPropagation();"><input type="checkbox" class="samples-row-checkbox" data-sample-key="${esc(compKey)}" ${checked} onchange="toggleSampleSelection('${esc(compKey)}', this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--accent);" /></label>
-          ${avatar}
           <div class="sc2-id" onclick="location.hash='${wbHref.substring(1)}'" style="cursor:pointer;" title="Open ${esc(s.product || s.item)}">
             <div class="sc2-title-row"><span class="sc2-title">${esc(s.item)}</span></div>
             <div class="sc2-sub">${clientSub}</div>
