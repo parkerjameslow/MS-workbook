@@ -7642,33 +7642,41 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
 
     /* ── Pipeline on touch screens (phones, foldables, tablets) ───────────
-       The desktop board is a horizontal Trello board locked to the viewport
-       height, with each column scrolling in its own tiny nested region — on a
-       touch device that reads as "it won't move down."
-       We keep the viewport lock (so there's no page overflow and no grey dead
-       space at the bottom) but FLIP the board itself into a single vertical
-       scroller: lanes STACK full-width, each grows to fit its cards, and the
-       board is the one thing that scrolls — down through every lane, top to
-       bottom. We deliberately DON'T unlock .app-content / the view / the
-       container (doing so let the page scroll past its content into empty
-       space). 1024px (not 760) so foldables/tablets that still show the
-       sidebar get it too. The board keeps its base flex:1 1 auto height from
-       the flex-chain, so it fills the screen under the header exactly. */
+       The desktop board is a horizontal Trello board whose outer shell is
+       LOCKED to the viewport height (overflow:hidden) with each lane scrolling
+       in its own nested region — on a touch device that reads as "it won't
+       move down," and leaves the board's grey background as dead space.
+       Below 1024px we make the Pipeline behave like every other view: the
+       whole PAGE scrolls, the fixed left nav stays put, and the lanes stack
+       as plain blocks (display:block — no flex stretching, so nothing can be
+       forced tall enough to overscroll into empty space). We must unlock the
+       whole chain (app-content → view → container → board), because any
+       remaining overflow:hidden up the chain would clip the page and re-break
+       scrolling. !important beats the base flex-chain regardless of source
+       order or :has() support. */
     @media (max-width: 1024px) {
-      .app-content:has(> #view-pipeline.active) .crm-board,
-      #view-pipeline .crm-board {
-        flex-direction: column; flex-wrap: nowrap;
-        overflow-x: hidden; overflow-y: auto;   /* the board is the vertical scroller */
-        -webkit-overflow-scrolling: touch;
-        min-height: 0;
+      .app-content:has(> #view-pipeline.active),
+      #view-pipeline.active {
+        height: auto !important; min-height: 0 !important;
+        display: block !important; overflow: visible !important;
       }
-      .app-content:has(> #view-pipeline.active) .crm-column,
+      #view-pipeline.active > .container {
+        height: auto !important; min-height: 0 !important; max-width: 100% !important;
+        display: block !important; overflow: visible !important;
+      }
+      #view-pipeline .crm-board {
+        display: block !important;        /* lanes stack as plain blocks */
+        height: auto !important; min-height: 0 !important; max-height: none !important;
+        overflow: visible !important;
+      }
       #view-pipeline .crm-column {
-        flex: 0 0 auto; width: 100%; max-width: 100%;
-        height: auto; min-height: 0; max-height: none; margin-bottom: 12px;
+        display: flex !important; flex-direction: column;
+        width: 100% !important; max-width: 100% !important;
+        height: auto !important; min-height: 0 !important; max-height: none !important;
+        margin-bottom: 12px;
       }
       /* Lanes grow to fit their cards — no inner per-lane scrollbar on touch. */
-      #view-pipeline .crm-col-body { overflow-y: visible; max-height: none; }
+      #view-pipeline .crm-col-body { overflow: visible !important; max-height: none !important; }
     }
     /* Dark/charcoal cards — sit "in front of" the watermark with a
        deep slate background, light text, and a soft outer shadow so
