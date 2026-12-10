@@ -7598,17 +7598,19 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     #view-pipeline .pl-card { flex: 0 0 auto; max-width: 100%; box-sizing: border-box; overflow: hidden; }
     #view-pipeline .pl-card .pl-prod-eta { flex-wrap: wrap; white-space: normal !important; max-width: 100%; }
 
-    /* No vertical PAGE scroll on the pipeline. Instead of guessing the header +
-       toolbar heights with vh math (calc(100vh - 140px) etc.), fill the screen
-       with a FLEX CHAIN rooted at the content column: header is fixed, the view
-       + its container + the board grow to fill, each column body scrolls inside.
-       The old pixel math left a gray gap (or cut columns short) whenever those
-       heights differed from the guess — e.g. on the Surface Duo / foldables
-       where the header wraps taller and 100vh ≠ the visible area. :has() scopes
-       this to WHILE the board is showing, so every other view keeps page scroll;
-       if :has() is ever unsupported, the pipeline falls back to natural flow
-       (base .crm-board min-height:70dvh), which still works. Covers all widths. */
-    .app-content:has(> #view-pipeline.active) {
+    /* ── Static Pipeline board — locked to the viewport, columns scroll ────
+       The Pipeline screen stays FIXED (no page scroll) and each COLUMN scrolls
+       on its own when its cards overflow — identical on phone, foldable, tablet
+       and desktop. A flex chain fills the screen (header fixed; view→container→
+       board grow; column bodies scroll inside), so we never guess header/
+       toolbar pixels with vh math.
+       Driven by body.pl-board-active (set in showView) rather than :has():
+       some iPad / older Safari builds don't honour :has(), and there the lock
+       silently did nothing — the board sat at a partial height with a grey box
+       below and the page still scrolled. A plain class works everywhere.
+       height:100dvh pins it to the VISIBLE viewport (above the Safari toolbar).
+       The fixed left nav is untouched. */
+    body.pl-board-active .app-content {
       height: 100vh; height: 100dvh;
       /* min-width:0 is REQUIRED: .app-content is a flex item in the
          .app-layout row, so without it the wide board sets a huge intrinsic
@@ -7618,64 +7620,29 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       min-width: 0;
       display: flex; flex-direction: column; overflow: hidden;
     }
-    .app-content:has(> #view-pipeline.active) > .app-header { flex: 0 0 auto; }
-    .app-content:has(> #view-pipeline.active) > #view-pipeline.active {
+    body.pl-board-active .app-content > .app-header { flex: 0 0 auto; }
+    body.pl-board-active #view-pipeline.active {
       flex: 1 1 auto; min-height: 0; min-width: 0;
       display: flex; flex-direction: column; overflow: hidden;
     }
-    .app-content:has(> #view-pipeline.active) > #view-pipeline.active > .container {
+    body.pl-board-active #view-pipeline.active > .container {
       flex: 1 1 auto; min-height: 0; min-width: 0;
-      /* max-width:100% is REQUIRED alongside min-width:0. As a column-flex
-         item its width comes from cross-axis stretch, but stretch loses to
-         the board's max-content width here, so the container (and the board
-         inside it) blew out to the full width of all columns and the whole
-         thing overflowed sideways instead of the board scrolling. A hard
-         max-width:100% clamps it to the parent so .crm-board's overflow-x
-         actually has room to scroll. */
+      /* max-width:100% is REQUIRED alongside min-width:0 so the board's
+         overflow-x has room to scroll instead of blowing out sideways. */
       max-width: 100%;
       display: flex; flex-direction: column; overflow: hidden;
+      /* beat the mobile @media .container{padding:…40px !important} so the
+         board uses the full viewport height (no grey gap at the bottom). */
+      padding-bottom: 8px !important;
     }
-    .app-content:has(> #view-pipeline.active) .crm-board {
+    body.pl-board-active #view-pipeline .crm-board {
       flex: 1 1 auto; min-height: 0; min-width: 0; max-width: 100%;
-      overflow-x: auto; overflow-y: hidden;
+      overflow-x: auto; overflow-y: hidden;   /* board pinned; swipe sideways for more lanes */
     }
-    .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
-
-    /* ── Pipeline on PHONES — same behavior as desktop ────────────────────
-       The Pipeline screen is STATIC (locked to the viewport, no page scroll);
-       only the COLUMNS scroll, each on its own, when a column has more cards
-       than fit on screen. This is exactly the desktop flex-chain, re-forced
-       here so the mobile @media rules (bottom padding, overflow-x) can't knock
-       it loose, and pinned with 100dvh (not 100vh) so the board ends at the
-       visible viewport — above the Safari toolbar — instead of running under
-       it. Lanes stay SIDE BY SIDE (swipe sideways for more lanes); the fixed
-       left nav is untouched. */
-    @media (max-width: 767px) {
-      .app-content:has(> #view-pipeline.active) {
-        height: 100dvh !important; min-height: 0 !important;
-        display: flex !important; flex-direction: column !important; overflow: hidden !important;
-      }
-      #view-pipeline.active {
-        flex: 1 1 auto !important; min-height: 0 !important; min-width: 0 !important;
-        display: flex !important; flex-direction: column !important; overflow: hidden !important;
-      }
-      #view-pipeline.active > .container {
-        flex: 1 1 auto !important; min-height: 0 !important; min-width: 0 !important; max-width: 100% !important;
-        display: flex !important; flex-direction: column !important; overflow: hidden !important;
-        padding-bottom: 8px !important;   /* undo the mobile 40px so the board uses full height */
-      }
-      #view-pipeline .crm-board {
-        flex: 1 1 auto !important; min-height: 0 !important; max-height: none !important;
-        overflow-x: auto !important; overflow-y: hidden !important;  /* board pinned; swipe sideways */
-      }
-      #view-pipeline .crm-column {
-        height: 100% !important; min-height: 0 !important; max-height: none !important;
-      }
-      /* The column is the scroller — it scrolls only if its cards overflow. */
-      #view-pipeline .crm-col-body {
-        overflow-y: auto !important; max-height: none !important;
-        -webkit-overflow-scrolling: touch !important;
-      }
+    body.pl-board-active #view-pipeline .crm-column { height: 100%; min-height: 0; max-height: none; }
+    /* The column body is the scroller — scrolls only if its cards overflow. */
+    body.pl-board-active #view-pipeline .crm-col-body {
+      overflow-y: auto; max-height: none; -webkit-overflow-scrolling: touch;
     }
     /* Dark/charcoal cards — sit "in front of" the watermark with a
        deep slate background, light text, and a soft outer shadow so
@@ -37090,6 +37057,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function showView(viewId) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.getElementById(viewId).classList.add('active');
+    // Flag the Pipeline board so its viewport-lock CSS can key off a real
+    // class instead of :has() — some iPad/older Safari builds don't honour
+    // :has(), which left the board at a partial height (grey box below) with
+    // the page still scrolling. See body.pl-board-active rules.
+    document.body.classList.toggle('pl-board-active', viewId === 'view-pipeline');
     // Always land the operator at the top of the new view so the
     // pinned status / flow bar (workbook view) and section headers
     // (dashboards, order detail, etc.) are immediately visible
