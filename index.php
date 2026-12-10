@@ -7828,6 +7828,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .oc2-ext .sc2-k { font-weight: 700; }
     .oc2-ext-val { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; font-weight: 700; }
     .oc2-margin { color: var(--text-muted); font-weight: 600; font-size: 11px; white-space: nowrap; }
+    /* Payment status — glanceable pill + paid/total under Order value */
+    .oc2-pay { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
+    .oc2-pay-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; border: 1px solid; background: var(--surface); font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+    .oc2-pay-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
+    .oc2-pay-amt { font-size: 11px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
     /* Order cards: give Workbooks the most room (it carries the ¥/$ grid) and
        let Load be the narrowest — its figures stack as compact right-aligned rows. */
     .ord-card2 .sc2-grid { grid-template-columns: 1.5fr 1.05fr 0.72fr; }
@@ -59571,6 +59576,70 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (typeof renderOrdersList === 'function') renderOrdersList();
   }
 
+  // ── Per-order payment status ──────────────────────────────────────
+  // Mirrors renderOrderDepositTracking's math so a card can show, at a
+  // glance, whether an order is Unpaid / Deposit paid / Partial / Paid
+  // in full. Base = the customer-facing total (Σ each entry's Client
+  // Quote price), falling back to orderTotals().totalUsd. Deposit % =
+  // o.depositPct (default 50). Legacy o.depositPaid / o.balancePaid
+  // booleans count as a fully-paid section only when that section has
+  // no explicit payments yet (same rule as the detail view).
+  function _orderPaymentStatus(o) {
+    if (!o) return null;
+    let baseUsd = 0;
+    (o.entries || []).forEach(e => {
+      const w = (typeof _wbStatsForPicker === 'function')
+        ? _wbStatsForPicker(workbookDetail[`${e.clientName}|${e.workbookId}`]) : null;
+      baseUsd += (w && w.price) || 0;
+    });
+    if (baseUsd <= 0 && typeof orderTotals === 'function') baseUsd = orderTotals(o).totalUsd || 0;
+    if (!(baseUsd > 0)) return null; // nothing priced yet → no pill
+
+    const pct = o.depositPct != null ? o.depositPct : 50;
+    const depositTarget = Math.round(baseUsd * (pct / 100) * 100) / 100;
+    const balanceTarget = Math.round((baseUsd - depositTarget) * 100) / 100;
+
+    const payments = Array.isArray(o.payments) ? o.payments : [];
+    const sumFor = (type) => payments.filter(p => p && p.type === type)
+      .reduce((s, p) => s + (parseFloat(p.amountUsd) || 0), 0);
+    const depPays = payments.filter(p => p && p.type === 'deposit');
+    const balPays = payments.filter(p => p && p.type === 'balance');
+
+    // Effective paid per section: explicit payments win; else honor the
+    // legacy fully-paid boolean as that section's full target.
+    const depPaid = depPays.length ? sumFor('deposit') : (o.depositPaid ? depositTarget : 0);
+    const balPaid = balPays.length ? sumFor('balance') : (o.balancePaid ? balanceTarget : 0);
+    const paidUsd = Math.round((depPaid + balPaid) * 100) / 100;
+
+    const depositFull = depPaid >= depositTarget - 0.005 && depositTarget > 0;
+    const paidFull    = paidUsd >= baseUsd - 0.005;
+
+    let state, label, color;
+    if (paidFull)         { state = 'paid';    label = 'Paid in full';  color = '#16a34a'; }
+    else if (depositFull) { state = 'deposit'; label = 'Deposit paid';  color = '#4f46e5'; }
+    else if (paidUsd > 0) { state = 'partial'; label = 'Partial';       color = '#d97706'; }
+    else                  { state = 'unpaid';  label = 'Unpaid';        color = '#6b7280'; }
+
+    return { state, label, color, paidUsd, totalUsd: baseUsd,
+             remainingUsd: Math.max(0, Math.round((baseUsd - paidUsd) * 100) / 100) };
+  }
+
+  // Compact payment pill + "paid of total", for the order cards. Sits
+  // under the Order value line so "is this paid?" is answerable at a
+  // glance. Returns '' when nothing is priced (no pill clutter).
+  function _orderPayPillHtml(o) {
+    const s = _orderPaymentStatus(o);
+    if (!s) return '';
+    const money = v => '$' + (v || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    const detail = s.state === 'paid'
+      ? money(s.totalUsd)
+      : `${money(s.paidUsd)} of ${money(s.totalUsd)}`;
+    return `<div class="oc2-pay" title="Payments recorded on this order (deposit + balance) vs the client-facing order total.">
+      <span class="oc2-pay-pill" style="color:${s.color}; border-color:${s.color};"><span class="oc2-pay-dot" style="background:${s.color};"></span>${s.label}</span>
+      <span class="oc2-pay-amt">${detail}</span>
+    </div>`;
+  }
+
   // Per-order EXT (the card's "EXT" stat = profit) stashed by _buildFulfillmentCard
   // during a render so the dashboard's bottom "EXT Total" sums the EXACT same
   // values shown on the cards.
@@ -59886,6 +59955,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
         <div class="sc2-col oc2-value-col">
           <div class="oc2-total"><span class="oc2-total-lbl">Order value</span><span class="oc2-total-val">${usdStr}</span></div>
+          ${_orderPayPillHtml(o)}
           <div class="sc2-kv"><span class="sc2-k">Cost</span><span class="sc2-v">${fmtUsdT(agCostProduct)}</span></div>
           <div class="sc2-kv"><span class="sc2-k">Shipping</span><span class="sc2-v">${fmtUsdT(agShipping)}</span></div>
           <div class="sc2-kv"><span class="sc2-k">Fees</span><span class="sc2-v" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span></div>
@@ -60602,6 +60672,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>
           <div class="sc2-col oc2-value-col">
             <div class="oc2-total"><span class="oc2-total-lbl">Order value</span><span class="oc2-total-val">${usdStr}</span></div>
+            ${_orderPayPillHtml(o)}
             <div class="sc2-kv"><span class="sc2-k">Cost</span><span class="sc2-v">${fmtUsdT(agCostProduct)}</span></div>
             <div class="sc2-kv"><span class="sc2-k">Shipping</span><span class="sc2-v">${fmtUsdT(agShipping)}</span></div>
             <div class="sc2-kv"><span class="sc2-k">Fees</span><span class="sc2-v" style="color:#E8751A;">${fmtUsdT(agFeesBilled)}</span></div>
@@ -62389,7 +62460,22 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _addingPaymentFor = null;
     saveOrders();
     renderOrderDepositTracking();
-    renderOrdersList(); // refresh the dashboard cards too
+    _refreshOrderListInPlace(); // keep the dashboard fresh WITHOUT navigating away
+  }
+
+  // Re-render a list view's cards ONLY when that list is the view
+  // currently on screen. renderOrdersList/renderFulfillmentList call
+  // showView(), so calling them while the operator is on the order
+  // detail (where the payment form lives) would yank them back to the
+  // Pre-Production / In Production dashboard. On the detail view this
+  // is a no-op — the detail re-renders in place via
+  // renderOrderDepositTracking, and the lists rebuild from saved
+  // orderData whenever the operator navigates back to them.
+  function _refreshOrderListInPlace() {
+    const active = document.querySelector('.view.active');
+    const id = active ? active.id : '';
+    if (id === 'view-orders' && typeof renderOrdersList === 'function') renderOrdersList();
+    else if (id === 'view-fulfillment' && typeof renderFulfillmentList === 'function') renderFulfillmentList();
   }
 
   function removeOrderPayment(idx) {
@@ -62399,7 +62485,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     o.payments.splice(idx, 1);
     saveOrders();
     renderOrderDepositTracking();
-    renderOrdersList();
+    _refreshOrderListInPlace();
   }
 
   function renderOrderDepositTracking() {
