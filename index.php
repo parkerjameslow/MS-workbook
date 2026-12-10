@@ -7641,21 +7641,24 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
 
-    /* ── Pipeline on touch screens (phones, foldables, tablets) ───────────
+    /* ── Pipeline on PHONES only (narrow / folded) ────────────────────────
        KEEP the desktop look: a horizontal board with lanes SIDE BY SIDE
        (UNSTAGED | DESIGN | RFQ | …), exactly like the website. The only thing
-       wrong on touch was the viewport LOCK (the outer shell is pinned to the
+       wrong on a phone was the viewport LOCK (the outer shell is pinned to the
        screen height with overflow:hidden, and each lane scrolls in its own
        nested region that touch couldn't reach — "it won't move down").
-       Below 1024px we unlock the shell so the whole PAGE scrolls: lanes grow
-       to their full height (every card shown, no inner scroll), you swipe
+       On phones we unlock the shell so the whole PAGE scrolls: lanes grow to
+       their full height (every card shown, no inner scroll), you swipe
        sideways for more lanes and scroll the page down through the tall ones.
-       The fixed left nav is untouched. We do NOT stack the lanes.
+       WIDER / OPENED-UP screens (unfolded foldable, tablet, desktop) are left
+       on the base layout: a STATIC viewport-locked board where each column
+       scrolls on its own when it has many items — so the breakpoint is 767px
+       (phones + folded panes), not 1024px.
        overflow-x:auto + overflow-y:visible computes to auto/auto; with
        height:auto that means horizontal swipe only and the page takes the
        vertical scroll. !important + direct #view-pipeline targeting so it
        holds regardless of source order or :has() support. */
-    @media (max-width: 1024px) {
+    @media (max-width: 767px) {
       .app-content:has(> #view-pipeline.active),
       #view-pipeline.active,
       #view-pipeline.active > .container {
