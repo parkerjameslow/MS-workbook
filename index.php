@@ -7641,41 +7641,41 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     .app-content:has(> #view-pipeline.active) .crm-column { height: 100%; min-height: 0; max-height: none; }
 
-    /* ── Pipeline on PHONES only (narrow / folded) ────────────────────────
-       KEEP the desktop look: a horizontal board with lanes SIDE BY SIDE
-       (UNSTAGED | DESIGN | RFQ | …), exactly like the website. The only thing
-       wrong on a phone was the viewport LOCK (the outer shell is pinned to the
-       screen height with overflow:hidden, and each lane scrolls in its own
-       nested region that touch couldn't reach — "it won't move down").
-       On phones we unlock the shell so the whole PAGE scrolls: lanes grow to
-       their full height (every card shown, no inner scroll), you swipe
-       sideways for more lanes and scroll the page down through the tall ones.
-       WIDER / OPENED-UP screens (unfolded foldable, tablet, desktop) are left
-       on the base layout: a STATIC viewport-locked board where each column
-       scrolls on its own when it has many items — so the breakpoint is 767px
-       (phones + folded panes), not 1024px.
-       overflow-x:auto + overflow-y:visible computes to auto/auto; with
-       height:auto that means horizontal swipe only and the page takes the
-       vertical scroll. !important + direct #view-pipeline targeting so it
-       holds regardless of source order or :has() support. */
+    /* ── Pipeline on PHONES — same behavior as desktop ────────────────────
+       The Pipeline screen is STATIC (locked to the viewport, no page scroll);
+       only the COLUMNS scroll, each on its own, when a column has more cards
+       than fit on screen. This is exactly the desktop flex-chain, re-forced
+       here so the mobile @media rules (bottom padding, overflow-x) can't knock
+       it loose, and pinned with 100dvh (not 100vh) so the board ends at the
+       visible viewport — above the Safari toolbar — instead of running under
+       it. Lanes stay SIDE BY SIDE (swipe sideways for more lanes); the fixed
+       left nav is untouched. */
     @media (max-width: 767px) {
-      .app-content:has(> #view-pipeline.active),
-      #view-pipeline.active,
+      .app-content:has(> #view-pipeline.active) {
+        height: 100dvh !important; min-height: 0 !important;
+        display: flex !important; flex-direction: column !important; overflow: hidden !important;
+      }
+      #view-pipeline.active {
+        flex: 1 1 auto !important; min-height: 0 !important; min-width: 0 !important;
+        display: flex !important; flex-direction: column !important; overflow: hidden !important;
+      }
       #view-pipeline.active > .container {
-        height: auto !important; min-height: 0 !important; max-width: 100% !important;
-        display: block !important; overflow: visible !important;
+        flex: 1 1 auto !important; min-height: 0 !important; min-width: 0 !important; max-width: 100% !important;
+        display: flex !important; flex-direction: column !important; overflow: hidden !important;
+        padding-bottom: 8px !important;   /* undo the mobile 40px so the board uses full height */
       }
       #view-pipeline .crm-board {
-        /* stays a horizontal flex row — lanes side by side, not stacked */
-        height: auto !important; min-height: 0 !important; max-height: none !important;
-        overflow-x: auto !important; overflow-y: visible !important;
-        align-items: flex-start !important;
+        flex: 1 1 auto !important; min-height: 0 !important; max-height: none !important;
+        overflow-x: auto !important; overflow-y: hidden !important;  /* board pinned; swipe sideways */
       }
       #view-pipeline .crm-column {
-        height: auto !important; min-height: 0 !important; max-height: none !important;
+        height: 100% !important; min-height: 0 !important; max-height: none !important;
       }
-      /* Lanes show every card — the page scrolls, not the lane. */
-      #view-pipeline .crm-col-body { overflow: visible !important; max-height: none !important; }
+      /* The column is the scroller — it scrolls only if its cards overflow. */
+      #view-pipeline .crm-col-body {
+        overflow-y: auto !important; max-height: none !important;
+        -webkit-overflow-scrolling: touch !important;
+      }
     }
     /* Dark/charcoal cards — sit "in front of" the watermark with a
        deep slate background, light text, and a soft outer shadow so
