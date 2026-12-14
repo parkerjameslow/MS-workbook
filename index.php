@@ -12149,6 +12149,29 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </div>
       </div>
 
+      <!-- ── Backorder short units — create a follow-up shipment ───────────── -->
+      <div class="rcv-card" id="rec-backorder-section" style="display:none;">
+        <div style="padding:12px 14px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:14px; font-weight:800; color:var(--text);">Backorder short units</span>
+          <span style="font-size:12px; color:var(--text-muted);">What didn't arrive — put it on a new shipment with its own ETA. This shipment stays in Receiving until the backorder arrives.</span>
+        </div>
+        <div style="padding:14px 16px;">
+          <div id="rec-backorder-existing" style="display:none; margin-bottom:12px;"></div>
+          <div id="rec-backorder-lines" style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px;"></div>
+          <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:flex-end;">
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--text);">Carrier
+              <input id="rec-bo-carrier" class="rcv-input" type="text" placeholder="DHL, UPS, FedEx…" style="width:150px;" /></label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--text);">Tracking #
+              <input id="rec-bo-tracking" class="rcv-input" type="text" placeholder="Tracking number" style="width:200px;" /></label>
+            <label style="display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--text);">New ETA
+              <input id="rec-bo-eta" class="rcv-input" type="date" style="width:170px;" /></label>
+            <button type="button" id="rec-bo-create-btn" onclick="_recCreateBackorderShipment()"
+              style="display:inline-flex; align-items:center; gap:7px; padding:9px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; border:1px solid var(--accent); background:var(--accent); color:#fff;">
+              + Create backorder shipment</button>
+          </div>
+        </div>
+      </div>
+
       <div>
         <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:5px;">General notes <span style="font-weight:400; text-transform:none; opacity:0.7;">(optional)</span></label>
         <textarea id="received-modal-notes" class="rcv-input" style="width:100%;min-height:76px; resize:vertical;" placeholder="Carrier damage to outer pallet, late delivery, etc."></textarea>
@@ -50891,6 +50914,30 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // QTY / Master Pack / Total Cartons already computed.
   function _buildReceiveAuditRows(s) {
     const rows = [];
+    // Backorder shipment: it only carries the short units from a prior receipt,
+    // so Receiving expects exactly those quantities (financials are zeroed — the
+    // sale/profit was already reconciled on the original shipment).
+    if (Array.isArray(s.backorderLines) && s.backorderLines.length) {
+      s.backorderLines.forEach(bl => {
+        if (!bl) return;
+        const key = `${bl.clientName}|${bl.workbookId}`;
+        const detail = workbookDetail[key] || {};
+        const qty = Number(bl.qty) || 0;
+        const inner = parseInt(detail.cartonInnerCount) || 0;
+        const outer = parseInt(detail.cartonOuterCount) || 0;
+        const masterPack = inner * outer;
+        const totalCartons = masterPack > 0 && qty > 0 ? Math.ceil(qty / masterPack) : 0;
+        const o = orderData[bl.orderId] || {};
+        rows.push({
+          key, clientName: bl.clientName, workbookId: bl.workbookId, orderId: bl.orderId,
+          orderName: (o.name || bl.orderName || `Order #${bl.orderId || ''}`),
+          product: bl.product || detail.product || `Workbook #${bl.workbookId}`,
+          qty, inner, outer, masterPack, totalCartons,
+          charged: 0, landed: 0, shipping: 0, profit: 0, isBackorder: true,
+        });
+      });
+      return rows;
+    }
     (s.entries || []).forEach(se => {
       if (!se || !se.orderId) return;
       const o = orderData[se.orderId];
@@ -50914,7 +50961,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const shipping = parseFloat(detail.pricingShippingCostUsd) || 0;
         const profit   = charged - landed;
         rows.push({
-          key, clientName: oe.clientName, workbookId: oe.workbookId,
+          key, clientName: oe.clientName, workbookId: oe.workbookId, orderId: se.orderId,
           orderName: o.name || `Order #${o.id || ''}`,
           product, qty, inner, outer, masterPack, totalCartons,
           charged, landed, shipping, profit,
@@ -51048,6 +51095,142 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       }
     }
     if (ackBtn) ackBtn.style.display = n > 0 ? 'inline-flex' : 'none';
+    try { _recRenderBackorder(); } catch (_) {}
+  }
+
+  // Short lines in the current receive grid (received < expected).
+  function _recShortLines() {
+    if (!_receivedModalCtx) return [];
+    const out = [];
+    (_receivedModalCtx.rows || []).forEach((r, idx) => {
+      const inp = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
+      const received = inp ? _recQtyNum(inp) : 0;
+      const expected = Number(r.qty) || 0;
+      const short = expected - received;
+      if (short > 0) out.push({ idx, short, expected, received, row: r });
+    });
+    return out;
+  }
+  // Show the backorder panel when there's a shortage (or a backorder already
+  // exists on this shipment); list the short lines + any created backorders.
+  function _recRenderBackorder() {
+    const sec = document.getElementById('rec-backorder-section');
+    if (!sec || !_receivedModalCtx) return;
+    const s = shipmentData[_receivedModalCtx.shipmentId] || {};
+    // Don't offer to backorder a backorder shipment itself.
+    if (Array.isArray(s.backorderLines) && s.backorderLines.length) { sec.style.display = 'none'; return; }
+    const esc = (str) => String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const shorts = _recShortLines();
+    const existing = (s.backorderShipmentIds || []).map(bid => shipmentData[bid]).filter(Boolean);
+    if (!shorts.length && !existing.length) { sec.style.display = 'none'; return; }
+    sec.style.display = '';
+    // Already-created backorders for this shipment.
+    const exHost = document.getElementById('rec-backorder-existing');
+    if (exHost) {
+      if (existing.length) {
+        exHost.style.display = '';
+        exHost.innerHTML = existing.map(b => {
+          const trk = [(b.carrier || '').toUpperCase(), b.trackingNumber || ''].filter(Boolean).join(' · ');
+          const eta = b.eta ? new Date(b.eta).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+          const units = (b.backorderLines || []).reduce((t, l) => t + (Number(l.qty) || 0), 0);
+          return `<div style="display:flex; align-items:center; gap:8px; padding:8px 11px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); font-size:12.5px;">
+            <span style="font-weight:800; color:var(--accent);">Backorder · Shipment #${esc(String(b.id))}</span>
+            <span style="color:var(--text-muted);">${esc(String(units))} units</span>
+            ${trk ? `<span style="color:var(--text-muted);">${esc(trk)}</span>` : ''}
+            <span style="margin-left:auto; color:var(--text);">ETA ${esc(eta)}</span>
+          </div>`;
+        }).join('');
+      } else { exHost.style.display = 'none'; exHost.innerHTML = ''; }
+    }
+    const linesHost = document.getElementById('rec-backorder-lines');
+    const createBtn = document.getElementById('rec-bo-create-btn');
+    if (linesHost) {
+      if (shorts.length) {
+        linesHost.innerHTML = shorts.map(sh => `<div style="display:flex; align-items:center; gap:10px; font-size:13px;">
+          <span style="width:9px; height:9px; border-radius:50%; background:#ef4444; flex:0 0 auto;"></span>
+          <span style="font-weight:700; color:var(--text);">${esc(sh.row.product)}</span>
+          <span style="color:var(--text-muted);">${esc(sh.row.clientName)}</span>
+          <span style="margin-left:auto; font-weight:800; color:#b91c1c;">${sh.short.toLocaleString('en-US')} short</span>
+        </div>`).join('');
+      } else {
+        linesHost.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted);">No short lines right now — enter a received qty below the expected to backorder the remainder.</div>';
+      }
+    }
+    if (createBtn) {
+      createBtn.disabled = !shorts.length;
+      createBtn.style.opacity = shorts.length ? '1' : '0.45';
+      createBtn.style.cursor = shorts.length ? 'pointer' : 'not-allowed';
+    }
+  }
+  // Create a follow-up shipment carrying the short units; leaves the current
+  // shipment flagged in Receiving (with the received qtys captured) until the
+  // backorder arrives and the operator completes the original.
+  function _recCreateBackorderShipment() {
+    if (!_receivedModalCtx) return;
+    const s = shipmentData[_receivedModalCtx.shipmentId];
+    if (!s) return;
+    const shorts = _recShortLines();
+    if (!shorts.length) { if (typeof _msToast === 'function') _msToast('No short lines to backorder — enter a received qty below the expected first.', 'warning'); return; }
+    const carrier  = (document.getElementById('rec-bo-carrier')  || {}).value || '';
+    const tracking = ((document.getElementById('rec-bo-tracking') || {}).value || '').trim();
+    const eta      = (document.getElementById('rec-bo-eta')       || {}).value || '';
+    if (!eta) { if (typeof _msToast === 'function') _msToast('Enter the new ETA for the backorder shipment.', 'warning'); try { document.getElementById('rec-bo-eta').focus(); } catch (_) {} return; }
+    if (!tracking) { if (typeof _msToast === 'function') _msToast('Enter the tracking number for the backorder shipment.', 'warning'); try { document.getElementById('rec-bo-tracking').focus(); } catch (_) {} return; }
+    // Backorder lines + the unique orders they belong to.
+    const backorderLines = shorts.map(sh => ({
+      orderId: sh.row.orderId, clientName: sh.row.clientName, workbookId: sh.row.workbookId,
+      product: sh.row.product, orderName: sh.row.orderName, qty: sh.short,
+    }));
+    const orderIds = Array.from(new Set(backorderLines.map(l => l.orderId).filter(v => v != null)));
+    const newId = _nextShipmentId++;
+    const nowIso = new Date().toISOString();
+    shipmentData[newId] = {
+      id: newId,
+      name: `${s.name || ('Shipment #' + s.id)} — Backorder`,
+      shippingMethod: s.shippingMethod || '',
+      containerType: s.containerType || '',
+      status: tracking ? 'in_transit' : 'planning',
+      dateCreated: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }),
+      etd: '', eta: eta,
+      entries: orderIds.map(oid => ({ orderId: oid })),
+      portShipDate: '', portArrivalDate: '', portLocation: '',
+      carrier: carrier,
+      trackingNumber: tracking,
+      trackings: (carrier && tracking) ? [{ carrier, number: tracking, addedAt: nowIso }] : (tracking ? [{ carrier: '', number: tracking, addedAt: nowIso }] : []),
+      splits: [],
+      backorderOf: s.id,
+      backorderLines: backorderLines,
+    };
+    // Capture the received qtys on the ORIGINAL so the discrepancy is recorded,
+    // and keep it in Receiving (flagged) — it is NOT completed yet.
+    const audit = [];
+    (_receivedModalCtx.rows || []).forEach((r, idx) => {
+      const qtyInp  = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
+      const noteInp = document.querySelector(`#received-audit-tbody input[data-received-note-idx="${idx}"]`);
+      const receivedQty = qtyInp ? _recQtyNum(qtyInp) : 0;
+      audit.push({
+        product: r.product, orderName: r.orderName, clientName: r.clientName, workbookId: r.workbookId,
+        expectedQty: r.qty, receivedQty, masterPack: r.masterPack, totalCartons: r.totalCartons,
+        notes: noteInp ? (noteInp.value || '').trim() : '',
+        charged: r.charged || 0, landed: r.landed || 0, shipping: r.shipping || 0, profit: r.profit || 0,
+        discrepancy: receivedQty !== r.qty,
+      });
+    });
+    s.receivedAudit = audit;
+    s.discrepancyFlagged = true;
+    s.discrepancyAt = nowIso;
+    s.backorderShipmentIds = (s.backorderShipmentIds || []).concat(newId);
+    if (typeof saveShipments === 'function') saveShipments();
+    const etaTxt = new Date(eta).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    if (typeof _msToast === 'function') _msToast(`Backorder Shipment #${newId} created · ETA ${etaTxt}. This shipment stays in Receiving until it arrives.`, 'success');
+    // Clear the inputs + refresh the panel so the new backorder shows.
+    ['rec-bo-carrier', 'rec-bo-tracking', 'rec-bo-eta'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    try { _recRenderBackorder(); } catch (_) {}
+    try { if (typeof rebuildShipmentsNav === 'function') rebuildShipmentsNav(); } catch (_) {}
+    try {
+      const rv = document.getElementById('view-receiving');
+      if (rv && rv.classList.contains('active') && typeof renderReceivingList === 'function') renderReceivingList();
+    } catch (_) {}
   }
 
   // Freight adjustment direction: 'cost' (adds, lowers profit) or 'credit'
