@@ -22845,24 +22845,83 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     else if (typeof _msToast === 'function') _msToast('Sent to Karen.', 'success');
     if (location.hash === '#/karen') renderKarenView();
   }
-  function resolveKarenItem(id){
+  // In-app confirm dialog — a centered, app-styled modal (reuses the
+  // .modal-overlay / .modal / .btn system) in place of the browser's
+  // native confirm(), which the browser pins to the top of the window
+  // and styles itself. Returns a Promise<boolean>. Esc / overlay click /
+  // Cancel resolve false; Enter / OK resolve true.
+  function uiConfirm(message, opts){
+    opts = opts || {};
+    return new Promise(resolve => {
+      let ov = document.getElementById('ui-confirm-modal');
+      if (!ov){
+        ov = document.createElement('div');
+        ov.id = 'ui-confirm-modal';
+        ov.className = 'modal-overlay';
+        ov.innerHTML = `<div class="modal" style="max-width:420px; width:92%;">
+          <div class="modal-title" id="ui-confirm-title">Confirm</div>
+          <div id="ui-confirm-msg" style="font-size:13.5px; color:var(--text); line-height:1.55; white-space:pre-wrap;"></div>
+          <div class="modal-actions" style="margin-top:18px; gap:10px; justify-content:flex-end;">
+            <button type="button" class="btn btn-ghost" id="ui-confirm-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="ui-confirm-ok">OK</button>
+          </div>
+        </div>`;
+        document.body.appendChild(ov);
+      }
+      const titleEl = ov.querySelector('#ui-confirm-title');
+      const msgEl   = ov.querySelector('#ui-confirm-msg');
+      const okBtn   = ov.querySelector('#ui-confirm-ok');
+      const cnBtn   = ov.querySelector('#ui-confirm-cancel');
+      titleEl.textContent = opts.title || 'Confirm';
+      msgEl.textContent   = message || 'Are you sure?';
+      okBtn.textContent   = opts.okText || 'OK';
+      cnBtn.textContent   = opts.cancelText || 'Cancel';
+      okBtn.className = 'btn ' + (opts.danger ? 'btn-danger' : 'btn-primary');
+
+      let done = false;
+      const cleanup = (val) => {
+        if (done) return; done = true;
+        ov.classList.remove('open');
+        okBtn.removeEventListener('click', onOk);
+        cnBtn.removeEventListener('click', onCancel);
+        ov.removeEventListener('mousedown', onOverlay);
+        document.removeEventListener('keydown', onKey, true);
+        resolve(val);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onOverlay = (e) => { if (e.target === ov) cleanup(false); };
+      const onKey = (e) => {
+        if (e.key === 'Escape'){ e.preventDefault(); cleanup(false); }
+        else if (e.key === 'Enter'){ e.preventDefault(); cleanup(true); }
+      };
+      okBtn.addEventListener('click', onOk);
+      cnBtn.addEventListener('click', onCancel);
+      ov.addEventListener('mousedown', onOverlay);
+      document.addEventListener('keydown', onKey, true);
+      ov.classList.add('open');
+      setTimeout(() => { try { okBtn.focus(); } catch(_){} }, 30);
+    });
+  }
+
+  async function resolveKarenItem(id){
     const it = _karenQueue.find(x => x.id === id);
     if (!it) return;
     // Confirm when RESOLVING (marking done). Reopening is harmless, so it
     // skips the prompt.
     if (!it.done){
       const label = (it.title || 'this item').toString();
-      if (!confirm(`Mark "${label}" as resolved?`)) return;
+      if (!await uiConfirm(`Mark "${label}" as resolved?`, { title: 'Resolve item', okText: 'Resolve' })) return;
     }
     it.done = !it.done;
     if (it.done){ it.doneAt = _karenNowIso(); it.doneBy = _karenUser(); } else { delete it.doneAt; delete it.doneBy; }
     _saveKarenQueue();
     renderKarenView();
   }
-  function deleteKarenItem(id){
+  async function deleteKarenItem(id){
     const it = _karenQueue.find(x => x.id === id);
     const label = (it && it.title) ? `"${it.title}"` : 'this item';
-    if (!confirm(`Remove ${label} from Karen's list? This can't be undone.`)) return;
+    if (!await uiConfirm(`Remove ${label} from Karen's list? This can't be undone.`, { title: 'Remove item', okText: 'Remove', danger: true })) return;
     _karenQueue = _karenQueue.filter(x => x.id !== id);
     _saveKarenQueue();
     renderKarenView();
