@@ -8956,7 +8956,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        here. Badge = open item count. -->
   <div style="padding: 0 10px 8px;">
     <a id="nav-karen-link" href="#/karen" onclick="event.preventDefault(); location.hash='#/karen'" class="nav-flat-link" style="font-size:12px; font-weight:700; padding:8px 12px; display:flex; align-items:center; gap:8px;">
-      <span>Karen</span>
+      <span>Karen Chat</span>
       <span id="nav-karen-badge" title="Open items for Karen" style="display:none; margin-left:auto; min-width:18px; text-align:center; font-size:11px; font-weight:800; background:#ef4444; color:#fff; padding:1px 7px; border-radius:999px;"></span>
     </a>
   </div>
@@ -23131,7 +23131,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     </div>`;
   }
   async function renderKarenView(){
-    const titleEl = document.getElementById('header-title'); if (titleEl) titleEl.textContent = 'Karen';
+    const titleEl = document.getElementById('header-title'); if (titleEl) titleEl.textContent = 'Karen Chat';
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(a => a.classList.remove('active'));
     document.querySelectorAll('.nav-flat-link').forEach(a => a.classList.remove('active'));
     const link = document.getElementById('nav-karen-link'); if (link) link.classList.add('active');
