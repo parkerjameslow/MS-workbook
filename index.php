@@ -49083,40 +49083,20 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     modal.className = 'modal-overlay';
     modal.style.cssText = 'display:flex;';
     modal.innerHTML = `
-      <div class="modal" style="max-width:560px; width:100%;">
+      <div class="modal" style="max-width:460px; width:100%;">
         <div style="display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:6px;">
           <h3 style="margin:0; font-size:18px; font-weight:700;">Duplicate Order</h3>
           <button onclick="closeDuplicateOrderModal()" style="background:none;border:none;font-size:22px;line-height:1;cursor:pointer;color:var(--text-muted);padding:0;margin:-2px -2px 0 0;">&times;</button>
         </div>
         <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:16px;">
-          Re-run <strong style="color:var(--text);">${esc(o.name)}</strong> for <strong style="color:var(--text);">${esc(o.clientName)}</strong>. Full workbook detail is copied; the new order starts clean in the Orders queue. The original is never touched.
+          Duplicating for <strong style="color:var(--text);">${esc(o.clientName)}</strong>. Give the copy a new name.
         </div>
         <div class="modal-body" style="display:flex;flex-direction:column;gap:16px;">
           <div id="dup-order-error" style="display:none;background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.35);color:#fb7185;border-radius:8px;padding:8px 12px;font-size:13px;"></div>
           <div>
             <label style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:5px;">New order name</label>
-            <input id="dup-order-name" type="text" class="form-input" style="width:100%;" value="${esc(_dupOrderSuggestName(o))}" autocomplete="off" />
-            <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Suggested from the client + this month. Edit as you like.</div>
-          </div>
-          <div>
-            <div style="display:flex; align-items:baseline; justify-content:space-between; margin-bottom:6px;">
-              <label style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Workbooks to copy</label>
-              <span id="dup-order-wb-summary" style="font-size:11px; color:var(--text-muted);"></span>
-            </div>
-            <div id="dup-order-wb-list" style="display:flex; flex-direction:column; gap:7px; max-height:230px; overflow-y:auto;"></div>
-          </div>
-          <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; flex-direction:column; gap:9px;">
-            <label style="display:flex; align-items:center; gap:9px; font-size:13px; color:var(--text); cursor:pointer;">
-              <input type="checkbox" id="dup-order-carry-po" checked style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;margin:0;">
-              Carry over PO number ${o.poNumber ? `<span style="color:var(--text-muted);">(${esc(o.poNumber)})</span>` : '<span style="color:var(--text-muted);">(none set)</span>'}
-            </label>
-            <label style="display:flex; align-items:center; gap:9px; font-size:13px; color:var(--text); cursor:pointer;">
-              <input type="checkbox" id="dup-order-carry-notes" checked style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;margin:0;">
-              Carry over order notes ${o.notes ? '' : '<span style="color:var(--text-muted);">(none set)</span>'}
-            </label>
-            <div style="font-size:11px; color:var(--text-muted); line-height:1.5; margin-top:2px;">
-              Deposit stays at <strong>${(typeof o.depositPct === 'number') ? o.depositPct : 50}%</strong>. Review sign-offs, production/shipment status, client approval and invoice # all reset.
-            </div>
+            <input id="dup-order-name" type="text" class="form-input" style="width:100%;" value="${esc(_dupOrderSuggestName(o))}" autocomplete="off"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();confirmDuplicateOrderModal();}" />
           </div>
           <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:2px;">
             <button class="btn btn-ghost" onclick="closeDuplicateOrderModal()">Cancel</button>
@@ -49125,7 +49105,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
       </div>`;
     document.body.appendChild(modal);
-    _renderDupOrderModalBody();
     setTimeout(() => { const n = document.getElementById('dup-order-name'); if (n) { n.focus(); n.select(); } }, 50);
   }
 
@@ -49187,8 +49166,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const errEl = document.getElementById('dup-order-error');
     const nameEl = document.getElementById('dup-order-name');
     const newName = (nameEl && nameEl.value.trim()) || _dupOrderSuggestName(o);
-    const carryPo    = !!(document.getElementById('dup-order-carry-po') || {}).checked;
-    const carryNotes = !!(document.getElementById('dup-order-carry-notes') || {}).checked;
+    // The PO/notes toggles were removed from the trimmed modal — default to
+    // carrying both over (a re-order copies everything but the name).
+    const poEl    = document.getElementById('dup-order-carry-po');
+    const notesEl = document.getElementById('dup-order-carry-notes');
+    const carryPo    = poEl ? !!poEl.checked : true;
+    const carryNotes = notesEl ? !!notesEl.checked : true;
     const entries = (o.entries || []).filter(e => e && e.workbookId != null && !ctx.removed.has(String(e.workbookId)));
     if (!entries.length) {
       if (errEl) { errEl.textContent = 'Keep at least one workbook in the copy.'; errEl.style.display = 'block'; }
