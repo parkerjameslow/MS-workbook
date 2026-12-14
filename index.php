@@ -7647,6 +7647,35 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     body.pl-board-active #view-pipeline .crm-col-body {
       overflow-y: auto; max-height: none; -webkit-overflow-scrolling: touch;
     }
+
+    /* ── Mobile / tablet: ENDLESS page-scroll pipeline ──────────────────
+       On touch widths the board is NOT viewport-locked. Lanes stay side by
+       side (swipe horizontally for more), but each column grows to its own
+       content height and the whole PAGE scrolls vertically — an endless view,
+       no internal per-column scroll, no height cap, no grey gap at the bottom.
+       Supersedes the static lock above; desktop (>1024px) keeps the lock. */
+    @media (max-width: 1024px) {
+      body.pl-board-active .app-content {
+        height: auto; min-height: 100dvh;
+        overflow-x: hidden; overflow-y: visible;   /* page scrolls down */
+      }
+      body.pl-board-active #view-pipeline.active { overflow: visible; min-height: 0; }
+      body.pl-board-active #view-pipeline.active > .container {
+        overflow: visible;
+        padding-bottom: 24px !important;            /* breathing room at the end */
+      }
+      body.pl-board-active #view-pipeline .crm-board {
+        flex: 0 0 auto;                             /* content height, don't fill */
+        overflow-x: auto; overflow-y: visible;
+        align-items: flex-start;                    /* each lane its own height */
+      }
+      body.pl-board-active #view-pipeline .crm-column {
+        height: auto; min-height: 0; max-height: none;
+      }
+      body.pl-board-active #view-pipeline .crm-col-body {
+        overflow-y: visible; max-height: none;      /* no inner scroll — page scrolls */
+      }
+    }
     /* Dark/charcoal cards — sit "in front of" the watermark with a
        deep slate background, light text, and a soft outer shadow so
        they feel floating rather than docked. */
