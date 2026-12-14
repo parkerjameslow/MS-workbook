@@ -13965,6 +13965,20 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   </div>
 </div>
 
+<!-- ── Standalone card Tasks modal (order / shipment detail header) ─────── -->
+<div class="modal-overlay" id="card-tasks-modal" onclick="if(event.target===this)closeCardTasksModal()" style="z-index:1260;">
+  <div class="modal" style="max-width:620px; width:94vw; max-height:90vh; display:flex; flex-direction:column; padding:0;">
+    <div style="display:flex; align-items:center; gap:10px; padding:16px 22px; border-bottom:1px solid var(--border);">
+      <h3 id="card-tasks-title" style="margin:0; font-size:16px; flex:1;">Tasks</h3>
+      <button onclick="closeCardTasksModal()" class="btn btn-ghost" style="font-size:20px; line-height:1; padding:4px 10px;">&times;</button>
+    </div>
+    <div id="card-tasks-body" style="padding:14px 22px; overflow-y:auto;"></div>
+    <div style="padding:12px 22px; border-top:1px solid var(--border); display:flex; justify-content:flex-end;">
+      <button onclick="closeCardTasksModal()" class="btn btn-primary">Done</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── Pipeline card detail modal ─────────────────────────────────────── -->
 <div class="modal-overlay" id="pl-card-modal" onclick="if(event.target===this)closePipelineCardModal()" style="z-index:1250;">
   <div class="modal plcm-modal" style="max-width:1120px; width:96vw; overflow:hidden; max-height:92vh; padding:0;">
@@ -48219,7 +48233,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // In Transit requires an ETD — red-flag it if missing so Karen fills it in.
     if (typeof _shipFlagEtdRequired === 'function') _shipFlagEtdRequired(s.status === 'in_transit' && !s.etd);
     const shDoneEl = document.getElementById('ship-detail-done-toggle');
-    if (shDoneEl) shDoneEl.innerHTML = (typeof _doneDetailToggleHtml === 'function') ? _doneDetailToggleHtml('shipment', String(_currentShipmentId)) : '';
+    if (shDoneEl) {
+      shDoneEl.innerHTML = (typeof _cardTasksBtnHtml === 'function') ? _cardTasksBtnHtml('shipment', String(_currentShipmentId)) : '';
+      try { Promise.all([_ensurePlMetaLoaded(), _ensurePipeTasksLoaded()]).then(() => _refreshEntityTasksBtn('shipment:' + _currentShipmentId)); } catch (_) {}
+    }
 
     // Shipping method + port-date wiring
     const methodEl = document.getElementById('ship-detail-method');
@@ -57549,6 +57566,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function _afterCardTaskChange(cid) {
     try { if (location.hash === '#/pipeline') renderPipelineBoard(); } catch (_) {}
     try { if (_plModalId === cid) _renderPlModalTasks(); } catch (_) {}
+    try { if (_cardTasksModalCtx && _cardTasksModalCtx.cid === cid) _renderCardTasksModal(); } catch (_) {}
+    try { if (typeof _refreshEntityTasksBtn === 'function') _refreshEntityTasksBtn(cid); } catch (_) {}
   }
   // Card badge — "<done> of <total>" for the card's current column. Hidden when
   // the column has no tasks configured (and the card has no ad-hoc there).
@@ -59032,19 +59051,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // that has tasks (or that this card has ad-hoc tasks in), plus always the
   // current column; the current column is highlighted. Check any task; add an
   // ad-hoc task to the current column.
-  function _renderPlModalTasks() {
-    const host = document.getElementById('pl-modal-tasks');
-    if (!host) return;
-    const cid = _plModalId;
-    const c = cid ? _plLastCards[cid] : null;
-    if (!cid || !c) { host.innerHTML = ''; return; }
-    const curStage = c.stage;
+  // Shared checklist markup for both the pipeline card modal and the standalone
+  // "Tasks" modal (order/shipment detail). inputId keeps the two add-boxes from
+  // colliding in the DOM.
+  function _tasksChecklistHtml(cid, curStage, inputId) {
     const esc = s => _plEsc(s);
     const cidJs = _plEsc(String(cid)).replace(/'/g, "\\'");
     const m = _plMeta[cid] || {};
     const adhocCols = new Set((Array.isArray(m.adhoc) ? m.adhoc : []).map(t => t && t.col).filter(Boolean));
     const cols = PIPELINE_COLUMNS.filter(col => _colTemplateTasks(col.id).length || adhocCols.has(col.id) || col.id === curStage);
-    let html = '<div class="plcm-section-lbl">Tasks</div>';
+    let html = '';
     cols.forEach(col => {
       const list = _cardTasksForStage(cid, col.id);
       const isCur = col.id === curStage;
@@ -59070,19 +59086,81 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     });
     const curLbl = (PIPELINE_COLUMNS.find(x => x.id === curStage) || {}).label || curStage;
     html += `<div class="pltk-add">
-      <input type="text" id="pltk-add-input" placeholder="Add a task to ${esc(curLbl)}…" autocomplete="off"
-             onkeydown="if(event.key==='Enter'){event.preventDefault(); _addAdhocFromInput('${cidJs}','${_plEsc(curStage)}');}">
-      <button type="button" onclick="_addAdhocFromInput('${cidJs}','${_plEsc(curStage)}')">Add task</button>
+      <input type="text" id="${inputId}" placeholder="Add a task to ${esc(curLbl)}…" autocomplete="off"
+             onkeydown="if(event.key==='Enter'){event.preventDefault(); _addAdhocFromInput('${cidJs}','${_plEsc(curStage)}','${inputId}');}">
+      <button type="button" onclick="_addAdhocFromInput('${cidJs}','${_plEsc(curStage)}','${inputId}')">Add task</button>
     </div>`;
-    host.innerHTML = html;
+    return html;
   }
-  function _addAdhocFromInput(cid, colId) {
-    const inp = document.getElementById('pltk-add-input');
+  function _renderPlModalTasks() {
+    const host = document.getElementById('pl-modal-tasks');
+    if (!host) return;
+    const cid = _plModalId;
+    const c = cid ? _plLastCards[cid] : null;
+    if (!cid || !c) { host.innerHTML = ''; return; }
+    host.innerHTML = '<div class="plcm-section-lbl">Tasks</div>' + _tasksChecklistHtml(cid, c.stage, 'pltk-add-input');
+  }
+  function _addAdhocFromInput(cid, colId, inputId) {
+    const inp = document.getElementById(inputId || 'pltk-add-input');
     if (!inp) return;
     const v = inp.value;
     inp.value = '';
     _addAdhocCardTask(cid, colId, v);
-    try { const i2 = document.getElementById('pltk-add-input'); if (i2) i2.focus(); } catch (_) {}
+    try { const i2 = document.getElementById(inputId || 'pltk-add-input'); if (i2) i2.focus(); } catch (_) {}
+  }
+
+  // ── Standalone "Tasks" modal (order / shipment detail header button) ───────
+  let _cardTasksModalCtx = null;
+  function _entityCardStage(kind, id) {
+    if (kind === 'order') {
+      const o = orderData[id]; if (!o) return 'orders';
+      return _orderIsInFulfillment(o) ? 'production' : (_orderIsInOrdersQueue(o) ? 'orders' : 'orders');
+    }
+    const s = shipmentData[id];
+    return (s && (s.status === 'delivered' || s.status === 'received')) ? 'receiving' : 'shipments';
+  }
+  function _cardTasksBtnHtml(kind, id, big) {
+    const cid = (kind === 'order') ? ('order:' + id) : ('shipment:' + id);
+    const cnt = _cardTaskCounts(cid, _entityCardStage(kind, id));
+    const badge = cnt.total ? `<span class="pl-task-dot" style="margin-left:2px;"></span>${cnt.done} of ${cnt.total}` : '';
+    const icon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>';
+    return `<button type="button" class="sc2-btn${big ? ' sc2-btn-lg' : ''}" onclick="event.stopPropagation(); openCardTasksModal('${kind}','${_plEsc(String(id))}')" title="View and check off this card's tasks">${icon}Tasks${badge ? ' · ' + badge : ''}</button>`;
+  }
+  function openCardTasksModal(kind, id) {
+    const cid = (kind === 'order') ? ('order:' + id) : ('shipment:' + id);
+    _cardTasksModalCtx = { kind, id, cid };
+    const open = () => {
+      _renderCardTasksModal();
+      const m = document.getElementById('card-tasks-modal'); if (m) m.classList.add('open');
+    };
+    if (typeof _ensurePipeTasksLoaded === 'function' && !_pipeTasksLoaded) { _ensurePipeTasksLoaded().then(open).catch(open); }
+    else open();
+  }
+  function _renderCardTasksModal() {
+    const host = document.getElementById('card-tasks-body');
+    if (!host || !_cardTasksModalCtx) return;
+    const { kind, id, cid } = _cardTasksModalCtx;
+    const stage = _entityCardStage(kind, id);
+    let name = '';
+    if (kind === 'order') { const o = orderData[id]; name = (o && (typeof _orderDisplayName === 'function' ? _orderDisplayName(o) : (o.name || ''))) || ('Order #' + id); }
+    else { const s = shipmentData[id]; name = (s && s.name) || ('Shipment #' + id); }
+    const t = document.getElementById('card-tasks-title'); if (t) t.textContent = 'Tasks — ' + name;
+    host.innerHTML = _tasksChecklistHtml(cid, stage, 'card-tasks-add-input');
+  }
+  function closeCardTasksModal() {
+    const m = document.getElementById('card-tasks-modal'); if (m) m.classList.remove('open');
+    _cardTasksModalCtx = null;
+  }
+  // Keep the detail-header "Tasks · X of N" badge in sync after a toggle.
+  function _refreshEntityTasksBtn(cid) {
+    if (!cid) return;
+    if (cid.indexOf('order:') === 0) {
+      const el = document.getElementById('order-detail-done-toggle');
+      if (el && el.innerHTML) el.innerHTML = _cardTasksBtnHtml('order', cid.slice(6));
+    } else if (cid.indexOf('shipment:') === 0) {
+      const el = document.getElementById('ship-detail-done-toggle');
+      if (el && el.innerHTML) el.innerHTML = _cardTasksBtnHtml('shipment', cid.slice(9));
+    }
   }
 
   function openPipelineCardModal(id) {
@@ -62007,7 +62085,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
 
     const odDoneEl = document.getElementById('order-detail-done-toggle');
-    if (odDoneEl) odDoneEl.innerHTML = (typeof _doneDetailToggleHtml === 'function') ? _doneDetailToggleHtml('order', String(o.id)) : '';
+    if (odDoneEl) {
+      odDoneEl.innerHTML = (typeof _cardTasksBtnHtml === 'function') ? _cardTasksBtnHtml('order', String(o.id)) : '';
+      try { Promise.all([_ensurePlMetaLoaded(), _ensurePipeTasksLoaded()]).then(() => _refreshEntityTasksBtn('order:' + o.id)); } catch (_) {}
+    }
 
     document.getElementById('order-detail-client-name').textContent = o.clientName;
     try {
