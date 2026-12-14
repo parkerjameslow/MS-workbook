@@ -47868,6 +47868,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function renderShipmentsContent() {
     const el = document.getElementById('shipment-list-content');
     if (!el) return;
+    // Load task templates once so each card's "Tasks · X of N" badge is accurate.
+    if (typeof _ensurePipeTasksLoaded === 'function' && !_pipeTasksLoaded) { try { _ensurePipeTasksLoaded().then(() => { try { renderShipmentsContent(); } catch (_) {} }); } catch (_) {} }
 
     // Dates drive the flow: catch up any shipment whose ETD/arrival
     // has passed since it was last looked at (time moving forward, not
@@ -48026,8 +48028,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const subLine = `${_subEta ? `ETA ${_subEta} · ` : ''}${wbCount} order${wbCount !== 1 ? 's' : ''}`;
 
       // Actions
-      const _done = (typeof _entityIsDone === 'function') ? _entityIsDone('shipment', String(id)) : false;
-      const markDoneBtn = `<button type="button" class="sc2-btn${_done ? ' is-done' : ''}" onclick="event.stopPropagation(); _toggleEntityDone('shipment','${id}')" title="${_done ? 'Marked done — click to undo' : 'Mark this shipment done'}">${checkIcon}${_done ? 'Done' : 'Mark done'}</button>`;
+      const markDoneBtn = (typeof _cardTasksBtnHtml === 'function') ? _cardTasksBtnHtml('shipment', String(id)) : '';
       const moveBtns = orderEntries.map(e => {
         const order = orderData[e.orderId];
         if (!order) return '';
