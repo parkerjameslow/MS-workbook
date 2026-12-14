@@ -22848,12 +22848,21 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   function resolveKarenItem(id){
     const it = _karenQueue.find(x => x.id === id);
     if (!it) return;
+    // Confirm when RESOLVING (marking done). Reopening is harmless, so it
+    // skips the prompt.
+    if (!it.done){
+      const label = (it.title || 'this item').toString();
+      if (!confirm(`Mark "${label}" as resolved?`)) return;
+    }
     it.done = !it.done;
     if (it.done){ it.doneAt = _karenNowIso(); it.doneBy = _karenUser(); } else { delete it.doneAt; delete it.doneBy; }
     _saveKarenQueue();
     renderKarenView();
   }
   function deleteKarenItem(id){
+    const it = _karenQueue.find(x => x.id === id);
+    const label = (it && it.title) ? `"${it.title}"` : 'this item';
+    if (!confirm(`Remove ${label} from Karen's list? This can't be undone.`)) return;
     _karenQueue = _karenQueue.filter(x => x.id !== id);
     _saveKarenQueue();
     renderKarenView();
