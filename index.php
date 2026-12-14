@@ -57996,15 +57996,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   let _entityMoveCtx = null;
   function openEntityStageMoveModal(kind, id, from) {
     const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    let curStage, name, clickableIds, sub;
+    let curStage, name, clickableIds, sub, _orderReviewReady = true;
     if (kind === 'order') {
       const o = orderData[id]; if (!o) { showToast('Order not found.', 'warn'); return; }
       curStage = _orderIsInFulfillment(o) ? 'production' : (_orderIsInOrdersQueue(o) ? 'orders' : 'shipments');
       name = (typeof _orderDisplayName === 'function') ? _orderDisplayName(o) : (o.name || ('Order #' + id));
       // An order can go anywhere except itself and Receiving (shipment-only).
       // Early pipeline stages dissolve the order back to that stage (confirmed).
-      clickableIds = new Set(PIPELINE_COLUMNS.map(c => c.id).filter(cid => cid !== curStage && cid !== 'receiving'));
-      sub = 'Move this order through the flow — Pre-Production / In Production switch it directly, Shipments opens the shipment picker, and an earlier stage sends its workbooks back for changes.';
+      // In Production is GATED on both Karen + Jackson reviewing first.
+      _orderReviewReady = !!(o.reviewKaren && o.reviewJackson);
+      clickableIds = new Set(PIPELINE_COLUMNS.map(c => c.id).filter(cid =>
+        cid !== curStage && cid !== 'receiving' && !(cid === 'production' && !_orderReviewReady)));
+      sub = 'Move this order through the flow — Pre-Production / In Production switch it directly, Shipments opens the shipment picker, and an earlier stage sends its workbooks back for changes.'
+        + (!_orderReviewReady ? ' In Production is locked until Karen and Jackson both review.' : '');
     } else {
       const s = shipmentData[id]; if (!s) { showToast('Shipment not found.', 'warn'); return; }
       curStage = (s.status === 'delivered' || s.status === 'received') ? 'receiving' : 'shipments';
@@ -58022,7 +58026,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       body.innerHTML = PIPELINE_COLUMNS.map(col => {
         const isCur = col.id === curStage;
         const clickable = clickableIds.has(col.id);
-        const note = isCur ? 'Current' : (clickable && !PIPELINE_FLAG_STAGES.has(col.id) ? 'Starts a step' : '');
+        const note = isCur ? 'Current'
+          : (col.id === 'production' && !_orderReviewReady) ? 'Needs review'
+          : (clickable && !PIPELINE_FLAG_STAGES.has(col.id) ? 'Starts a step' : '');
         const dot = `<span style="width:10px;height:10px;border-radius:50%;background:${col.fg};flex-shrink:0;"></span>`;
         const right = note ? `<span style="margin-left:auto;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);">${esc(note)}</span>` : '';
         const base = 'display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;font-family:inherit;font-size:13px;font-weight:600;box-sizing:border-box;';
@@ -58276,6 +58282,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const from = _orderIsInFulfillment(o) ? 'production' : (_orderIsInOrdersQueue(o) ? 'orders' : null);
     if (from === targetCol) return;
     if (targetCol === 'production') {
+      // Review gate: both Karen AND Jackson must sign off before an order can
+      // move into In Production (applies to the Move… modal AND board drag).
+      if (!(o.reviewKaren && o.reviewJackson)) {
+        showToast('Karen and Jackson must both check their review boxes before this order can move to In Production.', 'warn');
+        return;
+      }
       const stamp = new Date().toISOString();
       o.notifiedAt = o.notifiedAt || stamp;
       o.movedToProductionAt = stamp;
