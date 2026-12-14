@@ -9435,8 +9435,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         title="Make your changes first, then send the revised quote back to the client for approval">
         <span>Send Back for Approval</span>
       </button>
-      <button id="btn-send-karen" onclick="sendWorkbookToKaren(currentClient, currentWorkbookId)" class="wb-watchers-btn" title="Send this workbook to Karen's queue">
-        <span>Send to Karen</span>
+      <button id="btn-send-karen" onclick="openWorkbookChat(currentClient, currentWorkbookId)" class="wb-watchers-btn" title="Open this workbook's chat with Karen">
+        <span>Chat</span>
       </button>
       <button id="btn-watchers" onclick="openWatchersModal()" class="wb-watchers-btn" title="Manage milestone watchers">
         <span>Watchers</span>
@@ -23144,6 +23144,128 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     if (input) input.value = '';
     await _saveKarenQueue();
     renderKarenView();
+  }
+  // ── Per-workbook Chat (the workbook status-bar "Chat" button) ──────────────
+  // One persistent Karen-queue item per workbook (keyed by chatKey) holds the
+  // whole back-and-forth. The thread is ALWAYS attached to the workbook (it
+  // persists in ms_karen_queue), and the item shows in Karen Chat until it's
+  // marked resolved. Adding a message to a resolved thread reopens it.
+  let _wbChatCtx = null;
+  function _karenWbChatKey(client, wbId){ return 'wb:' + String(client) + '|' + String(wbId); }
+  function _karenWbChatHref(client, wbId){ return `#/client/${encodeURIComponent(client)}/workbook/${wbId}`; }
+  function _karenWbChatItem(client, wbId){
+    const key = _karenWbChatKey(client, wbId);
+    const href = _karenWbChatHref(client, wbId);
+    // Match by chatKey first; fall back to href so threads started via the old
+    // "Send to Karen" (which only set href) get picked up + backfilled.
+    let it = _karenQueue.find(x => x && x.chatKey === key);
+    if (!it) it = _karenQueue.find(x => x && !x.chatKey && x.kind === 'workbook' && x.href === href);
+    if (it && !it.chatKey) it.chatKey = key;
+    return it || null;
+  }
+  async function openWorkbookChat(client, workbookId){
+    if (!client || workbookId == null){ if (typeof showToast==='function') showToast('Open a workbook first.', 'warning'); return; }
+    await _ensureKarenQueueLoaded();
+    const items = (typeof clientData === 'object' && clientData[client]) ? clientData[client] : [];
+    const wb = items.find(i => String(i.id) === String(workbookId));
+    const product = wb ? (wb.product || 'Workbook') : 'Workbook';
+    _wbChatCtx = { client, workbookId, product, href: _karenWbChatHref(client, workbookId), key: _karenWbChatKey(client, workbookId) };
+    _ensureWbChatModal();
+    _renderWbChat();
+    const m = document.getElementById('wb-chat-modal'); if (m) m.classList.add('open');
+    setTimeout(()=>{ const i = document.getElementById('wb-chat-input'); if (i) try{ i.focus(); }catch(_){} }, 60);
+  }
+  function closeWorkbookChat(){ const m = document.getElementById('wb-chat-modal'); if (m) m.classList.remove('open'); _wbChatCtx = null; }
+  function _ensureWbChatModal(){
+    if (document.getElementById('wb-chat-modal')) return;
+    const ov = document.createElement('div');
+    ov.id = 'wb-chat-modal';
+    ov.className = 'modal-overlay';
+    ov.setAttribute('onclick', 'if(event.target===this)closeWorkbookChat()');
+    ov.style.zIndex = '1260';
+    ov.innerHTML = `<div class="modal" style="max-width:560px; width:94%; max-height:86vh; display:flex; flex-direction:column; padding:0;">
+      <div style="display:flex; align-items:flex-start; gap:10px; padding:16px 20px; border-bottom:1px solid var(--border);">
+        <div style="flex:1 1 auto; min-width:0;">
+          <div style="font-size:17px; font-weight:800; color:var(--text);">Chat</div>
+          <div id="wb-chat-sub" style="font-size:12px; color:var(--text-muted); margin-top:2px;"></div>
+        </div>
+        <button type="button" id="wb-chat-resolve" onclick="toggleWbChatResolved()" class="sc2-btn" style="white-space:nowrap;"></button>
+        <button type="button" onclick="closeWorkbookChat()" class="btn btn-ghost" style="font-size:20px; line-height:1; padding:2px 10px;">&times;</button>
+      </div>
+      <div style="padding:12px 20px; border-bottom:1px solid var(--border); display:flex; gap:8px; align-items:flex-start;">
+        <textarea id="wb-chat-input" rows="2" placeholder="Write a message to Karen…" autocomplete="off"
+          onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();sendWbChatMessage();}"
+          style="flex:1 1 auto; min-width:0; border:1px solid var(--border); border-radius:8px; padding:9px 11px; font-size:13px; font-family:inherit; resize:vertical; box-sizing:border-box; background:var(--surface); color:var(--text);"></textarea>
+        <button type="button" onclick="sendWbChatMessage()" class="btn btn-primary" style="white-space:nowrap;">Send</button>
+      </div>
+      <div id="wb-chat-thread" style="padding:12px 20px; overflow-y:auto; flex:1 1 auto;"></div>
+    </div>`;
+    document.body.appendChild(ov);
+  }
+  function _renderWbChat(){
+    if (!_wbChatCtx) return;
+    const sub = document.getElementById('wb-chat-sub');
+    if (sub) sub.innerHTML = _karenEsc(_wbChatCtx.product) + ` <span style="color:var(--text-muted);">· ${_karenEsc(_wbChatCtx.client)}</span>`;
+    const it = _karenWbChatItem(_wbChatCtx.client, _wbChatCtx.workbookId);
+    // Resolve toggle reflects the item's state (hidden when no thread yet).
+    const rb = document.getElementById('wb-chat-resolve');
+    if (rb){
+      if (!it){ rb.style.display = 'none'; }
+      else { rb.style.display = ''; rb.textContent = it.done ? '↩ Reopen' : '✓ Resolve'; rb.title = it.done ? 'Resolved — reopen this chat' : 'Mark this chat resolved (removes it from Karen Chat)'; }
+    }
+    const host = document.getElementById('wb-chat-thread');
+    if (!host) return;
+    const msgs = it ? _karenThreadFor(it).slice().sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))) : [];
+    if (!msgs.length){ host.innerHTML = `<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:26px 10px;">No messages yet. Write the first one above — it'll show in Karen Chat until it's resolved.</div>`; return; }
+    host.innerHTML = msgs.map(m => {
+      const who = m.by || 'Someone';
+      const color = (typeof _plCommentColor==='function') ? _plCommentColor(who) : '#4b5563';
+      const rel = (typeof _crmRelTime==='function') ? _crmRelTime(m.at) : '';
+      const abs = m.at ? new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
+      return `<div class="sn-note" style="margin-bottom:12px;">
+        <span class="pl-comment-avatar" style="background:${color};">${_karenEsc(String(who).charAt(0).toUpperCase())}</span>
+        <div class="sn-note-body">
+          <div class="sn-note-meta"><span class="pl-comment-who">${_karenEsc(who)}</span> <span style="color:var(--text-muted);" title="${_karenEsc(abs)}">${_karenEsc(rel || abs)}</span></div>
+          <div class="sn-note-text">${_karenEsc(m.text)}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  async function sendWbChatMessage(){
+    if (!_wbChatCtx) return;
+    const input = document.getElementById('wb-chat-input');
+    const text = ((input||{}).value||'').trim();
+    if (!text){ if (input) try{ input.focus(); }catch(_){} return; }
+    await _ensureKarenQueueLoaded();
+    let it = _karenWbChatItem(_wbChatCtx.client, _wbChatCtx.workbookId);
+    if (!it){
+      // Create the thread locally (no separate save — the single _saveKarenQueue
+      // below persists it together with the first message, avoiding a race where
+      // _karenAdd's own save reassigns _karenQueue and staleifies our reference).
+      it = { id: 'k_' + Date.now().toString(36) + Math.random().toString(36).slice(2,7),
+             kind:'workbook', chatKey:_wbChatCtx.key, title:_wbChatCtx.product, sub:_wbChatCtx.client,
+             href:_wbChatCtx.href, note:'', addedBy:_karenUser(), addedAt:_karenNowIso(), done:false, messages:[] };
+      _karenQueue.unshift(it);
+    }
+    if (!Array.isArray(it.messages)) it.messages = [];
+    it.messages.push({ id: 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), by: _karenUser() || 'Someone', at: _karenNowIso(), text });
+    if (it.done){ it.done = false; it.doneAt = null; }  // a new message reopens a resolved chat
+    if (input) input.value = '';
+    await _saveKarenQueue();
+    _renderWbChat();
+    try { _updateKarenNavBadge(); } catch(_){}
+    if (location.hash === '#/karen') { try { renderKarenView(); } catch(_){} }
+  }
+  async function toggleWbChatResolved(){
+    if (!_wbChatCtx) return;
+    const it = _karenWbChatItem(_wbChatCtx.client, _wbChatCtx.workbookId);
+    if (!it) return;
+    it.done = !it.done; it.doneAt = it.done ? _karenNowIso() : null;
+    await _saveKarenQueue();
+    _renderWbChat();
+    try { _updateKarenNavBadge(); } catch(_){}
+    if (location.hash === '#/karen') { try { renderKarenView(); } catch(_){} }
+    if (typeof showToast==='function') showToast(it.done ? 'Chat resolved.' : 'Chat reopened.', 'success');
   }
   // Per-message Chinese translation toggle (reuses the ai_text_action proxy +
   // the _karenZh* caches, keyed by message id).
