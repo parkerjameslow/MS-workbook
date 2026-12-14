@@ -4469,10 +4469,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       align-items: center;
       gap: 5px;
       background: none;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      color: var(--text-muted);
-      font-size: 12px;
+      /* Match the "Notify Client" outlined stage button (.wb-stage-btn.active):
+         accent border + accent text, so these secondary actions read as
+         clearly enabled instead of looking disabled next to it. */
+      border: 1px solid var(--accent);
+      border-radius: var(--radius-sm);
+      color: var(--accent);
+      font-size: 13px;
       font-weight: 600;
       padding: 6px 10px 6px 12px;
       cursor: pointer;
@@ -4480,7 +4483,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       white-space: nowrap;
       transition: border-color 0.15s, color 0.15s, background 0.15s;
     }
-    .wb-watchers-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .wb-watchers-btn:hover { background: rgba(99,102,241,0.07); }
     .wb-watchers-btn.has-watchers { border-color: var(--accent); color: var(--accent); }
     .wb-watchers-count {
       display: inline-flex; align-items: center; gap: 3px;
