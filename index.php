@@ -60331,6 +60331,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // values shown on the cards.
   let _fulfillmentExtById = {};
   function renderFulfillmentList() {
+    // Load task templates once so each card's "Tasks · X of N" badge is accurate
+    // (re-render only on the first load, guarded by _pipeTasksLoaded → no loop).
+    if (typeof _ensurePipeTasksLoaded === 'function' && !_pipeTasksLoaded) { try { _ensurePipeTasksLoaded().then(() => { try { renderFulfillmentList(); } catch (_) {} }); } catch (_) {} }
     document.getElementById('header-title').textContent = 'In Production';
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(a => a.classList.remove('active'));
     document.querySelectorAll('.nav-flat-link').forEach(a => a.classList.remove('active'));
@@ -60520,7 +60523,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       pills.push(`<span style="display:inline-flex; align-items:center; gap:5px; color:#3b82f6; font-size:10px; font-weight:700; letter-spacing:0.05em; white-space:nowrap;" title="Production ETA — ${(_prodEta ? _prodEta.leadDays : agMaxLead)} business days (no weekends) from the day it moved into Production"><span style="text-transform:uppercase;">Production ETA</span><span style="text-transform:none; letter-spacing:0;">${fulfillmentDateFmt}</span>${_leadNote}</span>`);
     }
     // Team-wide DONE toggle — rendered in the header actions (not the pills row).
-    const doneBtn = (typeof _doneDetailToggleHtml === 'function') ? _doneDetailToggleHtml('order', String(id), true) : '';
+    const doneBtn = (typeof _cardTasksBtnHtml === 'function') ? _cardTasksBtnHtml('order', String(id)) : '';
 
     // Workbook pills — same RMB + USD layout as the Orders card so
     // the operator sees both currencies inline regardless of which
