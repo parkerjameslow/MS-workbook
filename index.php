@@ -48069,6 +48069,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <div class="sc2-sub" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">${statusChip}<span>${subLine}</span></div>
           </div>
           <div class="sc2-actions" onclick="event.stopPropagation();">
+            <button type="button" class="sc2-btn" onclick="openEntityStageMoveModal('shipment','${id}','shipments')" title="Move this shipment through the flow">Move…</button>
             ${markDoneBtn}${moveBtns}${statusSelect}
           </div>
         </div>
@@ -57986,6 +57987,70 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     setTimeout(() => { _stageMoveCtx = null; }, 6000);
   }
 
+  // ── Entity Move menu (orders + shipments) ─────────────────────────────
+  // Same modal shell as the workbook Move menu, but for ORDER and SHIPMENT
+  // cards — so an operator can push an order/shipment through the flow from
+  // its card without opening the Pipeline board. Picks route through the exact
+  // same movers the board's drag uses (_pipelineMoveOrder / _pipelineMoveShipment),
+  // but with a rerender hook so the move repaints the current list in place.
+  let _entityMoveCtx = null;
+  function openEntityStageMoveModal(kind, id, from) {
+    const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    let curStage, name, clickableIds, sub;
+    if (kind === 'order') {
+      const o = orderData[id]; if (!o) { showToast('Order not found.', 'warn'); return; }
+      curStage = _orderIsInFulfillment(o) ? 'production' : (_orderIsInOrdersQueue(o) ? 'orders' : 'shipments');
+      name = (typeof _orderDisplayName === 'function') ? _orderDisplayName(o) : (o.name || ('Order #' + id));
+      // An order can go anywhere except itself and Receiving (shipment-only).
+      // Early pipeline stages dissolve the order back to that stage (confirmed).
+      clickableIds = new Set(PIPELINE_COLUMNS.map(c => c.id).filter(cid => cid !== curStage && cid !== 'receiving'));
+      sub = 'Move this order through the flow — Pre-Production / In Production switch it directly, Shipments opens the shipment picker, and an earlier stage sends its workbooks back for changes.';
+    } else {
+      const s = shipmentData[id]; if (!s) { showToast('Shipment not found.', 'warn'); return; }
+      curStage = (s.status === 'delivered' || s.status === 'received') ? 'receiving' : 'shipments';
+      name = s.name || ('Shipment #' + id);
+      // A shipment only advances to Receiving (= mark Delivered).
+      clickableIds = new Set(curStage === 'shipments' ? ['receiving'] : []);
+      sub = 'A shipment advances to Receiving — that marks it Delivered (carrier + tracking required). Other stages are managed from their own views.';
+    }
+    _entityMoveCtx = { kind, id, from: from || 'list' };
+    _stageMoveCtx = null;
+    const t = document.getElementById('stage-move-title'); if (t) t.textContent = `Move “${name}”`;
+    const subEl = document.getElementById('stage-move-sub'); if (subEl) subEl.textContent = sub;
+    const body = document.getElementById('stage-move-body');
+    if (body) {
+      body.innerHTML = PIPELINE_COLUMNS.map(col => {
+        const isCur = col.id === curStage;
+        const clickable = clickableIds.has(col.id);
+        const note = isCur ? 'Current' : (clickable && !PIPELINE_FLAG_STAGES.has(col.id) ? 'Starts a step' : '');
+        const dot = `<span style="width:10px;height:10px;border-radius:50%;background:${col.fg};flex-shrink:0;"></span>`;
+        const right = note ? `<span style="margin-left:auto;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);">${esc(note)}</span>` : '';
+        const base = 'display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;font-family:inherit;font-size:13px;font-weight:600;box-sizing:border-box;';
+        if (clickable) {
+          return `<button type="button" onclick="entityStageMovePick('${col.id}')" title="Move to ${esc(col.label)}"
+            style="${base}background:${col.bg};color:${col.fg};border:1px solid transparent;cursor:pointer;">${dot}<span>${esc(col.label)}</span>${right}</button>`;
+        }
+        return `<div style="${base}background:var(--surface2);border:1px solid var(--border);${isCur ? '' : 'opacity:.55;'}cursor:default;">${dot}<span style="color:${isCur ? col.fg : 'var(--text-muted)'};">${esc(col.label)}</span>${right}</div>`;
+      }).join('');
+    }
+    const m = document.getElementById('stage-move-modal'); if (m) m.classList.add('open');
+  }
+  function entityStageMovePick(colId) {
+    const c = _entityMoveCtx; if (!c) return;
+    const m = document.getElementById('stage-move-modal'); if (m) m.classList.remove('open');
+    const rerender = () => {
+      try {
+        if (c.from === 'fulfillment' && typeof renderFulfillmentList === 'function') renderFulfillmentList();
+        else if (c.from === 'orders' && typeof renderOrdersList === 'function') renderOrdersList();
+        else if (c.from === 'shipments' && typeof renderShipmentsList === 'function') renderShipmentsList();
+        else if (c.from === 'receiving' && typeof renderReceivingList === 'function') renderReceivingList();
+      } catch (_) {}
+    };
+    if (c.kind === 'order') _pipelineMoveOrder(c.id, colId, { rerender });
+    else _pipelineMoveShipment(c.id, colId, { rerender });
+    setTimeout(() => { _entityMoveCtx = null; }, 6000);
+  }
+
   // Drag a STAGING workbook (not yet in an order) onto In Production: mint its
   // order (single workbook, mirrors createOrderFromStaged's shape) and move
   // that order into production — the same end-state as the Orders "Move to
@@ -58124,7 +58189,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // every workbook out of the order, send each to the chosen stage, and remove
   // the now-empty order. Blocked if the order's workbooks are already on a
   // shipment (remove them from the shipment first).
-  async function _pipelineOrderBackToStage(orderId, stage) {
+  async function _pipelineOrderBackToStage(orderId, stage, opts) {
+    opts = opts || {};
+    const _rerender = (typeof opts.rerender === 'function') ? opts.rerender : renderPipelineBoard;
     const o = orderData[orderId]; if (!o) return;
     if (typeof _orderHasAnyWorkbookOnShipment === 'function' && _orderHasAnyWorkbookOnShipment(o)) {
       showToast('This order has workbooks on a shipment — remove them from the shipment first.', 'warn');
@@ -58167,11 +58234,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     try { saveOrders(); } catch (_) {}
     try { saveToLocalStorage(); } catch (_) {}
     try { rebuildOrdersNav(); } catch (_) {}
-    try { renderPipelineBoard(); } catch (_) {}
+    try { _rerender(); } catch (_) {}
     showToast(`Moved ${n} workbook${n === 1 ? '' : 's'} back to ${lbl}`, 'success');
   }
 
-  function _pipelineMoveOrder(orderId, targetCol) {
+  function _pipelineMoveOrder(orderId, targetCol, opts) {
+    opts = opts || {};
+    // Where to repaint after the move. Defaults to the Pipeline board (the drag
+    // source); the card "Move…" menu passes its own so the move refreshes the
+    // Orders / In Production list in place instead of yanking onto the board.
+    const _rerender = (typeof opts.rerender === 'function') ? opts.rerender : renderPipelineBoard;
     const o = orderData[orderId];
     if (!o) return;
     // In Production → Shipments: don't silently move it — pop the shipment
@@ -58194,7 +58266,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // / Waiting / Unstaged): the client wants changes — dissolve the order and
     // send its workbooks back to that stage.
     if (['design', 'rfq', 'review', 'samples', 'waitingClient', 'unstaged'].indexOf(targetCol) !== -1) {
-      _pipelineOrderBackToStage(orderId, targetCol);
+      _pipelineOrderBackToStage(orderId, targetCol, opts);
       return;
     }
     if (targetCol !== 'orders' && targetCol !== 'production') {
@@ -58215,7 +58287,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       o.notifiedAt = null; o.movedToProductionAt = null;
     }
     if (typeof saveOrders === 'function') saveOrders();
-    try { renderPipelineBoard(); } catch (_) {}
+    try { _rerender(); } catch (_) {}
     try { rebuildOrdersNav(); } catch (_) {}
     showToast(targetCol === 'production' ? 'Order moved to In Production' : 'Order moved back to Orders', 'success');
   }
@@ -60212,6 +60284,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <div class="oc2-actions" onclick="event.stopPropagation();">
           ${doneBtn}
           ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
+          <button type="button" class="sc2-btn" onclick="openEntityStageMoveModal('order','${id}','fulfillment')" title="Move this order through the flow">Move…</button>
           <button type="button" class="sc2-btn primary" onclick="openPickShipmentForOrder('${id}')" title="Pick a shipment to add this order to, or create a new one">+ Add to shipment</button>
           <button type="button" class="sc2-btn" onclick="moveOrderBackToOrders('${id}')" title="Send this order back to the Orders queue">Move to orders</button>
         </div>
@@ -60929,6 +61002,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>
           <div class="oc2-actions" onclick="event.stopPropagation();">
             ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
+            <button type="button" class="sc2-btn" onclick="openEntityStageMoveModal('order','${id}','orders')" title="Move this order through the flow">Move…</button>
             ${dupBtn}
             ${reviewBlock}
           </div>
