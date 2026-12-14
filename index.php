@@ -59196,8 +59196,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       `<span style="display:inline-flex; align-items:center; padding:3px 11px; border-radius:99px; font-size:11px; font-weight:800; background:${col.bg || '#eee'}; color:${col.fg || '#333'};">${_plEsc(col.label || c.stage)}</span>`
       + (_daysTxt ? `<span style="display:inline-flex; align-items:center; gap:4px;">🕒 ${_plEsc(_daysTxt)}</span>` : '');
     // Header "Mark done" toggle (order / shipment only).
+    // Mark-done removed from the card modal — the in-modal task checklist is the
+    // source of truth for stage completion now.
     const _doneSlot = document.getElementById('pl-modal-done-slot');
-    if (_doneSlot) _doneSlot.innerHTML = ((c.kind === 'order' || c.kind === 'shipment') && typeof _doneDetailToggleHtml === 'function') ? _doneDetailToggleHtml(c.kind, String(c.id)) : '';
+    if (_doneSlot) _doneSlot.innerHTML = '';
 
     // ── Summary row (3 cells) + workbook rows ──
     const _primaryClient = (c.kind === 'wb') ? (c.clientName || '—') : ((c.clients && c.clients[0]) || String(c.sub || '').split(' · ')[0] || '—');
