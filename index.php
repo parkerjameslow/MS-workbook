@@ -9746,7 +9746,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <div class="form-grid form-grid-2" style="margin-top:16px;">
         <div class="field karen-field col-full">
           <label>Quote Notes</label>
-          <textarea placeholder="Additional notes, special requirements, or instructions…" id="quote-qc" data-rich="1" style="min-height:70px;"></textarea>
+          <!-- Quote Notes is now a submitted-comment log (immutable, persists
+               per-workbook in ms_quote_notes). The hidden #quote-qc input keeps
+               the legacy load/save/clear plumbing (qcNotes detail field) working
+               untouched; the legacy value is migrated into the thread on load. -->
+          <input type="hidden" id="quote-qc">
+          <div class="qn-thread" data-qnthread data-qnkey=""></div>
+          <div style="font-size:11px; color:var(--text-muted); margin-top:6px;">Posted notes are saved as permanent comments — they can't be edited or deleted.</div>
         </div>
       </div>
     </div>
@@ -22738,7 +22744,22 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     try { const r = await apiCall('get_app_state', { key: 'ms_karen_queue' }); if (r && r.success && r.value){ const a = JSON.parse(r.value); if (Array.isArray(a)) server = a.filter(x=>x&&x.id); } } catch(e){}
     const byId = {};
     server.forEach(it => { byId[it.id] = it; });
-    _karenQueue.forEach(it => { byId[it.id] = it; }); // local wins
+    // Local wins on scalar fields (done/resolve state, title, note…), but the
+    // message thread is UNIONed by message id so a reply from Karen's browser
+    // and one from ours never clobber each other.
+    _karenQueue.forEach(local => {
+      const srv = byId[local.id];
+      if (srv){
+        const mById = {};
+        (srv.messages || []).forEach(m => { if (m && m.id) mById[m.id] = m; });
+        (local.messages || []).forEach(m => { if (m && m.id) mById[m.id] = m; });
+        const merged = Object.assign({}, srv, local);
+        merged.messages = Object.values(mById).sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
+        byId[local.id] = merged;
+      } else {
+        byId[local.id] = local;
+      }
+    });
     _karenQueue = Object.values(byId);
     try { await apiCall('save_app_state', { key: 'ms_karen_queue', value: JSON.stringify(_karenQueue), changed_by: _karenUser() }); } catch(e){}
     _updateKarenNavBadge();
@@ -22980,6 +23001,50 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       if (typeof showToast === 'function') showToast('Translation failed (network).', 'error');
     }
   }
+  // Build the display message thread for a Karen item. The legacy single
+  // `note` becomes the first message (authored by whoever sent it to Karen);
+  // subsequent replies live on it.messages. Sorted oldest-first (chat order).
+  function _karenThreadFor(it){
+    const out = [];
+    if (it && it.note && String(it.note).trim()){
+      out.push({ id: 'm0_' + it.id, by: it.addedBy || 'Someone', at: it.addedAt, text: it.note });
+    }
+    if (it && Array.isArray(it.messages)) it.messages.forEach(m => { if (m && m.text) out.push(m); });
+    return out.sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
+  }
+  // Append a message to a Karen item and persist (messages union-merge by id,
+  // so a reply here and one from Karen's browser both survive).
+  async function sendKarenMessage(id, el){
+    const it = _karenQueue.find(x => x.id === id); if (!it) return;
+    const host = el.closest('.kq-thread');
+    const input = host ? host.querySelector('.kq-msg-input') : null;
+    const text = ((input||{}).value||'').trim();
+    if (!text){ if (input) try { input.focus(); } catch(_){} return; }
+    if (!Array.isArray(it.messages)) it.messages = [];
+    it.messages.push({ id: 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), by: _karenUser() || 'Someone', at: _karenNowIso(), text });
+    if (input) input.value = '';
+    await _saveKarenQueue();
+    renderKarenView();
+  }
+  // Per-message Chinese translation toggle (reuses the ai_text_action proxy +
+  // the _karenZh* caches, keyed by message id).
+  async function _karenMsgTranslate(itemId, msgId, btn){
+    const el = document.getElementById('karen-msg-' + itemId + '-' + msgId);
+    const it = _karenQueue.find(x => x.id === itemId); if (!el || !it) return;
+    const m = _karenThreadFor(it).find(x => x.id === msgId); if (!m) return;
+    if (_karenZhShown.has(msgId)){ _karenZhShown.delete(msgId); el.textContent = m.text; if (btn) btn.textContent = '中文'; return; }
+    if (_karenZhCache[msgId]){ _karenZhShown.add(msgId); el.textContent = _karenZhCache[msgId]; if (btn) btn.textContent = 'EN'; return; }
+    if (btn){ btn.disabled = true; btn.textContent = '翻译中…'; }
+    try {
+      const r = await apiCall('ai_text_action', {
+        action: 'custom',
+        prompt: 'Translate the following text into Simplified Chinese (简体中文) for a factory contact in China. Keep product names, SKUs, measurements, and numbers unchanged. Return only the translation, no notes.',
+        text: m.text
+      });
+      if (r && r.success && r.text){ _karenZhCache[msgId] = r.text; _karenZhShown.add(msgId); el.textContent = r.text; if (btn){ btn.disabled = false; btn.textContent = 'EN'; } }
+      else { if (btn){ btn.disabled = false; btn.textContent = '中文'; } if (typeof showToast === 'function') showToast((r && r.error) ? ('Translation failed: ' + r.error) : 'Translation failed.', 'error'); }
+    } catch(e){ if (btn){ btn.disabled = false; btn.textContent = '中文'; } if (typeof showToast === 'function') showToast('Translation failed (network).', 'error'); }
+  }
   function _karenCardHtml(it){
     const km = _KAREN_KIND_META[it.kind] || _KAREN_KIND_META.note;
     const when = (()=>{ const t = new Date(it.addedAt).getTime(); if (isNaN(t)) return ''; const d = Math.floor((Date.now()-t)/86400000); return d<=0?'today':(d===1?'1 day ago':d+' days ago'); })();
@@ -22994,10 +23059,38 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             <span style="font-size:15px; font-weight:800; color:var(--text);">${_karenEsc(it.title||'(untitled)')}</span>
           </div>
           ${it.sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${_karenEsc(it.sub)}</div>` : ''}
-          ${it.note ? (()=>{ const zh = _karenZhShown.has(it.id) && _karenZhCache[it.id]; const txt = zh ? _karenZhCache[it.id] : it.note; return `<div style="margin-top:9px;">
-            <div id="karen-note-${it.id}" style="font-size:13px; color:var(--text); padding:9px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; white-space:pre-wrap;">${_karenEsc(txt)}</div>
-            <button type="button" class="sc2-btn" style="margin-top:6px; padding:4px 10px; font-size:11px;" onclick="event.stopPropagation(); _karenToggleTranslate('${it.id}', this)" title="Toggle Chinese translation for Karen">${zh ? 'English' : '中文'}</button>
-          </div>`; })() : ''}
+          ${(()=>{
+            // Back-and-forth message thread between the team and Karen. The
+            // legacy single `note` shows as the first message; replies persist
+            // on it.messages (union-merged by id in _saveKarenQueue).
+            const msgs = _karenThreadFor(it);
+            const inp = 'flex:1 1 auto; min-width:0; border:1px solid var(--border); border-radius:8px; padding:8px 11px; font-size:13px; font-family:inherit; box-sizing:border-box; background:var(--surface); color:var(--text);';
+            const thread = msgs.map(m => {
+              const who = m.by || 'Someone';
+              const color = (typeof _plCommentColor==='function') ? _plCommentColor(who) : '#4b5563';
+              const rel = (typeof _crmRelTime==='function') ? _crmRelTime(m.at) : '';
+              const abs = m.at ? new Date(m.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
+              const zhShown = _karenZhShown.has(m.id) && _karenZhCache[m.id];
+              const shown = zhShown ? _karenZhCache[m.id] : m.text;
+              return `<div class="sn-note">
+                <span class="pl-comment-avatar" style="background:${color};">${_karenEsc(String(who).charAt(0).toUpperCase())}</span>
+                <div class="sn-note-body">
+                  <div class="sn-note-meta"><span class="pl-comment-who">${_karenEsc(who)}</span> · <span>${_karenEsc(abs||rel)}</span>
+                    <button type="button" onclick="event.stopPropagation(); _karenMsgTranslate('${it.id}','${m.id}', this)" title="Toggle Chinese for Karen" style="margin-left:auto; background:none; border:none; color:var(--accent); font-size:11px; font-weight:700; cursor:pointer; font-family:inherit;">${zhShown ? 'EN' : '中文'}</button>
+                  </div>
+                  <div class="sn-note-text" id="karen-msg-${it.id}-${m.id}">${_karenEsc(shown)}</div>
+                </div>
+              </div>`;
+            }).join('');
+            return `<div class="kq-thread" style="margin-top:10px;">
+              <div class="sn-todos sn-notes-scroll">${thread || '<div class="sn-empty">No messages yet — start the conversation below.</div>'}</div>
+              <div class="sn-add-row" style="margin-top:10px;">
+                <input type="text" class="kq-msg-input" placeholder="Message Karen…" autocomplete="off"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();sendKarenMessage('${it.id}', this);}" style="${inp}" />
+                <button type="button" class="btn btn-primary" style="flex:0 0 auto;" onclick="event.stopPropagation(); sendKarenMessage('${it.id}', this)">Send</button>
+              </div>
+            </div>`;
+          })()}
           <div style="font-size:11px; color:var(--text-muted); margin-top:8px;">${by}${when}${it.done && it.doneBy ? ` · resolved by ${_karenEsc(it.doneBy)}` : ''}</div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex:0 0 auto; flex-wrap:wrap; justify-content:flex-end;">
@@ -40566,6 +40659,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       }
       recalcRfqTotals();
       _s('quote-qc', data.qcNotes);
+      // Quote Notes is now a submitted-comment thread — point it at this
+      // workbook and migrate the legacy single-field note in once.
+      if (typeof _quoteNotesOnWorkbookLoad === 'function') _quoteNotesOnWorkbookLoad(clientName, workbookId, data.qcNotes);
       _s('fee-sample-desc',  data.feeSampleDesc);
       _s('fee-sample-rmb',   data.feeSampleRmb);
       _s('fee-sample-usd',   data.feeSampleUsd);
@@ -59124,6 +59220,124 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     meta.comments = meta.comments.filter(c => c && c.id !== id);
     _persistSampleMeta();
     _renderSamplePanel(mk);
+  }
+
+  // ── Quote Notes: per-workbook submitted-comment log ───────────────────
+  // Replaces the old free-edit "Quote Notes" rich field with an append-only
+  // thread of submitted comments (immutable — no edit, no delete) so the note
+  // history PERSISTS and survives concurrent edits. Keyed by client|workbook
+  // in the ms_quote_notes app_state blob, CAS-merged + comment-id-unioned,
+  // exactly like the sample-notes thread above.
+  let _quoteNotes = {}, _quoteNotesLoaded = false, _qnCurrentKey = '';
+  async function _ensureQuoteNotesLoaded(force){
+    if (_quoteNotesLoaded && !force) return;
+    _quoteNotesLoaded = true;
+    try {
+      const r = await apiCall('get_app_state', { key: 'ms_quote_notes' });
+      if (typeof _captureAppStateRev === 'function') _captureAppStateRev('ms_quote_notes', r);
+      let v = null; if (r && r.value){ try { v = JSON.parse(r.value); } catch(e){} }
+      _quoteNotes = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    } catch(e){ _quoteNotes = {}; }
+  }
+  // Server is the base so another session's notes survive; comments are
+  // UNIONed by id so two posters never clobber each other.
+  function _mergeQuoteNotes(serverObj, localObj){
+    serverObj = (serverObj && typeof serverObj==='object' && !Array.isArray(serverObj)) ? serverObj : {};
+    localObj  = (localObj  && typeof localObj ==='object' && !Array.isArray(localObj))  ? localObj  : {};
+    const out = Object.assign({}, serverObj);
+    Object.keys(localObj).forEach(k => {
+      const lm = localObj[k] || {}, sm = serverObj[k] || {};
+      const byId = {};
+      const add = c => { if (c) byId[(c.id!=null)?('id:'+c.id):('k:'+(c.at||'')+'|'+(c.text||''))] = c; };
+      (sm.comments||[]).forEach(add);
+      (lm.comments||[]).forEach(add);
+      out[k] = { comments: Object.values(byId).sort((a,b)=>String(a.at||'').localeCompare(String(b.at||''))) };
+    });
+    return out;
+  }
+  function _persistQuoteNotes(){
+    if (typeof _saveAppStateCAS === 'function'){
+      _saveAppStateCAS('ms_quote_notes', () => (_quoteNotes||{}), _mergeQuoteNotes, (merged) => {
+        _quoteNotes = merged || _quoteNotes;
+        _renderQuoteNotesThread();
+      }).catch(()=>{});
+      return;
+    }
+    try { apiCall('save_app_state', { key:'ms_quote_notes', value: JSON.stringify(_quoteNotes||{}) }).catch(()=>{}); } catch(e){}
+  }
+  function _qnMeta(key){ return _quoteNotes[key] || (_quoteNotes[key] = { comments: [] }); }
+  function _qnKeyOk(key){ return !!key && key.indexOf('|') > 0 && key.charAt(0) !== '|' && key.slice(-1) !== '|'; }
+  // Strip legacy rich HTML (old qcNotes was a rich editor) down to plain text.
+  function _qnPlain(html){
+    if (html==null) return '';
+    const s = String(html);
+    if (s.indexOf('<')===-1) return s.trim();
+    const d = document.createElement('div'); d.innerHTML = s;
+    return (d.textContent || d.innerText || '').trim();
+  }
+  // Seed the thread from the legacy single qcNotes field once. Deterministic
+  // migration id so repeat loads / other sessions never duplicate it.
+  function _qnMigrateLegacy(key, legacyHtml){
+    const txt = _qnPlain(legacyHtml);
+    if (!txt) return;
+    const meta = _qnMeta(key);
+    if (!Array.isArray(meta.comments)) meta.comments = [];
+    const migId = 'mig_' + key;
+    if (meta.comments.some(c => c && c.id === migId)) return;
+    meta.comments.push({ id: migId, text: txt, author: 'Note', at: new Date(0).toISOString(), legacy: true });
+    _persistQuoteNotes();
+  }
+  function _quoteNotesThreadInner(key){
+    const meta = _quoteNotes[key] || {};
+    const notes = (Array.isArray(meta.comments)?meta.comments:[]).slice()
+      .sort((a,b)=>String(a.at||'').localeCompare(String(b.at||''))); // oldest first — chat order
+    const items = notes.length ? notes.map(c => {
+      const who = c.author || 'Someone';
+      const rel = (typeof _crmRelTime==='function') ? _crmRelTime(c.at) : '';
+      const abs = (c.at && !c.legacy) ? new Date(c.at).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : (c.legacy ? 'earlier note' : '');
+      const color = (typeof _plCommentColor==='function') ? _plCommentColor(who) : '#4b5563';
+      return `<div class="sn-note">
+        <span class="pl-comment-avatar" style="background:${color};">${_plEsc(String(who).charAt(0).toUpperCase())}</span>
+        <div class="sn-note-body">
+          <div class="sn-note-meta"><span class="pl-comment-who">${_plEsc(who)}</span> · <span title="${_plEsc(rel)}">${_plEsc(abs||rel)}</span></div>
+          <div class="sn-note-text">${_plEsc(c.text)}</div>
+        </div>
+      </div>`;
+    }).join('') : `<div class="sn-empty">No notes yet — post the first one below. Submitted notes are permanent.</div>`;
+    const disabled = _qnKeyOk(key) ? '' : ' disabled';
+    const inp = 'flex:1 1 auto; min-width:0; border:1px solid var(--border); border-radius:8px; padding:8px 11px; font-size:13px; font-family:inherit; box-sizing:border-box; background:var(--surface); color:var(--text);';
+    return `<div class="sn-todos sn-notes-scroll qn-thread-list">${items}</div>
+      <div class="sn-add-row qn-add-row">
+        <input type="text" class="qn-note-input" placeholder="${_qnKeyOk(key) ? 'Write a note… (saved as a permanent comment)' : 'Save the workbook to add notes'}" autocomplete="off"${disabled}
+          onkeydown="if(event.key==='Enter'){event.preventDefault();addQuoteNote(this);}" style="${inp}" />
+        <button type="button" class="btn btn-primary" style="flex:0 0 auto;"${disabled} onclick="addQuoteNote(this)">Post</button>
+      </div>`;
+  }
+  function _renderQuoteNotesThread(){
+    try { document.querySelectorAll('[data-qnthread]').forEach(el => { el.innerHTML = _quoteNotesThreadInner(el.getAttribute('data-qnkey')||''); }); } catch(_){}
+  }
+  function addQuoteNote(btnOrInput){
+    const host = btnOrInput.closest('[data-qnthread]'); if (!host) return;
+    const key = host.getAttribute('data-qnkey') || '';
+    if (!_qnKeyOk(key)) { if (typeof showToast==='function') showToast('Open a saved workbook first.', 'error'); return; }
+    const input = host.querySelector('.qn-note-input');
+    const text = ((input||{}).value||'').trim();
+    if (!text) { if (input) try { input.focus(); } catch(_){} return; }
+    const meta = _qnMeta(key); if (!Array.isArray(meta.comments)) meta.comments = [];
+    meta.comments.push({ id: 'q'+Date.now()+Math.floor(Math.random()*1000), text, author: (typeof getCurrentUser==='function' && getCurrentUser()) || 'Someone', at: new Date().toISOString() });
+    if (input) input.value='';
+    _persistQuoteNotes();
+    _renderQuoteNotesThread();
+    const i2 = host.querySelector('.qn-note-input'); if (i2) try { i2.focus(); } catch(_){}
+  }
+  // Called from the workbook load path: point the thread at this workbook,
+  // migrate any legacy qcNotes text once, and render.
+  async function _quoteNotesOnWorkbookLoad(clientName, workbookId, legacyHtml){
+    _qnCurrentKey = (clientName!=null && workbookId!=null) ? (clientName + '|' + workbookId) : '';
+    document.querySelectorAll('[data-qnthread]').forEach(el => el.setAttribute('data-qnkey', _qnCurrentKey));
+    await _ensureQuoteNotesLoaded();
+    if (_qnKeyOk(_qnCurrentKey)) _qnMigrateLegacy(_qnCurrentKey, legacyHtml);
+    _renderQuoteNotesThread();
   }
 
   // ── Sample tracking (carrier + number per sample line) ────────────────
