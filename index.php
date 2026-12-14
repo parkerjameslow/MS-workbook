@@ -60286,7 +60286,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           ${_orderAccountingBtn(id, !!(o.accountingInvoice && o.accountingInvoice.url))}
           <button type="button" class="sc2-btn" onclick="openEntityStageMoveModal('order','${id}','fulfillment')" title="Move this order through the flow">Move…</button>
           <button type="button" class="sc2-btn primary" onclick="openPickShipmentForOrder('${id}')" title="Pick a shipment to add this order to, or create a new one">+ Add to shipment</button>
-          <button type="button" class="sc2-btn" onclick="moveOrderBackToOrders('${id}')" title="Send this order back to the Orders queue">Move to orders</button>
         </div>
       </div>
       <div class="sc2-grid">
