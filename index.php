@@ -7016,6 +7016,40 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pl-task-pill .pl-task-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
     .pl-task-pending { background: #1b2230; color: #cbd5e1; border-color: #2a3342; }
     .pl-task-done { background: rgba(16,185,129,0.16); color: #4ade80; border-color: rgba(16,185,129,0.42); }
+    /* ── Card-modal task checklist (.pltk-*) + Tasks Create editor (.pt-*) ─── */
+    #pl-modal-tasks { margin-top: 4px; }
+    .pltk-group { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface); }
+    .pltk-group.pltk-current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+    .pltk-group-hd { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 800; color: var(--text); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 4px; }
+    .pltk-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+    .pltk-group-name { flex: 0 0 auto; }
+    .pltk-here { font-size: 9px; font-weight: 800; color: #fff; background: var(--accent); border-radius: 99px; padding: 1px 7px; letter-spacing: .04em; }
+    .pltk-grp-count { margin-left: auto; font-size: 11px; font-weight: 800; color: var(--text-muted); }
+    .pltk-grp-count.done { color: var(--success); }
+    .pltk-none { font-size: 12px; color: var(--text-muted); padding: 2px 2px 4px; }
+    .pltk-item { display: flex; align-items: center; gap: 9px; padding: 5px 4px; cursor: pointer; border-radius: 7px; }
+    .pltk-item:hover { background: var(--surface2); }
+    .pltk-item input[type=checkbox] { width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--accent); cursor: pointer; }
+    .pltk-label { font-size: 13.5px; color: var(--text); line-height: 1.3; }
+    .pltk-item.done .pltk-label { color: var(--text-muted); text-decoration: line-through; }
+    .pltk-del { margin-left: auto; background: none; border: none; color: var(--text-muted); font-size: 17px; line-height: 1; cursor: pointer; padding: 0 4px; flex: 0 0 auto; }
+    .pltk-del:hover { color: var(--danger, #dc2626); }
+    .pltk-add { display: flex; gap: 7px; margin-top: 8px; }
+    .pltk-add input { flex: 1; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; font-family: inherit; }
+    .pltk-add button { padding: 8px 14px; border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap; }
+    .pt-col { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+    .pt-col-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .pt-col-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+    .pt-col-name { font-size: 13.5px; font-weight: 800; color: var(--text); }
+    .pt-col-count { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--text-muted); }
+    .pt-rows { display: flex; flex-direction: column; gap: 6px; }
+    .pt-row { display: flex; align-items: center; gap: 7px; }
+    .pt-task-input { flex: 1; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font-size: 13px; font-family: inherit; }
+    .pt-del { background: none; border: 1px solid var(--border); border-radius: 7px; color: var(--text-muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 3px 9px; flex: 0 0 auto; }
+    .pt-del:hover { color: var(--danger, #dc2626); border-color: var(--danger, #dc2626); }
+    .pt-empty { font-size: 12px; color: var(--text-muted); padding: 2px; }
+    .pt-add { margin-top: 8px; background: var(--surface2); border: 1px dashed var(--border); border-radius: 7px; color: var(--accent); font-size: 12.5px; font-weight: 700; cursor: pointer; padding: 6px 12px; font-family: inherit; }
+    .pt-add:hover { background: var(--surface); border-color: var(--accent); }
     /* Change-request flag on an order / shipment card. */
     .pl-flag {
       display: inline-block; margin-top: 6px; font-size: 9px; font-weight: 800;
@@ -9192,6 +9226,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <div class="user-dropdown" id="user-dropdown">
         <button class="user-dropdown-item" onclick="openChangePasswordModal(); closeUserDropdown()">Change Password</button>
         <button class="user-dropdown-item" onclick="openHistoryModal(); closeUserDropdown()">History</button>
+        <button class="user-dropdown-item" onclick="openPipelineTasksModal(); closeUserDropdown()">Tasks Create</button>
         <button class="user-dropdown-item" id="theme-dropdown-btn" onclick="toggleTheme()">Light Mode</button>
         <button class="user-dropdown-item" id="lang-dropdown-btn" onclick="toggleLanguage()" data-i18n-skip>中文</button>
         <?php if ($_msRole === 'admin'): ?>
@@ -13913,6 +13948,23 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   </div>
 </div>
 
+<!-- ── Pipeline Tasks settings modal (Account ▾ → Tasks Create) ─────────── -->
+<div class="modal-overlay" id="pipeline-tasks-modal" onclick="if(event.target===this)closePipelineTasksModal()" style="z-index:1260;">
+  <div class="modal" style="max-width:720px; width:94vw; max-height:90vh; display:flex; flex-direction:column; padding:0;">
+    <div style="display:flex; align-items:center; gap:10px; padding:18px 22px; border-bottom:1px solid var(--border);">
+      <div style="flex:1;">
+        <h3 style="margin:0; font-size:17px;">Pipeline Tasks</h3>
+        <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">Define the checklist each pipeline column carries. Every card in that column gets these tasks; progress shows on the card as “X of N”.</div>
+      </div>
+      <button onclick="closePipelineTasksModal()" class="btn btn-ghost" style="font-size:20px; line-height:1; padding:4px 10px;">&times;</button>
+    </div>
+    <div id="pipeline-tasks-body" style="padding:14px 22px; overflow-y:auto;"></div>
+    <div style="padding:12px 22px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:8px;">
+      <button onclick="closePipelineTasksModal()" class="btn btn-primary">Done</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── Pipeline card detail modal ─────────────────────────────────────── -->
 <div class="modal-overlay" id="pl-card-modal" onclick="if(event.target===this)closePipelineCardModal()" style="z-index:1250;">
   <div class="modal plcm-modal" style="max-width:1120px; width:96vw; overflow:hidden; max-height:92vh; padding:0;">
@@ -13943,6 +13995,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <div class="plcm-body">
         <div class="plcm-summary" id="pl-modal-facts"></div>
         <div id="pl-modal-contents"></div>
+        <div id="pl-modal-tasks"></div>
         <div class="plcm-section-lbl">Notes</div>
         <textarea id="pl-modal-note" rows="4" placeholder="Decision notes, blockers, next step…" oninput="_plCardAutoSaveDebounced()" class="plcm-notes"></textarea>
       </div>
@@ -56876,6 +56929,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (!board) return;
     const _scrollLeft = board.scrollLeft;
     _ensurePlMetaLoaded();
+    if (typeof _ensurePipeTasksLoaded === 'function') _ensurePipeTasksLoaded();  // per-column task templates for the "X of N" pill
     if (typeof _ensureSampleMetaLoaded === 'function') _ensureSampleMetaLoaded();  // so sample-notes badges show
     const all = collectPipeline();
     // Remember every card by id so the detail modal can look one up.
@@ -57354,43 +57408,162 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       ${_wbTrackingPillHtml(c.clientName, c.workbookId)}
       ${(typeof _wbSampleTrackingPillHtml === 'function') ? _wbSampleTrackingPillHtml(c.clientName, c.workbookId) : ''}
       ${(typeof _sampleNotesWbBadge === 'function') ? _sampleNotesWbBadge(c) : ''}
+      ${(() => { const p = _cardTaskPillHtml(c); return p ? `<div class="pl-botrow">${p}</div>` : ''; })()}
     </div>`;
   }
 
   // Order entity card (Orders queue / In Production) — titled by client,
   // drills down to its workbooks. Click header → open the order.
-  // ── Per-card stage Task status (Pending / Done) ───────────────────────────
-  // Shows on Pre-Production (orders), In Production (production) and Shipments
-  // cards only. Stored in the shared _plMeta blob keyed by card id, stamped with
-  // the STAGE it was set in (taskStage) so it auto-resets to Pending whenever the
-  // card lands in a different column ("starts over" on every move). Team-wide.
-  const _PL_TASK_STAGES = new Set(['orders', 'production', 'shipments']);
-  function _cardTaskStatus(cid, stage) {
-    const m = _plMeta[cid] || {};
-    // A status only counts while the card is still in the column it was set in.
-    if (m.taskStage !== stage) return 'pending';
-    return m.taskStatus === 'done' ? 'done' : 'pending';
+  // ── Per-column task checklists ────────────────────────────────────────────
+  // Each pipeline COLUMN can have a configured list of tasks (templates), edited
+  // from Account ▾ → Tasks Create and stored in app_state ms_pipeline_tasks as
+  // { colId: [ {id,label} ] }. Per-CARD completion + ad-hoc tasks live on the
+  // shared _plMeta blob keyed by card id:
+  //   _plMeta[cid].taskDone = { colId: { taskId: 0|1 } }   (template completion)
+  //   _plMeta[cid].adhoc    = [ {id,label,col,done,at,by} ] (card-specific tasks)
+  // The card pill shows "<done> of <total>" for the card's CURRENT column (green
+  // ✓ when all done); the card modal shows the FULL list for every column with
+  // the current one highlighted. Completion PERSISTS per column across moves.
+  let _pipeTasks = {}, _pipeTasksLoaded = false, _pipeTasksPromise = null;
+  function _ensurePipeTasksLoaded() {
+    if (_pipeTasksLoaded) return Promise.resolve();
+    if (_pipeTasksPromise) return _pipeTasksPromise;
+    _pipeTasksPromise = (async () => {
+      try {
+        const r = await apiCall('get_app_state', { key: 'ms_pipeline_tasks' });
+        if (typeof _captureAppStateRev === 'function') _captureAppStateRev('ms_pipeline_tasks', r);
+        let v = null;
+        if (r && r.value) { try { v = JSON.parse(r.value); } catch (e) {} }
+        _pipeTasks = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+      } catch (e) { _pipeTasks = {}; }
+      _pipeTasksLoaded = true;
+      try { if (location.hash === '#/pipeline') renderPipelineBoard(); } catch (_) {}
+    })();
+    return _pipeTasksPromise;
   }
+  function _persistPipeTasks() {
+    try { apiCall('save_app_state', { key: 'ms_pipeline_tasks', value: JSON.stringify(_pipeTasks || {}) }).catch(() => {}); } catch (e) {}
+  }
+  // ── Tasks Create settings modal ───────────────────────────────────────────
+  function openPipelineTasksModal() {
+    const open = () => { _renderPipelineTasksBody(); const m = document.getElementById('pipeline-tasks-modal'); if (m) m.classList.add('open'); };
+    if (typeof _ensurePipeTasksLoaded === 'function' && !_pipeTasksLoaded) { _ensurePipeTasksLoaded().then(open).catch(open); }
+    else open();
+  }
+  function closePipelineTasksModal() {
+    const m = document.getElementById('pipeline-tasks-modal'); if (m) m.classList.remove('open');
+    _persistPipeTasks();
+    try { if (location.hash === '#/pipeline') renderPipelineBoard(); } catch (_) {}
+  }
+  function _renderPipelineTasksBody() {
+    const host = document.getElementById('pipeline-tasks-body');
+    if (!host) return;
+    const esc = s => _plEsc(s);
+    host.innerHTML = PIPELINE_COLUMNS.map(col => {
+      const tasks = _colTemplateTasks(col.id);
+      const rows = tasks.map(t => {
+        const tj = _plEsc(String(t.id)).replace(/'/g, "\\'");
+        return `<div class="pt-row">
+          <input type="text" class="pt-task-input" value="${esc(t.label)}"
+                 onchange="_ptRenameTask('${col.id}','${tj}', this.value)"
+                 onkeydown="if(event.key==='Enter'){this.blur();}" placeholder="Task description">
+          <button type="button" class="pt-del" title="Remove task" onclick="_ptRemoveTask('${col.id}','${tj}')">&times;</button>
+        </div>`;
+      }).join('');
+      return `<div class="pt-col">
+        <div class="pt-col-hd"><span class="pt-col-dot" style="background:${col.fg};"></span><span class="pt-col-name">${esc(col.label)}</span><span class="pt-col-count">${tasks.length} task${tasks.length === 1 ? '' : 's'}</span></div>
+        <div class="pt-rows">${rows || '<div class="pt-empty">No tasks yet</div>'}</div>
+        <button type="button" class="pt-add" onclick="_ptAddTask('${col.id}')">+ Add task</button>
+      </div>`;
+    }).join('');
+  }
+  function _ptAddTask(colId) {
+    if (!Array.isArray(_pipeTasks[colId])) _pipeTasks[colId] = [];
+    _pipeTasks[colId].push({ id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label: '' });
+    _persistPipeTasks();
+    _renderPipelineTasksBody();
+    // Focus the new row's input.
+    try { const inputs = document.querySelectorAll('#pipeline-tasks-body .pt-task-input'); if (inputs.length) inputs[inputs.length - 1].focus(); } catch (_) {}
+  }
+  function _ptRenameTask(colId, taskId, label) {
+    const list = _pipeTasks[colId]; if (!Array.isArray(list)) return;
+    const t = list.find(x => x && String(x.id) === String(taskId)); if (!t) return;
+    t.label = String(label == null ? '' : label).trim();
+    _persistPipeTasks();
+  }
+  function _ptRemoveTask(colId, taskId) {
+    const list = _pipeTasks[colId]; if (!Array.isArray(list)) return;
+    _pipeTasks[colId] = list.filter(x => x && String(x.id) !== String(taskId));
+    _persistPipeTasks();
+    _renderPipelineTasksBody();
+  }
+  function _colTemplateTasks(colId) {
+    const list = _pipeTasks[colId];
+    return Array.isArray(list) ? list.filter(t => t && t.id) : [];
+  }
+  function _cardAdhocTasks(cid, colId) {
+    const m = _plMeta[cid] || {};
+    return (Array.isArray(m.adhoc) ? m.adhoc : []).filter(t => t && t.col === colId);
+  }
+  // Full task list for (card, column): template tasks first, then ad-hoc, each
+  // annotated {id,label,done,adhoc}.
+  function _cardTasksForStage(cid, colId) {
+    const m = _plMeta[cid] || {};
+    const done = (m.taskDone && m.taskDone[colId]) || {};
+    const tmpl = _colTemplateTasks(colId).map(t => ({ id: t.id, label: t.label, done: !!done[t.id], adhoc: false }));
+    const adhoc = _cardAdhocTasks(cid, colId).map(t => ({ id: t.id, label: t.label, done: !!t.done, adhoc: true }));
+    return tmpl.concat(adhoc);
+  }
+  function _cardTaskCounts(cid, colId) {
+    const list = _cardTasksForStage(cid, colId);
+    return { done: list.filter(t => t.done).length, total: list.length };
+  }
+  function _toggleCardTaskItem(cid, colId, taskId, adhoc) {
+    const m = _plMeta[cid] || (_plMeta[cid] = {});
+    if (adhoc === true || adhoc === 'true') {
+      const t = (m.adhoc || []).find(x => x && x.id === taskId);
+      if (t) t.done = t.done ? 0 : 1;
+    } else {
+      m.taskDone = m.taskDone || {};
+      m.taskDone[colId] = m.taskDone[colId] || {};
+      m.taskDone[colId][taskId] = m.taskDone[colId][taskId] ? 0 : 1;
+    }
+    _persistPlMeta();
+    _afterCardTaskChange(cid);
+  }
+  function _addAdhocCardTask(cid, colId, label) {
+    label = String(label == null ? '' : label).trim();
+    if (!label) return;
+    const m = _plMeta[cid] || (_plMeta[cid] = {});
+    m.adhoc = Array.isArray(m.adhoc) ? m.adhoc : [];
+    m.adhoc.push({ id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), label: label, col: colId, done: 0, at: new Date().toISOString(), by: (typeof getCurrentUser === 'function' ? getCurrentUser() : '') });
+    _persistPlMeta();
+    _afterCardTaskChange(cid);
+  }
+  function _removeAdhocCardTask(cid, taskId) {
+    const m = _plMeta[cid]; if (!m || !Array.isArray(m.adhoc)) return;
+    m.adhoc = m.adhoc.filter(x => x && x.id !== taskId);
+    _persistPlMeta();
+    _afterCardTaskChange(cid);
+  }
+  function _afterCardTaskChange(cid) {
+    try { if (location.hash === '#/pipeline') renderPipelineBoard(); } catch (_) {}
+    try { if (_plModalId === cid) _renderPlModalTasks(); } catch (_) {}
+  }
+  // Card badge — "<done> of <total>" for the card's current column. Hidden when
+  // the column has no tasks configured (and the card has no ad-hoc there).
   function _cardTaskPillHtml(c) {
-    if (!c || !_PL_TASK_STAGES.has(c.stage)) return '';
+    if (!c) return '';
     const cid = _plCardId(c);
-    const cidJs = _plEsc(cid).replace(/'/g, "\\'");
-    const done = _cardTaskStatus(cid, c.stage) === 'done';
-    const icon = done
+    const cnt = _cardTaskCounts(cid, c.stage);
+    if (cnt.total <= 0) return '';
+    const complete = cnt.done >= cnt.total;
+    const icon = complete
       ? '<svg class="pl-task-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'
       : '<svg class="pl-task-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v4.8l3 1.8"/></svg>';
-    return `<div class="pl-task-pill ${done ? 'pl-task-done' : 'pl-task-pending'}"
-                 onclick="event.stopPropagation(); _toggleCardTask('${cidJs}','${_plEsc(c.stage)}')"
-                 title="Task status for this stage — click to mark ${done ? 'Pending' : 'Done'}. Resets to Pending when the card moves to another column.">
-      ${icon}${done ? 'Done' : 'Pending'}</div>`;
-  }
-  function _toggleCardTask(cid, stage) {
-    const next = _cardTaskStatus(cid, stage) === 'done' ? 'pending' : 'done';
-    const m = _plMeta[cid] || (_plMeta[cid] = {});
-    m.taskStatus = next;
-    m.taskStage = stage;
-    _persistPlMeta();
-    try { if (location.hash === '#/pipeline') renderPipelineBoard(); } catch (_) {}
+    return `<div class="pl-task-pill ${complete ? 'pl-task-done' : 'pl-task-pending'}"
+                 title="${cnt.done} of ${cnt.total} tasks done for this stage — open the card to check them off">
+      ${icon}${cnt.done} of ${cnt.total}</div>`;
   }
 
   // ── Modern entity-card building blocks (order / shipment cards) ────────────
@@ -57627,13 +57800,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return (Number(n) > 0) ? '$' + (Number(n)).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : '';
   }
   function _plTaskPanelHtml(c) {
-    if (!c || !_PL_TASK_STAGES.has(c.stage)) return '';
+    // Legacy card-panel summary (superseded by the "X of N" pill + the card
+    // modal's full per-column checklist). Kept as a safe no-op.
+    if (!c) return '';
     const cid = _plCardId(c);
-    const cidJs = _plEsc(cid).replace(/'/g, "\\'");
-    const done = _cardTaskStatus(cid, c.stage) === 'done';
-    return `<div class="pl-panel pl-task-panel" onclick="event.stopPropagation(); _toggleCardTask('${cidJs}','${_plEsc(c.stage)}')" title="Task status for this stage — click to mark ${done ? 'Pending' : 'Done'}. Resets to Pending when the card moves to another column.">
-      <div class="pl-panel-lbl">Task Status</div>
-      <div class="pl-task-line ${done ? 'pl-task-done' : 'pl-task-pending'}"><span class="pl-task-dot"></span>${done ? 'Done' : 'Pending'}</div></div>`;
+    const cnt = _cardTaskCounts(cid, c.stage);
+    if (cnt.total <= 0) return '';
+    const complete = cnt.done >= cnt.total;
+    return `<div class="pl-panel pl-task-panel">
+      <div class="pl-panel-lbl">Tasks</div>
+      <div class="pl-task-line ${complete ? 'pl-task-done' : 'pl-task-pending'}"><span class="pl-task-dot"></span>${cnt.done} of ${cnt.total}</div></div>`;
   }
   // ETD → status → ETA strip for a shipment card (mirrors the mockup).
   function _shipmentEtaStripHtml(s) {
@@ -58693,10 +58869,24 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         note: (lm.note || sm.note || ''),
         comments,
       };
-      // Per-stage Task status — prefer ours (we may have just toggled it), else
-      // keep the server's so it isn't dropped by a concurrent save.
+      // Per-stage Task status (legacy binary pill) — kept so old data isn't lost.
       const ts = lm.taskStatus || sm.taskStatus;
       if (ts) { out[cid].taskStatus = ts; out[cid].taskStage = (lm.taskStatus ? lm.taskStage : sm.taskStage) || ''; }
+      // Task checklist completion — server base overlaid by our per-column edits
+      // (so a concurrent save on a different column/task survives, and an
+      // un-check we just made wins for the column we touched).
+      const td = {};
+      const sTd = (sm.taskDone && typeof sm.taskDone === 'object') ? sm.taskDone : {};
+      const lTd = (lm.taskDone && typeof lm.taskDone === 'object') ? lm.taskDone : {};
+      Object.keys(sTd).forEach(col => { td[col] = Object.assign({}, sTd[col]); });
+      Object.keys(lTd).forEach(col => { td[col] = Object.assign({}, td[col] || {}, lTd[col]); });
+      if (Object.keys(td).length) out[cid].taskDone = td;
+      // Ad-hoc tasks — union by id, our version wins for shared ids.
+      const aByKey = {};
+      (Array.isArray(sm.adhoc) ? sm.adhoc : []).forEach(t => { if (t && t.id) aByKey[t.id] = t; });
+      (Array.isArray(lm.adhoc) ? lm.adhoc : []).forEach(t => { if (t && t.id) aByKey[t.id] = t; });
+      const adhoc = Object.values(aByKey);
+      if (adhoc.length) out[cid].adhoc = adhoc;
     });
     return out;
   }
@@ -58709,6 +58899,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           _plMeta = merged || _plMeta;
           try { if (location.hash === '#/pipeline') renderPipelineBoard(); } catch (_) {}
           try { if (_plModalId && typeof _renderPlComments === 'function') _renderPlComments(); } catch (_) {}
+          try { if (_plModalId && typeof _renderPlModalTasks === 'function') _renderPlModalTasks(); } catch (_) {}
         }
       ).catch(() => {});
       return;
@@ -58837,6 +59028,63 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     try { const v = document.getElementById('view-samples'); if (v && v.style.display !== 'none' && typeof collectAllSamples === 'function') renderSamplesTable(collectAllSamples()); } catch (_) {}
   }
 
+  // Full per-column task checklist inside the card modal. Shows every column
+  // that has tasks (or that this card has ad-hoc tasks in), plus always the
+  // current column; the current column is highlighted. Check any task; add an
+  // ad-hoc task to the current column.
+  function _renderPlModalTasks() {
+    const host = document.getElementById('pl-modal-tasks');
+    if (!host) return;
+    const cid = _plModalId;
+    const c = cid ? _plLastCards[cid] : null;
+    if (!cid || !c) { host.innerHTML = ''; return; }
+    const curStage = c.stage;
+    const esc = s => _plEsc(s);
+    const cidJs = _plEsc(String(cid)).replace(/'/g, "\\'");
+    const m = _plMeta[cid] || {};
+    const adhocCols = new Set((Array.isArray(m.adhoc) ? m.adhoc : []).map(t => t && t.col).filter(Boolean));
+    const cols = PIPELINE_COLUMNS.filter(col => _colTemplateTasks(col.id).length || adhocCols.has(col.id) || col.id === curStage);
+    let html = '<div class="plcm-section-lbl">Tasks</div>';
+    cols.forEach(col => {
+      const list = _cardTasksForStage(cid, col.id);
+      const isCur = col.id === curStage;
+      const doneN = list.filter(t => t.done).length;
+      const pill = list.length
+        ? `<span class="pltk-grp-count${doneN >= list.length ? ' done' : ''}">${doneN} of ${list.length}</span>`
+        : '';
+      html += `<div class="pltk-group${isCur ? ' pltk-current' : ''}">
+        <div class="pltk-group-hd"><span class="pltk-dot" style="background:${col.fg};"></span><span class="pltk-group-name">${esc(col.label)}</span>${isCur ? '<span class="pltk-here">Current</span>' : ''}${pill}</div>`;
+      if (!list.length) {
+        html += '<div class="pltk-none">No tasks for this column</div>';
+      } else {
+        list.forEach(t => {
+          const tj = _plEsc(String(t.id)).replace(/'/g, "\\'");
+          html += `<label class="pltk-item${t.done ? ' done' : ''}">
+            <input type="checkbox" ${t.done ? 'checked' : ''} onchange="_toggleCardTaskItem('${cidJs}','${_plEsc(col.id)}','${tj}',${t.adhoc ? 'true' : 'false'})">
+            <span class="pltk-label">${esc(t.label)}</span>
+            ${t.adhoc ? `<button type="button" class="pltk-del" title="Remove this task" onclick="event.preventDefault(); _removeAdhocCardTask('${cidJs}','${tj}')">&times;</button>` : ''}
+          </label>`;
+        });
+      }
+      html += '</div>';
+    });
+    const curLbl = (PIPELINE_COLUMNS.find(x => x.id === curStage) || {}).label || curStage;
+    html += `<div class="pltk-add">
+      <input type="text" id="pltk-add-input" placeholder="Add a task to ${esc(curLbl)}…" autocomplete="off"
+             onkeydown="if(event.key==='Enter'){event.preventDefault(); _addAdhocFromInput('${cidJs}','${_plEsc(curStage)}');}">
+      <button type="button" onclick="_addAdhocFromInput('${cidJs}','${_plEsc(curStage)}')">Add task</button>
+    </div>`;
+    host.innerHTML = html;
+  }
+  function _addAdhocFromInput(cid, colId) {
+    const inp = document.getElementById('pltk-add-input');
+    if (!inp) return;
+    const v = inp.value;
+    inp.value = '';
+    _addAdhocCardTask(cid, colId, v);
+    try { const i2 = document.getElementById('pltk-add-input'); if (i2) i2.focus(); } catch (_) {}
+  }
+
   function openPipelineCardModal(id) {
     const c = _plLastCards[id];
     if (!c) return;
@@ -58912,6 +59160,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const _plHint = document.getElementById('pl-modal-saved-hint'); if (_plHint) _plHint.style.opacity = '0';
     _renderPlModalAssignees();
     _renderPlComments();
+    if (typeof _ensurePipeTasksLoaded === 'function') { try { _ensurePipeTasksLoaded().then(() => { if (_plModalId === id) _renderPlModalTasks(); }); } catch (_) {} }
+    _renderPlModalTasks();
 
     const openBtn = document.getElementById('pl-modal-open-btn');
     const target = c.kind === 'wb' ? `#/client/${encodeURIComponent(c.clientName)}/workbook/${c.workbookId}`
