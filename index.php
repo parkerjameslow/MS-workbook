@@ -48029,12 +48029,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
 
       // Actions
       const markDoneBtn = (typeof _cardTasksBtnHtml === 'function') ? _cardTasksBtnHtml('shipment', String(id)) : '';
-      const moveBtns = orderEntries.map(e => {
-        const order = orderData[e.orderId];
-        if (!order) return '';
-        const lbl = orderEntries.length > 1 ? `${esc(order.clientName)}` : 'Move to production';
-        return `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); moveOrderBackToProduction(${e.orderId})" title="Move ${esc(order.clientName)} – ${esc(order.name)} back to In Production">${lbl}</button>`;
-      }).join('');
+      // "Move to production" removed from the shipment card — the Move… menu
+      // handles stage moves (moveOrderBackToProduction still lives on the order
+      // detail / pipeline for pulling an order off a shipment).
+      const moveBtns = '';
       const statusSelect = `<select class="ship-status-badge sc2-sel"
               onclick="event.stopPropagation();"
               onchange="event.stopPropagation(); onShipmentCardStatusChange('${id}', this.value, this);"
