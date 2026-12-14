@@ -35388,16 +35388,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Get source product name and detail
     const srcItem = (clientData[clientName] || []).find(i => i.id === parseInt(workbookId));
     const srcName = srcItem ? srcItem.product + ' (Copy)' : 'Workbook (Copy)';
-    const srcDetail = workbookDetail[`${clientName}|${workbookId}`] || {};
-    const srcQty       = srcDetail.quoteClQty       || '';
-    const srcUnitPrice = srcDetail.quoteClUnitPrice  || '';
-    const srcCost      = srcDetail.quoteClShipping   || '';
-    const _q = parseFloat(srcQty) || 0;
-    const _u = parseFloat(srcUnitPrice) || 0;
-    const _s = parseFloat(srcCost) || 0;
-    const srcTotal = (_q * _u + _s) > 0
-      ? '$' + (_q * _u + _s).toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3})
-      : '—';
+    // Quote figures (qty/unit price/shipping) are no longer edited here — the
+    // copy carries them over from the source's detail_json automatically (the
+    // duplicate_workbook API only overrides them when passed explicitly).
 
     // Build client options
     const clientOptions = _hideQuotesClient(Object.keys(clientData)).sort().map(n =>
@@ -35426,27 +35419,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>
           <div>
             <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);display:block;margin-bottom:4px;">Product Name</label>
-            <input id="dup-name" type="text" class="form-input" style="width:100%;" placeholder="${srcName.replace(/"/g,'&quot;')}" autocomplete="off" oninput="dupCheckNameCollision()" />
-          </div>
-          <div style="border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;">
-            <div style="display:grid;grid-template-columns:1fr 1fr;">
-              <div style="padding:12px 16px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);">
-                <div class="dup-stat-lbl">Quantity</div>
-                <input id="dup-qty" type="text" inputmode="numeric" class="dup-stat-input" value="${String(srcQty).replace(/"/g,'&quot;')}" placeholder="0" oninput="dupRecalcTotal()">
-              </div>
-              <div style="padding:12px 16px;border-bottom:1px solid var(--border);">
-                <div class="dup-stat-lbl">Unit Price (USD)</div>
-                <div class="dup-stat-money"><span>$</span><input id="dup-unitprice" type="text" inputmode="decimal" class="dup-stat-input" value="${String(srcUnitPrice).replace(/"/g,'&quot;')}" placeholder="0.00" oninput="dupRecalcTotal()"></div>
-              </div>
-              <div style="padding:12px 16px;border-right:1px solid var(--border);">
-                <div class="dup-stat-lbl">Shipping Cost (USD)</div>
-                <div class="dup-stat-money"><span>$</span><input id="dup-cost" type="text" inputmode="decimal" class="dup-stat-input" value="${String(srcCost).replace(/"/g,'&quot;')}" placeholder="0.00" oninput="dupRecalcTotal()"></div>
-              </div>
-              <div style="padding:12px 16px;">
-                <div class="dup-stat-lbl">Total Quote (USD)</div>
-                <div id="dup-total" style="font-size:16px;font-weight:700;color:var(--text);">${srcTotal}</div>
-              </div>
-            </div>
+            <input id="dup-name" type="text" class="form-input" style="width:100%;" placeholder="${srcName.replace(/"/g,'&quot;')}" autocomplete="off" oninput="dupCheckNameCollision()"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();confirmDuplicate('${clientName.replace(/'/g,"\\'")}', ${dbId});}" />
           </div>
           <button class="btn btn-primary" onclick="confirmDuplicate('${clientName.replace(/'/g,"\\'")}', ${dbId})">Create Workbook</button>
         </div>
@@ -35495,10 +35469,6 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const newClient = document.getElementById('dup-client').value;
     const nameEl    = document.getElementById('dup-name');
     const newName   = nameEl.value.trim() || nameEl.placeholder;
-    const clean     = id => { const e = document.getElementById(id); return (e && e.value || '').replace(/[,$ ]/g, '').trim(); };
-    const qty       = clean('dup-qty');
-    const unitPrice = clean('dup-unitprice');
-    const cost      = clean('dup-cost');
     const errEl     = document.getElementById('dup-error');
     errEl.style.display = 'none';
     if (!newName) { errEl.textContent = 'Product name is required.'; errEl.style.display = 'block'; return; }
@@ -35506,8 +35476,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // existing workbook instead of surfacing a raw SQL error.
     if (dupCheckNameCollision()) { try { document.getElementById('dup-namewarn').scrollIntoView({ block: 'nearest' }); } catch (_) {} return; }
 
-    // Create duplicate with flow reset to 0, carrying the edited quote figures.
-    const r = await apiCall('duplicate_workbook', { id: srcDbId, target_client: newClient, product_name: newName, qty, unit_price: unitPrice, cost });
+    // Create duplicate with flow reset to 0. Quote figures (qty/unit/shipping)
+    // carry over from the source detail_json — not passed, so not overridden.
+    const r = await apiCall('duplicate_workbook', { id: srcDbId, target_client: newClient, product_name: newName });
     if (!r.success) {
       // Dedup collision slipped past the live check (e.g. a stale list) — show
       // the friendly notice with the link rather than the SQLSTATE dump.
