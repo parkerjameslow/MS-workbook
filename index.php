@@ -59227,7 +59227,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const prev = _plMeta[_plModalId] || {};
     const comments = prev.comments || [];
     const task = prev.taskStatus ? { taskStatus: prev.taskStatus, taskStage: prev.taskStage } : {};
-    if (!assignees.length && !note && !comments.length && !prev.taskStatus) delete _plMeta[_plModalId];
+    // Carry the task checklist state through — a note/assignee auto-save must
+    // never wipe the per-column completion or ad-hoc tasks we just toggled.
+    const hasTaskDone = prev.taskDone && Object.keys(prev.taskDone).some(col => prev.taskDone[col] && Object.keys(prev.taskDone[col]).length);
+    const hasAdhoc = Array.isArray(prev.adhoc) && prev.adhoc.length;
+    if (prev.taskDone) task.taskDone = prev.taskDone;
+    if (hasAdhoc) task.adhoc = prev.adhoc;
+    if (!assignees.length && !note && !comments.length && !prev.taskStatus && !hasTaskDone && !hasAdhoc) delete _plMeta[_plModalId];
     else _plMeta[_plModalId] = Object.assign({ assignees, note, comments }, task);
     _persistPlMeta();
     if (silent) {
