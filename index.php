@@ -50262,7 +50262,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (typeof rebuildShipmentsNav === 'function') rebuildShipmentsNav();
     const host = document.getElementById('receiving-list-content');
     if (!host) return;
-    const activeIds   = Object.keys(shipmentData).filter(id => shipmentData[id].status === 'delivered' && !shipmentData[id].archived);
+    const activeIds   = Object.keys(shipmentData).filter(id => {
+      const s = shipmentData[id];
+      if (!s || s.archived) return false;
+      if (s.status === 'delivered') return true;
+      // A backorder shipment rides in Receiving alongside its parent even before
+      // it's marked delivered, so the operator can receive the remainder right
+      // next to the original short receipt. Drops off once it's received.
+      if (s.backorderOf != null && s.status !== 'received') return true;
+      return false;
+    });
     const archivedIds = Object.keys(shipmentData).filter(id => shipmentData[id].status === 'received'  && !shipmentData[id].archived);
 
     // Sort archived by receivedAt DESC so the most-recently-received
@@ -50299,6 +50308,27 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (fa !== fb) return fa - fb;
       return _recDateKey(a).localeCompare(_recDateKey(b));
     });
+    // Keep a backorder shipment directly beneath the original it came from, so
+    // the short receipt + its remainder sit together at the top of Receiving
+    // (and can be received as a pair). Orphan backorders keep their own slot.
+    const _shownSet = new Set(shown.map(String));
+    const _childrenOf = {};
+    shown.forEach(id => {
+      const bo = shipmentData[id] && shipmentData[id].backorderOf;
+      if (bo != null && _shownSet.has(String(bo))) (_childrenOf[String(bo)] = _childrenOf[String(bo)] || []).push(id);
+    });
+    if (Object.keys(_childrenOf).length) {
+      const _placed = new Set();
+      const _ordered = [];
+      shown.forEach(id => {
+        const bo = shipmentData[id] && shipmentData[id].backorderOf;
+        if (bo != null && _shownSet.has(String(bo))) return;   // slotted under its parent below
+        if (_placed.has(String(id))) return;
+        _ordered.push(id); _placed.add(String(id));
+        (_childrenOf[String(id)] || []).forEach(cid => { if (!_placed.has(String(cid))) { _ordered.push(cid); _placed.add(String(cid)); } });
+      });
+      shown = _ordered;
+    }
 
     // (KPI tiles removed per request — cards sit directly under the app bar.)
     const header = '';
@@ -50501,6 +50531,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <span class="sc2-status" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span>
           </div>
           <div class="sc2-sub">${metaLine}</div>
+          ${s.backorderOf != null ? `<div class="rec-review-note" style="margin-top:4px; color:#6366f1;">↩ Backorder — remaining units from ${esc(shipmentData[s.backorderOf] ? (shipmentData[s.backorderOf].name || ('Shipment #' + s.backorderOf)) : ('Shipment #' + s.backorderOf))}</div>` : ''}
           ${flagged ? `<div class="rec-review-note" style="margin-top:4px;">⚠ ${discCount} line${discCount === 1 ? '' : 's'} need${discCount === 1 ? 's' : ''} review</div>` : ''}
         </div>
         <div class="rec-wb">
