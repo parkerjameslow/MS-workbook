@@ -1488,7 +1488,7 @@ a.cp-pb-launch .cp-pb-total{margin-left:0;}
 .cp-bd-collist{display:flex;flex-direction:column;gap:8px;}
 .cp-bd-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;box-shadow:var(--shadow);}
 .cp-bd-name{font-size:13.5px;font-weight:700;color:var(--text);line-height:1.3;}
-.cp-bd-eta{margin-top:7px;font-size:12px;font-weight:600;color:var(--text-muted);}
+.cp-bd-eta{margin-top:7px;font-size:12px;font-weight:700;color:var(--accent);text-align:right;}
 /* Same-shipment items grouped under one sub-header (name + shared ETA) */
 .cp-bd-shipgrp{background:var(--surface);border:1px solid var(--border);border-radius:11px;box-shadow:var(--shadow);padding:8px;margin-bottom:8px;}
 .cp-bd-shipgrp:last-child{margin-bottom:0;}
