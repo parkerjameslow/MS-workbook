@@ -48178,7 +48178,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         if (diff > 0) return `in ${diff} day${diff !== 1 ? 's' : ''}`;
         return `${-diff} day${-diff !== 1 ? 's' : ''} ago`;
       };
-      const _shipDate   = s.portShipDate || '';
+      // Date chain for the status bar. "Shipped" pulls the departure date from
+      // the port ship date, the manual ETD, or the carrier (DHL) tracking ETD;
+      // "Arrives" from the port arrival, manual ETA, or the carrier ETA. This
+      // way an air/parcel shipment with no port dates still shows its DHL dates.
+      const _shipDate   = s.portShipDate || s.etd || (_trk && _trk.etd) || '';
       const _arriveDate = s.portArrivalDate || s.eta || _trkEta || '';
       const _relDate    = s.portArrivalDate ? _computeReleaseDateLabel(s.portArrivalDate) : '';
       const stops = [
