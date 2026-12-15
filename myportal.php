@@ -832,7 +832,8 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         $stg = cpWbStage($det, (string)$wid, $myOrders, $shipments);
         if ($stg === null) continue;
         $eta = cpWbEtaLabel((string)$wid, $det, $stg, $myOrders, $shipments);
-        $pbByStage[$stg][] = ['wid' => (string)$wid, 'name' => (string)($info['name'] ?? 'Item'), 'eta' => $eta];
+        $pbByStage[$stg][] = ['wid' => (string)$wid, 'name' => (string)($info['name'] ?? 'Item'),
+                              'eta' => $eta, 'total' => (float)($wbTotals[(string)$wid] ?? 0)];
     }
     $pbTotal = 0; foreach ($pbByStage as $arr) $pbTotal += count($arr);
     if ($pbTotal > 0) {
@@ -843,9 +844,10 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
             $chips = '';
             foreach ($items as $it) {
                 $etaS = !empty($it['eta']) ? '<span class="cp-pb-eta">' . cpEsc($it['eta']) . '</span>' : '';
+                $amtS = $it['total'] > 0 ? '<span class="cp-pb-amt">' . cpMoney($it['total']) . '</span>' : '';
                 $chips .= '<div class="cp-pb-item">'
                         . '<span class="cp-pb-dot" style="background:' . $st['c'] . ';"></span>'
-                        . '<span class="cp-pb-name">' . cpEsc($it['name']) . '</span>' . $etaS . '</div>';
+                        . '<span class="cp-pb-name">' . cpEsc($it['name']) . '</span>' . $amtS . $etaS . '</div>';
             }
             $groups .= '<div class="cp-pb-group">'
                      . '<div class="cp-pb-ghd" style="color:' . $st['c'] . ';">'
@@ -871,8 +873,9 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                 $etaHtml = !empty($it['eta'])
                     ? '<div class="cp-bd-eta"><span class="cp-bd-eta-dot" style="background:' . $st['c'] . ';"></span>' . cpEsc($it['eta']) . '</div>'
                     : '';
+                $amtHtml = $it['total'] > 0 ? '<div class="cp-bd-amt">' . cpMoney($it['total']) . '</div>' : '';
                 $cards .= '<div class="cp-bd-card">'
-                        . '<div class="cp-bd-name">' . cpEsc($it['name']) . '</div>' . $etaHtml . '</div>';
+                        . '<div class="cp-bd-name">' . cpEsc($it['name']) . '</div>' . $amtHtml . $etaHtml . '</div>';
             }
             $boardCols .= '<div class="cp-bd-col">'
                        . '<div class="cp-bd-colhd" style="border-top:3px solid ' . $st['c'] . ';">'
@@ -1413,6 +1416,7 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-pb-name{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:var(--text);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .cp-pb-item{flex-wrap:wrap;}
 .cp-pb-eta{flex-basis:100%;padding-left:16px;margin-top:2px;font-size:11px;font-weight:600;color:var(--text-muted);}
+.cp-pb-amt{margin-left:auto;font-size:11.5px;font-weight:800;color:var(--text);white-space:nowrap;}
 a.cp-pb-launch{display:flex;align-items:center;gap:8px;text-decoration:none;cursor:pointer;color:var(--text-muted);}
 a.cp-pb-launch:hover{color:var(--accent);}
 a.cp-pb-launch:hover .cp-pb-open{opacity:1;}
@@ -1439,6 +1443,7 @@ a.cp-pb-launch .cp-pb-total{margin-left:0;}
 .cp-bd-collist{display:flex;flex-direction:column;gap:8px;}
 .cp-bd-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;box-shadow:var(--shadow);}
 .cp-bd-name{font-size:13.5px;font-weight:700;color:var(--text);line-height:1.3;}
+.cp-bd-amt{margin-top:7px;font-size:15px;font-weight:800;color:var(--text);letter-spacing:-.01em;}
 .cp-bd-eta{margin-top:7px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-muted);}
 .cp-bd-eta-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;}
 .cp-rpx-row{padding:14px 2px;border-top:1px solid var(--border);}
