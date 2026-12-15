@@ -58018,6 +58018,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     try { if (_plModalId === cid) _renderPlModalTasks(); } catch (_) {}
     try { if (_cardTasksModalCtx && _cardTasksModalCtx.cid === cid) _renderCardTasksModal(); } catch (_) {}
     try { if (typeof _refreshEntityTasksBtn === 'function') _refreshEntityTasksBtn(cid); } catch (_) {}
+    // Repaint the list card's "Tasks · X of N" pill on whichever list view is up
+    // (the detail-header refresh above doesn't touch list cards).
+    try {
+      const h = location.hash;
+      if (h === '#/fulfillment' && typeof renderFulfillmentList === 'function') renderFulfillmentList();
+      else if (h.indexOf('#/orders') === 0 && typeof renderOrdersList === 'function') renderOrdersList();
+      else if (h === '#/shipments' && typeof renderShipmentsContent === 'function') renderShipmentsContent();
+    } catch (_) {}
   }
   // Card badge — "<done> of <total>" for the card's current column. Hidden when
   // the column has no tasks configured (and the card has no ad-hoc there).
@@ -59311,8 +59319,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (typeof _captureAppStateRev === 'function') _captureAppStateRev('ms_pipeline_meta', r);
       let v = null;
       if (r && r.value) { try { v = JSON.parse(r.value); } catch (e) {} }
-      _plMeta = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
-    } catch (e) { _plMeta = {}; }
+      const server = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+      // MERGE the server copy with anything already edited locally (e.g. an
+      // ad-hoc task added while this async fetch was in flight) — never clobber
+      // in-flight local edits, or they're lost before they ever persist.
+      const hasLocal = _plMeta && typeof _plMeta === 'object' && Object.keys(_plMeta).length;
+      _plMeta = hasLocal ? _mergePlMeta(server, _plMeta) : server;
+    } catch (e) { if (!_plMeta || typeof _plMeta !== 'object') _plMeta = {}; }
     // Assignee avatars render on many views — re-render whichever is up so
     // they populate on first paint (meta loads async).
     if (typeof _reRenderAssigneeSurfaces === 'function') _reRenderAssigneeSurfaces();
@@ -59583,8 +59596,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       _renderCardTasksModal();
       const m = document.getElementById('card-tasks-modal'); if (m) m.classList.add('open');
     };
-    if (typeof _ensurePipeTasksLoaded === 'function' && !_pipeTasksLoaded) { _ensurePipeTasksLoaded().then(open).catch(open); }
-    else open();
+    // Load BOTH the task templates AND the card meta (ad-hoc + completion) before
+    // opening, so an add lands in fully-loaded data and nothing is clobbered.
+    Promise.all([
+      (typeof _ensurePlMetaLoaded === 'function')   ? _ensurePlMetaLoaded()   : Promise.resolve(),
+      (typeof _ensurePipeTasksLoaded === 'function') ? _ensurePipeTasksLoaded() : Promise.resolve(),
+    ]).then(open).catch(open);
   }
   function _renderCardTasksModal() {
     const host = document.getElementById('card-tasks-body');
