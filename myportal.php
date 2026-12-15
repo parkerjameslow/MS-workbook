@@ -693,15 +693,20 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                  . '<div class="cp-rpx-list">' . $vis . '</div>' . $more . '</div>';
     }
 
-    // ── Waiting on you ──
+    // ── Waiting on you ── (always shown; friendly empty state when nothing is pending)
     if ($waiting) {
         $cards = '';
         foreach ($waiting as $w) $cards .= cpWaitingCard($w, $token);
-        $body .= cpSection('Waiting on you', 'clock',
-            '<div class="cp-sec-note">These are ready for your review. Take a look and approve — or tell us what to change.</div>' . $cards,
-            $waitN, '#b45309', '#fef3c7', 'sec-waiting');
-        $nav[] = ['id' => 'sec-waiting', 'label' => 'Waiting on you', 'icon' => 'clock', 'count' => $waitN];
+        $inner = '<div class="cp-sec-note">These are ready for your review. Take a look and approve — or tell us what to change.</div>' . $cards;
+    } else {
+        $inner = '<div class="cp-waiting-empty">'
+            . '<div class="cp-waiting-empty-ico">' . cpIcon('check', 22, '#15803d') . '</div>'
+            . '<div class="cp-waiting-empty-title">You\'re all caught up</div>'
+            . '<div class="cp-waiting-empty-sub">Nothing is waiting on you right now. When something needs your review or approval, it\'ll show up here.</div>'
+            . '</div>';
     }
+    $body .= cpSection('Waiting on you', 'clock', $inner, ($waitN > 0 ? $waitN : -1), '#b45309', '#fef3c7', 'sec-waiting');
+    $nav[] = ['id' => 'sec-waiting', 'label' => 'Waiting on you', 'icon' => 'clock', 'count' => ($waitN > 0 ? $waitN : -1)];
 
     // ── Pre-production (approved quotes being set up as orders) ──
     if ($preprod) {
@@ -1276,6 +1281,10 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-linkbtn{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent);text-decoration:none;border:1px solid var(--border);border-radius:8px;padding:7px 12px;background:var(--surface);}
 .cp-linkbtn:hover{background:var(--accent-soft);}
 /* Waiting / approval */
+.cp-waiting-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:22px 18px;border:1px dashed var(--border);border-radius:var(--radius-sm);background:var(--surface2);}
+.cp-waiting-empty-ico{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:999px;background:#dcfce7;margin-bottom:2px;}
+.cp-waiting-empty-title{font-size:15px;font-weight:800;color:var(--text);}
+.cp-waiting-empty-sub{font-size:13px;color:var(--text-muted);line-height:1.5;max-width:420px;}
 .cp-waiting{border-color:#fcd9a8;background:linear-gradient(180deg,#fffaf3,var(--surface));}
 .cp-waiting.is-updated{border-color:#a7f3cf;background:linear-gradient(180deg,#f0fdf6,var(--surface));}
 .cp-updated{display:flex;align-items:flex-start;gap:9px;margin:12px 0 2px;padding:11px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:var(--radius-sm);color:#166534;font-size:13.5px;line-height:1.55;}
