@@ -14016,7 +14016,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <button onclick="closeCardTasksModal()" class="btn btn-ghost" style="font-size:20px; line-height:1; padding:4px 10px;">&times;</button>
     </div>
     <div id="card-tasks-body" style="padding:14px 22px; overflow-y:auto;"></div>
-    <div style="padding:12px 22px; border-top:1px solid var(--border); display:flex; justify-content:flex-end;">
+    <div style="padding:12px 22px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <button id="card-tasks-open-btn" onclick="_openTasksEntity()" class="btn btn-ghost" style="font-weight:600;">Open</button>
       <button onclick="closeCardTasksModal()" class="btn btn-primary">Done</button>
     </div>
   </div>
@@ -59580,18 +59581,24 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     </div>`;
     html += '</div>';
 
-    // ── OTHER STAGES — a plain, compact reference list ───────────────────────
+    // ── OTHER STAGES — one flat list, no per-stage headers. Each row carries a
+    //    small stage-colored dot (and a tooltip) so the stage is still legible.
     if (otherCols.length) {
-      html += '<div class="pltk-rest"><div class="pltk-rest-lbl">Other stages</div>';
+      const rows = [];
       otherCols.forEach(col => {
-        const list = _cardTasksForStage(cid, col.id);
-        if (!list.length) return;
-        const doneN = list.filter(t => t.done).length;
-        html += `<div class="pltk-rest-grp">
-          <div class="pltk-rest-hd"><span class="pltk-dot sm" style="background:${col.fg};"></span><span class="pltk-rest-name">${esc(col.label)}</span><span class="pltk-rest-count${doneN >= list.length ? ' done' : ''}">${doneN}/${list.length}</span></div>
-          ${list.map(t => itemHtml(col, t, true)).join('')}</div>`;
+        _cardTasksForStage(cid, col.id).forEach(t => {
+          const tj = _plEsc(String(t.id)).replace(/'/g, "\\'");
+          rows.push(`<label class="pltk-item sm${t.done ? ' done' : ''}" title="${esc(col.label)}">
+            <span class="pltk-dot sm" style="background:${col.fg};"></span>
+            <input type="checkbox" ${t.done ? 'checked' : ''} onchange="_toggleCardTaskItem('${cidJs}','${_plEsc(col.id)}','${tj}',${t.adhoc ? 'true' : 'false'})">
+            <span class="pltk-label">${esc(t.label)}</span>
+            ${t.adhoc ? `<button type="button" class="pltk-del" title="Remove this task" onclick="event.preventDefault(); _removeAdhocCardTask('${cidJs}','${tj}')">&times;</button>` : ''}
+          </label>`);
+        });
       });
-      html += '</div>';
+      if (rows.length) {
+        html += '<div class="pltk-rest"><div class="pltk-rest-lbl">Other stages</div>' + rows.join('') + '</div>';
+      }
     }
 
     return html;
@@ -59660,7 +59667,25 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
     if (stage == null) { const c = _plLastCards[cid]; stage = (c && c.stage) || 'unstaged'; }
     const t = document.getElementById('card-tasks-title'); if (t) t.textContent = 'Tasks — ' + name;
+    // Launch button label follows the entity kind.
+    const ob = document.getElementById('card-tasks-open-btn');
+    if (ob) {
+      const k = kind || (cid.indexOf('order:') === 0 ? 'order' : cid.indexOf('shipment:') === 0 ? 'shipment' : 'wb');
+      ob.textContent = 'Open ' + (k === 'order' ? 'order' : k === 'shipment' ? 'shipment' : 'workbook');
+    }
     host.innerHTML = _tasksChecklistHtml(cid, stage, 'card-tasks-add-input');
+  }
+  // "Open" button → leave the tasks modal and route to the entity's detail page.
+  function _openTasksEntity() {
+    const ctx = _cardTasksModalCtx; if (!ctx) return;
+    const cid = ctx.cid;
+    const c = _plLastCards[cid];
+    let href = '';
+    if (c && typeof _plCardHref === 'function') href = _plCardHref(c);
+    else if (cid.indexOf('order:') === 0) href = '#/order/' + cid.slice(6);
+    else if (cid.indexOf('shipment:') === 0) href = '#/shipment/' + cid.slice(9);
+    closeCardTasksModal();
+    if (href) location.hash = href;
   }
   // Open the compact tasks-only modal straight from a card's "X of N" pill.
   function openTasksPill(cid) {
