@@ -445,6 +445,89 @@ function cpPbStages(): array {
     ];
 }
 
+// Business-day add (skips Sat/Sun) in unix seconds. Mirrors _addBusinessDays.
+function cpAddBusinessDays(int $startTs, int $n): int {
+    $d = $startTs; $added = 0; $steps = max(0, $n);
+    while ($added < $steps) {
+        $d += 86400;
+        $dow = (int)date('w', $d);
+        if ($dow !== 0 && $dow !== 6) $added++;
+    }
+    return $d;
+}
+
+// Total lead days for a workbook = max RFQ-line production lead + the selected
+// freight mode's shipping lead. Mirrors _wbStatsForPicker's prodLead/shipLead.
+function cpWbLeadDays(array $d): int {
+    $prod = 0;
+    foreach (($d['rfqItems'] ?? []) as $it) {
+        if (!is_array($it)) continue;
+        if (preg_match_all('/\d+/', (string)($it['leadTime'] ?? ''), $m) && !empty($m[0])) {
+            $n = (int)end($m[0]); if ($n > $prod) $prod = $n;
+        }
+    }
+    $mode = (string)($d['freightMode'] ?? 'slow');
+    $keyMap = ['slow' => 'shipLeadSlow', 'fast' => 'shipLeadFast', 'airupp' => 'shipLeadAirupp', 'directair' => 'shipLeadDirectair'];
+    $sk = $keyMap[$mode] ?? 'shipLeadSlow';
+    $ss = trim((string)($d[$sk] ?? ''));
+    $ship = 0;
+    if ($ss !== '') {
+        if (preg_match('/^(\d+)\s*[-–—]\s*(\d+)$/u', $ss, $mm)) $ship = max((int)$mm[1], (int)$mm[2]);
+        elseif (preg_match('/\d+/', $ss, $m1)) $ship = (int)$m1[0];
+    }
+    return $prod + $ship;
+}
+
+// Earliest concrete carrier ETA across a set of shipments (eta or tracking.eta).
+function cpEarliestShipEta(array $ships): string {
+    $best = null;
+    foreach ($ships as $s) {
+        if (!is_array($s)) continue;
+        $e = trim((string)($s['eta'] ?? ''));
+        if ($e === '' && isset($s['tracking']['eta'])) $e = trim((string)$s['tracking']['eta']);
+        if ($e === '') continue;
+        $ts = strtotime($e); if ($ts === false) continue;
+        if ($best === null || $ts < $best) $best = $ts;
+    }
+    return $best !== null ? date('M j, Y', $best) : '';
+}
+
+// ETA label for a single workbook, but only once it's far enough along to have
+// one: In Production (start + lead business days), Shipping (carrier ETA), or
+// Receiving (delivered date, else carrier ETA). Empty when not known yet.
+function cpWbEtaLabel(string $wid, array $d, string $stage, array $myOrders, array $shipments): string {
+    if (!in_array($stage, ['production', 'shipments', 'receiving'], true)) return '';
+    $orders = [];
+    foreach ($myOrders as $oid => $o) {
+        if (!is_array($o)) continue;
+        foreach (($o['entries'] ?? []) as $e) {
+            if (is_array($e) && (string)($e['workbookId'] ?? '') === $wid) { $orders[(string)$oid] = $o; break; }
+        }
+    }
+    $ships = [];
+    foreach ($orders as $oid => $o) foreach (cpCarryingShipments($o, (string)$oid, $shipments) as $s) $ships[] = $s;
+
+    if ($stage === 'receiving') {
+        foreach ($ships as $s) {
+            $dd = trim((string)($s['deliveredOn'] ?? $s['receivedAt'] ?? ''));
+            if ($dd !== '') { $ts = strtotime($dd); if ($ts !== false) return 'Delivered ' . date('M j, Y', $ts); }
+        }
+        $e = cpEarliestShipEta($ships); return $e !== '' ? 'ETA ' . $e : '';
+    }
+    if ($stage === 'shipments') {
+        $e = cpEarliestShipEta($ships); return $e !== '' ? 'ETA ' . $e : '';
+    }
+    // production
+    foreach ($orders as $o) {
+        $startRaw = trim((string)($o['movedToProductionAt'] ?? $o['notifiedAt'] ?? ''));
+        if ($startRaw === '') continue;
+        $sts = strtotime($startRaw); if ($sts === false) continue;
+        $lead = cpWbLeadDays($d); if ($lead <= 0) continue;
+        return 'ETA ' . date('M j, Y', cpAddBusinessDays($sts, $lead));
+    }
+    return '';
+}
+
 // Order total (USD) = Σ of this client's workbook quote totals referenced by
 // the order's entries. Falls back to the order's own cached total if present.
 function cpOrderTotal(array $order, array $wbTotals): float {
@@ -745,9 +828,11 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
     $pbByStage = [];
     foreach ($wbById as $wid => $info) {
         if (!is_array($info)) continue;
-        $stg = cpWbStage(is_array($info['detail'] ?? null) ? $info['detail'] : [], (string)$wid, $myOrders, $shipments);
+        $det = is_array($info['detail'] ?? null) ? $info['detail'] : [];
+        $stg = cpWbStage($det, (string)$wid, $myOrders, $shipments);
         if ($stg === null) continue;
-        $pbByStage[$stg][] = ['wid' => (string)$wid, 'name' => (string)($info['name'] ?? 'Item')];
+        $eta = cpWbEtaLabel((string)$wid, $det, $stg, $myOrders, $shipments);
+        $pbByStage[$stg][] = ['wid' => (string)$wid, 'name' => (string)($info['name'] ?? 'Item'), 'eta' => $eta];
     }
     $pbTotal = 0; foreach ($pbByStage as $arr) $pbTotal += count($arr);
     if ($pbTotal > 0) {
@@ -757,9 +842,10 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
             if (!$items) continue;
             $chips = '';
             foreach ($items as $it) {
+                $etaS = !empty($it['eta']) ? '<span class="cp-pb-eta">' . cpEsc($it['eta']) . '</span>' : '';
                 $chips .= '<div class="cp-pb-item">'
                         . '<span class="cp-pb-dot" style="background:' . $st['c'] . ';"></span>'
-                        . '<span class="cp-pb-name">' . cpEsc($it['name']) . '</span></div>';
+                        . '<span class="cp-pb-name">' . cpEsc($it['name']) . '</span>' . $etaS . '</div>';
             }
             $groups .= '<div class="cp-pb-group">'
                      . '<div class="cp-pb-ghd" style="color:' . $st['c'] . ';">'
@@ -768,9 +854,36 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                      . '<span class="cp-pb-gcount">' . count($items) . '</span></div>'
                      . $chips . '</div>';
         }
+        // Sidebar card header links to the full board section below.
         $pbAside = '<div class="cp-aside-card cp-pb-card">'
-                 . '<div class="cp-aside-head">Product Board<span class="cp-pb-total">' . $pbTotal . '</span></div>'
+                 . '<a class="cp-aside-head cp-pb-launch" href="#sec-board">Product Board'
+                 . '<span class="cp-pb-open">Open board →</span>'
+                 . '<span class="cp-pb-total">' . $pbTotal . '</span></a>'
                  . '<div class="cp-pb-scroll">' . $groups . '</div></div>';
+
+        // ── Full board section (main column) — pipeline-style columns ──
+        $boardCols = '';
+        foreach (cpPbStages() as $st) {
+            $items = $pbByStage[$st['id']] ?? [];
+            if (!$items) continue;
+            $cards = '';
+            foreach ($items as $it) {
+                $etaHtml = !empty($it['eta'])
+                    ? '<div class="cp-bd-eta"><span class="cp-bd-eta-dot" style="background:' . $st['c'] . ';"></span>' . cpEsc($it['eta']) . '</div>'
+                    : '';
+                $cards .= '<div class="cp-bd-card">'
+                        . '<div class="cp-bd-name">' . cpEsc($it['name']) . '</div>' . $etaHtml . '</div>';
+            }
+            $boardCols .= '<div class="cp-bd-col">'
+                       . '<div class="cp-bd-colhd" style="border-top:3px solid ' . $st['c'] . ';">'
+                       . '<span class="cp-bd-collbl" style="color:' . $st['c'] . ';">' . cpEsc($st['label']) . '</span>'
+                       . '<span class="cp-bd-coln">' . count($items) . '</span></div>'
+                       . '<div class="cp-bd-collist">' . $cards . '</div></div>';
+        }
+        $boardInner = '<div class="cp-sec-note">Every product you have with us, across every stage — scroll sideways to see the whole pipeline. ETAs appear once an item is in production, shipping, or receiving.</div>'
+                    . '<div class="cp-bd-scroll">' . $boardCols . '</div>';
+        $body .= cpSection('Product Board', 'box', $boardInner, $pbTotal, '#3730a3', '#e0e7ff', 'sec-board');
+        $nav[] = ['id' => 'sec-board', 'label' => 'Product Board', 'icon' => 'box', 'count' => $pbTotal];
     }
 
     // ── Recent payments ── built as a compact SIDEBAR card (below the nav),
@@ -1288,7 +1401,25 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-pb-item{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);margin-bottom:4px;}
 .cp-pb-item:last-child{margin-bottom:0;}
 .cp-pb-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;}
-.cp-pb-name{font-size:12.5px;font-weight:600;color:var(--text);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cp-pb-name{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:var(--text);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cp-pb-item{flex-wrap:wrap;}
+.cp-pb-eta{flex-basis:100%;padding-left:16px;margin-top:2px;font-size:11px;font-weight:600;color:var(--text-muted);}
+a.cp-pb-launch{display:flex;align-items:center;gap:8px;text-decoration:none;cursor:pointer;color:var(--text-muted);}
+a.cp-pb-launch:hover{color:var(--accent);}
+a.cp-pb-launch:hover .cp-pb-open{opacity:1;}
+.cp-pb-open{margin-left:auto;font-size:10px;font-weight:800;color:var(--accent);text-transform:none;letter-spacing:0;opacity:.75;}
+a.cp-pb-launch .cp-pb-total{margin-left:0;}
+/* Full Product Board section — horizontal pipeline columns */
+.cp-bd-scroll{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 8px;}
+.cp-bd-col{flex:0 0 240px;min-width:240px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:8px 8px 10px;}
+.cp-bd-colhd{display:flex;align-items:center;gap:8px;padding:8px 4px;margin-bottom:6px;}
+.cp-bd-collbl{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;}
+.cp-bd-coln{margin-left:auto;font-size:11px;font-weight:800;color:var(--text-muted);}
+.cp-bd-collist{display:flex;flex-direction:column;gap:8px;}
+.cp-bd-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;box-shadow:var(--shadow);}
+.cp-bd-name{font-size:13.5px;font-weight:700;color:var(--text);line-height:1.3;}
+.cp-bd-eta{margin-top:7px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-muted);}
+.cp-bd-eta-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;}
 .cp-rpx-row{padding:14px 2px;border-top:1px solid var(--border);}
 .cp-rpx-list>.cp-rpx-row:first-child{border-top:none;padding-top:6px;}
 .cp-rpx-title{font-size:14px;font-weight:800;color:var(--text);line-height:1.3;}
