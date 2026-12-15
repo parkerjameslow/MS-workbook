@@ -51118,15 +51118,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         });
       });
     });
-    // Backorder child rows — the remaining units from a short receive ship on a
-    // separate backorder shipment but are received RIGHT HERE, as indented rows
-    // beneath the original line (not a separate Receiving card). One row per
-    // backorder line; qty = the short amount; financials zeroed (the sale was
-    // already reconciled on the original).
-    (s.backorderShipmentIds || []).forEach(bid => {
-      const bs = shipmentData[bid];
-      if (!bs || bs.status === 'received') return;   // already received → drop off
-      (Array.isArray(bs.backorderLines) ? bs.backorderLines : []).forEach(bl => {
+    // Backorder child rows — the remaining units from a short receive are stored
+    // ON this shipment (s.backorders), NOT a separate shipment, and are received
+    // RIGHT HERE as indented rows beneath the original line. One row per backorder
+    // line; qty = the short amount; financials zeroed (the sale was already
+    // reconciled on the original line).
+    (Array.isArray(s.backorders) ? s.backorders : []).forEach(bo => {
+      if (!bo || bo.received) return;   // already received → drop off
+      (Array.isArray(bo.lines) ? bo.lines : []).forEach(bl => {
         if (!bl) return;
         const key = `${bl.clientName}|${bl.workbookId}`;
         const detail = workbookDetail[key] || {};
@@ -51137,12 +51136,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const totalCartons = masterPack > 0 && bqty > 0 ? Math.ceil(bqty / masterPack) : 0;
         rows.push({
           key, clientName: bl.clientName, workbookId: bl.workbookId, orderId: bl.orderId,
-          orderName: bs.name || bl.orderName || `Order #${bl.orderId || ''}`,
+          orderName: bl.orderName || `Order #${bl.orderId || ''}`,
           product: bl.product || detail.product || `Workbook #${bl.workbookId}`,
           qty: bqty, inner, outer, masterPack, totalCartons,
           charged: 0, landed: 0, shipping: 0, profit: 0,
-          isBackorderChild: true, backorderShipmentId: bid,
-          backorderEta: bs.eta || '', priorReceived: 0,
+          isBackorderChild: true, backorderId: bo.id,
+          backorderEta: bo.eta || '', priorReceived: 0,
         });
       });
     });
@@ -51334,10 +51333,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (Array.isArray(s.backorderLines) && s.backorderLines.length) { sec.style.display = 'none'; return; }
     const esc = (str) => String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     const shorts = _recShortLines();
-    const existing = (s.backorderShipmentIds || []).map(bid => shipmentData[bid]).filter(Boolean);
+    const existing = (Array.isArray(s.backorders) ? s.backorders : []).filter(Boolean);
     if (!shorts.length && !existing.length) { sec.style.display = 'none'; return; }
     sec.style.display = '';
-    // Already-created backorders for this shipment.
+    // Backorders already recorded on this shipment.
     const exHost = document.getElementById('rec-backorder-existing');
     if (exHost) {
       if (existing.length) {
@@ -51345,9 +51344,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         exHost.innerHTML = existing.map(b => {
           const trk = [(b.carrier || '').toUpperCase(), b.trackingNumber || ''].filter(Boolean).join(' · ');
           const eta = b.eta ? new Date(b.eta).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
-          const units = (b.backorderLines || []).reduce((t, l) => t + (Number(l.qty) || 0), 0);
+          const units = (b.lines || []).reduce((t, l) => t + (Number(l.qty) || 0), 0);
           return `<div style="display:flex; align-items:center; gap:8px; padding:8px 11px; border:1px solid var(--border); border-radius:8px; background:var(--surface2); font-size:12.5px;">
-            <span style="font-weight:800; color:var(--accent);">Backorder · Shipment #${esc(String(b.id))}</span>
+            <span style="font-weight:800; color:var(--accent);">Backorder${b.received ? ' · received' : ''}</span>
             <span style="color:var(--text-muted);">${esc(String(units))} units</span>
             ${trk ? `<span style="color:var(--text-muted);">${esc(trk)}</span>` : ''}
             <span style="margin-left:auto; color:var(--text);">ETA ${esc(eta)}</span>
@@ -51375,9 +51374,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       createBtn.style.cursor = shorts.length ? 'pointer' : 'not-allowed';
     }
   }
-  // Create a follow-up shipment carrying the short units; leaves the current
-  // shipment flagged in Receiving (with the received qtys captured) until the
-  // backorder arrives and the operator completes the original.
+  // Record the remaining (short) units as a backorder ON this shipment — no new
+  // shipment is created. It carries its own tracking # + ETA for reference and
+  // is received as a child row in this same modal when it arrives. The shipment
+  // stays flagged in Receiving (with the received qtys captured) until then.
   function _recCreateBackorderShipment() {
     if (!_receivedModalCtx) return;
     const s = shipmentData[_receivedModalCtx.shipmentId];
@@ -51387,34 +51387,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const carrier  = (document.getElementById('rec-bo-carrier')  || {}).value || '';
     const tracking = ((document.getElementById('rec-bo-tracking') || {}).value || '').trim();
     const eta      = (document.getElementById('rec-bo-eta')       || {}).value || '';
-    if (!eta) { if (typeof _msToast === 'function') _msToast('Enter the new ETA for the backorder shipment.', 'warning'); try { document.getElementById('rec-bo-eta').focus(); } catch (_) {} return; }
-    if (!tracking) { if (typeof _msToast === 'function') _msToast('Enter the tracking number for the backorder shipment.', 'warning'); try { document.getElementById('rec-bo-tracking').focus(); } catch (_) {} return; }
-    // Backorder lines + the unique orders they belong to.
+    if (!eta) { if (typeof _msToast === 'function') _msToast('Enter the ETA for the remaining units.', 'warning'); try { document.getElementById('rec-bo-eta').focus(); } catch (_) {} return; }
+    if (!tracking) { if (typeof _msToast === 'function') _msToast('Enter the tracking number for the remaining units.', 'warning'); try { document.getElementById('rec-bo-tracking').focus(); } catch (_) {} return; }
+    // Backorder lines (the short units per workbook).
     const backorderLines = shorts.map(sh => ({
       orderId: sh.row.orderId, clientName: sh.row.clientName, workbookId: sh.row.workbookId,
       product: sh.row.product, orderName: sh.row.orderName, qty: sh.short,
     }));
-    const orderIds = Array.from(new Set(backorderLines.map(l => l.orderId).filter(v => v != null)));
-    const newId = _nextShipmentId++;
     const nowIso = new Date().toISOString();
-    shipmentData[newId] = {
-      id: newId,
-      name: `${s.name || ('Shipment #' + s.id)} — Backorder`,
-      shippingMethod: s.shippingMethod || '',
-      containerType: s.containerType || '',
-      status: tracking ? 'in_transit' : 'planning',
-      dateCreated: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }),
-      etd: '', eta: eta,
-      entries: orderIds.map(oid => ({ orderId: oid })),
-      portShipDate: '', portArrivalDate: '', portLocation: '',
-      carrier: carrier,
-      trackingNumber: tracking,
-      trackings: (carrier && tracking) ? [{ carrier, number: tracking, addedAt: nowIso }] : (tracking ? [{ carrier: '', number: tracking, addedAt: nowIso }] : []),
-      splits: [],
-      backorderOf: s.id,
-      backorderLines: backorderLines,
-    };
-    // Capture the received qtys on the ORIGINAL so the discrepancy is recorded,
+    // Store the backorder ON the original shipment — NO new shipment entity.
+    if (!Array.isArray(s.backorders)) s.backorders = [];
+    const boId = 'bo_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    s.backorders.push({ id: boId, carrier, trackingNumber: tracking, eta, createdAt: nowIso, received: false, lines: backorderLines });
+    // Capture the received qtys on the shipment so the discrepancy is recorded,
     // and keep it in Receiving (flagged) — it is NOT completed yet.
     const audit = [];
     (_receivedModalCtx.rows || []).forEach((r, idx) => {
@@ -51433,10 +51418,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     s.receivedAudit = audit;
     s.discrepancyFlagged = true;
     s.discrepancyAt = nowIso;
-    s.backorderShipmentIds = (s.backorderShipmentIds || []).concat(newId);
     if (typeof saveShipments === 'function') saveShipments();
     const etaTxt = new Date(eta).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    if (typeof _msToast === 'function') _msToast(`Backorder Shipment #${newId} created · ETA ${etaTxt}. This shipment stays in Receiving until it arrives.`, 'success');
+    if (typeof _msToast === 'function') _msToast(`Backorder added · ETA ${etaTxt}${tracking ? ' · ' + tracking : ''}. Receive it below when it arrives.`, 'success');
     // Clear the inputs, then rebuild the modal grid in place so the backorder's
     // remaining-units row appears immediately BELOW the original line (the parent
     // now prefills its just-saved received qty).
@@ -51632,19 +51616,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const stats = _recRowStats();
     const statByIdx = {}; stats.forEach(st => { statByIdx[st.idx] = st; });
     const readNote = idx => { const ni = document.querySelector(`#received-audit-tbody input[data-received-note-idx="${idx}"]`); return ni ? (ni.value || '').trim() : ''; };
-    // Backorder child rows: tally received per backorder shipment so we can mark
-    // a fully-arrived backorder complete; their units fold into the parent line.
-    const boReceived = {};  // backorderShipmentId -> { lines:[], allCovered:true }
+    // Backorder child rows: tally received per backorder (stored on this
+    // shipment) so we can mark a fully-arrived backorder complete; their units
+    // fold into the parent line.
+    const boReceived = {};  // backorderId -> { lines:[], allCovered:true }
     (ctx.rows || []).forEach((r, idx) => {
       if (!r.isBackorderChild) return;
       const st = statByIdx[idx] || {};
-      const bid = r.backorderShipmentId;
+      const bid = r.backorderId;
       const expected = Number(r.qty) || 0;
       const received = st.received || 0;
       const b = boReceived[bid] || (boReceived[bid] = { lines: [], allCovered: true });
       b.lines.push({ product: r.product, orderName: r.orderName, clientName: r.clientName, workbookId: r.workbookId,
-                     expectedQty: expected, receivedQty: received, notes: readNote(idx), discrepancy: received !== expected,
-                     charged: 0, landed: 0, shipping: 0, profit: 0 });
+                     expectedQty: expected, receivedQty: received, notes: readNote(idx), discrepancy: received !== expected });
       if (received < expected) b.allCovered = false;
     });
     // Stored audit = PARENT rows only; backorder units are folded in via the
@@ -51705,18 +51689,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     s.receivedAt = new Date().toISOString();
     s.discrepancyFlagged = false;
     s.discrepancyAcknowledged = hasDiscrepancy;
-    // Any backorder shipment whose remaining units all just arrived here is now
-    // complete too (it never had its own Receiving card — it's received through
-    // this parent). Its sale was already reconciled on the original, so no
-    // separate #accounting PDF.
-    Object.keys(boReceived).forEach(bid => {
-      const info = boReceived[bid];
-      const bs = shipmentData[bid];
-      if (!bs || !info || !info.allCovered) return;
-      bs.status = 'received';
-      bs.receivedAt = new Date().toISOString();
-      bs.discrepancyFlagged = false;
-      bs.receivedAudit = info.lines;
+    // Any backorder (stored on this shipment) whose remaining units all just
+    // arrived here is now marked received — no separate shipment, no extra
+    // #accounting PDF (its sale was already reconciled on the original line).
+    (Array.isArray(s.backorders) ? s.backorders : []).forEach(bo => {
+      const info = bo && boReceived[bo.id];
+      if (!info || !info.allCovered) return;
+      bo.received = true;
+      bo.receivedAt = new Date().toISOString();
+      bo.receivedLines = info.lines;
     });
     saveShipments();
     try { _sendReceivingPdfsToAccounting(s, audit); } catch (_) {}
