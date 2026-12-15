@@ -857,7 +857,7 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         // Sidebar card header links to the full board section below.
         $pbAside = '<div class="cp-aside-card cp-pb-card">'
                  . '<a class="cp-aside-head cp-pb-launch" href="#sec-board">Product Board'
-                 . '<span class="cp-pb-open">Open board →</span>'
+                 . '<span class="cp-pb-open">Open board</span>'
                  . '<span class="cp-pb-total">' . $pbTotal . '</span></a>'
                  . '<div class="cp-pb-scroll">' . $groups . '</div></div>';
 
