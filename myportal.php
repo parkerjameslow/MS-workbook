@@ -881,7 +881,11 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                        . '<div class="cp-bd-collist">' . $cards . '</div></div>';
         }
         $boardInner = '<div class="cp-sec-note">Every product you have with us, across every stage — scroll sideways to see the whole pipeline. ETAs appear once an item is in production, shipping, or receiving.</div>'
-                    . '<div class="cp-bd-scroll">' . $boardCols . '</div>';
+                    . '<div class="cp-bd-wrap">'
+                    . '<button type="button" class="cp-bd-nav cp-bd-nav-l" aria-label="Scroll left" onclick="cpBdScroll(this,-1)">&lsaquo;</button>'
+                    . '<div class="cp-bd-scroll">' . $boardCols . '</div>'
+                    . '<button type="button" class="cp-bd-nav cp-bd-nav-r" aria-label="Scroll right" onclick="cpBdScroll(this,1)">&rsaquo;</button>'
+                    . '</div>';
         $body .= cpSection('Product Board', 'box', $boardInner, $pbTotal, '#3730a3', '#e0e7ff', 'sec-board');
         $nav[] = ['id' => 'sec-board', 'label' => 'Product Board', 'icon' => 'box', 'count' => $pbTotal];
     }
@@ -1023,6 +1027,11 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
             . 'var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&map[e.target.id])setActive(e.target.id);});},{rootMargin:"-80px 0px -65% 0px",threshold:0});'
             . 'secs.forEach(function(s){if(s.id)io.observe(s);});'
             . 'links.forEach(function(a){a.addEventListener("click",function(){setActive(a.getAttribute("data-target"));});});})();'
+            // Product Board horizontal-scroll indicators (fade + chevrons).
+            . 'function cpBdScroll(btn,dir){var w=btn.closest(".cp-bd-wrap");if(!w)return;var sc=w.querySelector(".cp-bd-scroll");if(!sc)return;sc.scrollBy({left:dir*Math.max(240,sc.clientWidth*0.8),behavior:"smooth"});}'
+            . '(function(){var wraps=[].slice.call(document.querySelectorAll(".cp-bd-wrap"));wraps.forEach(function(w){var sc=w.querySelector(".cp-bd-scroll");if(!sc)return;'
+            . 'function upd(){var max=sc.scrollWidth-sc.clientWidth;w.classList.toggle("has-left",sc.scrollLeft>4);w.classList.toggle("has-right",sc.scrollLeft<max-4);}'
+            . 'sc.addEventListener("scroll",upd,{passive:true});window.addEventListener("resize",upd);upd();});})();'
             . '</script>';
 
     return $body . $script;
@@ -1410,7 +1419,19 @@ a.cp-pb-launch:hover .cp-pb-open{opacity:1;}
 .cp-pb-open{margin-left:auto;font-size:10px;font-weight:800;color:var(--accent);text-transform:none;letter-spacing:0;opacity:.75;}
 a.cp-pb-launch .cp-pb-total{margin-left:0;}
 /* Full Product Board section — horizontal pipeline columns */
-.cp-bd-scroll{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 8px;}
+.cp-bd-wrap{position:relative;}
+.cp-bd-scroll{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 8px;scroll-behavior:smooth;}
+/* Edge fades + chevrons — shown only when there's more board off-screen */
+.cp-bd-wrap::before,.cp-bd-wrap::after{content:"";position:absolute;top:0;bottom:8px;width:48px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:2;}
+.cp-bd-wrap::before{left:0;background:linear-gradient(to right,var(--surface),transparent);}
+.cp-bd-wrap::after{right:0;background:linear-gradient(to left,var(--surface),transparent);}
+.cp-bd-wrap.has-left::before{opacity:1;}
+.cp-bd-wrap.has-right::after{opacity:1;}
+.cp-bd-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--surface);box-shadow:var(--shadow);color:var(--text);font-size:22px;line-height:1;cursor:pointer;display:none;align-items:center;justify-content:center;padding:0 0 2px;}
+.cp-bd-nav:hover{color:var(--accent);border-color:var(--accent);}
+.cp-bd-nav-l{left:4px;} .cp-bd-nav-r{right:4px;}
+.cp-bd-wrap.has-left .cp-bd-nav-l{display:flex;}
+.cp-bd-wrap.has-right .cp-bd-nav-r{display:flex;}
 .cp-bd-col{flex:0 0 240px;min-width:240px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:8px 8px 10px;}
 .cp-bd-colhd{display:flex;align-items:center;gap:8px;padding:8px 4px;margin-bottom:6px;}
 .cp-bd-collbl{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;}
