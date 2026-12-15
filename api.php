@@ -321,6 +321,7 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS commission_payouts (
     client_id INT DEFAULT NULL,
     client_name VARCHAR(255) DEFAULT NULL,
     shipment_id VARCHAR(64) DEFAULT NULL,
+    shipment_name VARCHAR(255) DEFAULT NULL,
     actual_profit DECIMAL(12,2) NOT NULL DEFAULT 0,
     allocations JSON DEFAULT NULL,
     status ENUM('pending','paid') NOT NULL DEFAULT 'pending',
@@ -330,6 +331,11 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS commission_payouts (
     INDEX idx_status (status),
     INDEX idx_committed (committed_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+// Idempotent add for tables created before shipment_name existed.
+try {
+    $has = $pdo->query("SHOW COLUMNS FROM commission_payouts LIKE 'shipment_name'")->fetch();
+    if (!$has) $pdo->exec("ALTER TABLE commission_payouts ADD COLUMN shipment_name VARCHAR(255) DEFAULT NULL AFTER shipment_id");
+} catch (Exception $e) { /* best-effort */ }
 
 // Auto-create portal_tokens table
 $pdo->exec("CREATE TABLE IF NOT EXISTS portal_tokens (
@@ -7907,13 +7913,14 @@ switch ($action) {
         }
         $up = $pdo->prepare("
             INSERT INTO commission_payouts
-              (order_id, order_name, client_id, client_name, shipment_id, actual_profit, allocations, committed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+              (order_id, order_name, client_id, client_name, shipment_id, shipment_name, actual_profit, allocations, committed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
             ON DUPLICATE KEY UPDATE
               order_name   = VALUES(order_name),
               client_id    = VALUES(client_id),
               client_name  = VALUES(client_name),
               shipment_id  = VALUES(shipment_id),
+              shipment_name= VALUES(shipment_name),
               actual_profit= IF(status = 'paid', actual_profit, VALUES(actual_profit)),
               committed_at = IF(status = 'paid', committed_at, NOW())
         ");
@@ -7931,6 +7938,7 @@ switch ($action) {
                 isset($p['client_id']) && $p['client_id'] !== '' ? (int)$p['client_id'] : null,
                 (string)($p['client_name'] ?? ''),
                 isset($p['shipment_id']) ? (string)$p['shipment_id'] : null,
+                isset($p['shipment_name']) && $p['shipment_name'] !== '' ? (string)$p['shipment_name'] : null,
                 $profit,
                 $defaultAlloc,
             ]);

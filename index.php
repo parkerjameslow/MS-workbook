@@ -45968,15 +45968,23 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         ? `Paid ${prettyDate(p.paid_at)}`
         : `Committed ${prettyDate(p.committed_at)}`;
       const clientPill = p.client_name ? `<span style="background:var(--surface2); color:var(--text-muted); font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${esc(p.client_name)}</span>` : '';
+      // Title = the shipment name we committed under (persisted, else resolved
+      // live from the shipment); the order number drops to a subtext line.
+      const _orderLabel = p.order_name || ('Order ' + p.order_id);
+      const _shipName = p.shipment_name
+        || (p.shipment_id && shipmentData[p.shipment_id] && shipmentData[p.shipment_id].name) || '';
+      const _title = _shipName || _orderLabel;
+      const _orderSub = _shipName ? `<span style="font-size:12px; font-weight:600; color:var(--text-muted);">${esc(_orderLabel)}</span>` : '';
 
       return `
       <div style="display:flex; align-items:center; gap:16px; padding:14px 16px; border-top:1px solid var(--border); flex-wrap:wrap;">
         <div style="flex:0 0 auto; min-width:160px;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span style="font-weight:700; font-size:14px; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</span>
+            <span style="font-weight:700; font-size:14px; color:var(--text);">${esc(_title)}</span>
             ${mode === 'paid' ? '' : agePill(p.committed_at)}
           </div>
           <div style="display:flex; align-items:center; gap:8px; margin-top:5px; flex-wrap:wrap;">
+            ${_orderSub}
             ${clientPill}
             <span style="font-size:12px; color:var(--text-muted);">${dateLine}</span>
           </div>
@@ -51571,17 +51579,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       : "Enter the received quantity and the additional freight (0 if none) to record this order's actual profit for pay out.";
   }
 
-  // Commit this receipt's realized profit into the Pending Pay Out queue — one
-  // payout row per order in the shipment, each carrying its share of the
-  // order-financials Actual profit (freight split across orders by profit).
-  async function commitOrderCommissions() {
-    if (!_receivedModalCtx) return;
-    const ctx = _receivedModalCtx;
-    const s = shipmentData[ctx.shipmentId];
-    const rows = ctx.rows || [];
-    if (!rows.length) return;
-    const btn = document.getElementById('rec-commit-comm-btn');
-    // Group rows by order; sum each order's raw profit.
+  // Build the Pending Pay Out payout rows for a receipt — one per order in the
+  // shipment, each carrying its share of the order-financials Actual profit
+  // (freight split across orders by profit). Pure: no DOM, so it works from both
+  // the manual button and the auto-commit on receipt completion.
+  function _buildCommissionPayouts(ctx, s, freight) {
+    const rows = (ctx && ctx.rows) || [];
+    if (!rows.length || !s) return [];
     const byOrder = {};
     rows.forEach(r => {
       const se = (s.entries || []).find(e => {
@@ -51593,10 +51597,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (!byOrder[orderId]) byOrder[orderId] = { order_id: String(orderId), order_name: o.name || r.orderName || `Order #${orderId}`, client_name: r.clientName || '', client_id: (o.clientId || ''), profit: 0 };
       byOrder[orderId].profit += (r.profit || 0);
     });
-    // Allocate the shipment-level freight adjustment across orders by profit.
-    const freight = _recFinSignedFreight();
     const totalProfit = Object.values(byOrder).reduce((a, b) => a + b.profit, 0);
-    const payouts = Object.values(byOrder).map(ob => {
+    return Object.values(byOrder).map(ob => {
       const share = (totalProfit !== 0) ? (freight * (ob.profit / totalProfit)) : (freight / Object.keys(byOrder).length);
       return {
         order_id: ob.order_id,
@@ -51604,9 +51606,22 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         client_name: ob.client_name,
         client_id: ob.client_id,
         shipment_id: String(ctx.shipmentId),
+        shipment_name: (s && s.name) || '',
         actual_profit: Math.round((ob.profit - share) * 100) / 100,
       };
     });
+  }
+
+  // Commit this receipt's realized profit into the Pending Pay Out queue.
+  async function commitOrderCommissions() {
+    if (!_receivedModalCtx) return;
+    const ctx = _receivedModalCtx;
+    const s = shipmentData[ctx.shipmentId];
+    const rows = ctx.rows || [];
+    if (!rows.length) return;
+    const btn = document.getElementById('rec-commit-comm-btn');
+    const payouts = _buildCommissionPayouts(ctx, s, _recFinSignedFreight());
+    if (!payouts.length) return;
     if (btn) { btn.disabled = true; btn.style.cursor = 'default'; btn.innerHTML = 'Committing…'; }
     try {
       const res = await apiCall('commit_order_commissions', { payouts });
