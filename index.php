@@ -7037,6 +7037,26 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pltk-add { display: flex; gap: 7px; margin-top: 8px; }
     .pltk-add input { flex: 1; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; font-family: inherit; }
     .pltk-add button { padding: 8px 14px; border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap; }
+    /* At-hand (current stage) — prominent block */
+    .pltk-current-wrap { border: 1.5px solid var(--accent); border-radius: 12px; padding: 12px 13px 11px; margin-bottom: 14px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); box-shadow: 0 1px 3px rgba(79,70,229,.08); }
+    .pltk-cur-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+    .pltk-cur-hd .pltk-dot { width: 11px; height: 11px; }
+    .pltk-cur-name { font-size: 15px; font-weight: 800; color: var(--text); letter-spacing: -.01em; }
+    .pltk-cur-items { display: flex; flex-direction: column; gap: 1px; }
+    .pltk-current-wrap .pltk-item { padding: 7px 6px; }
+    .pltk-current-wrap .pltk-label { font-size: 14.5px; font-weight: 600; }
+    /* Other stages — simple compact list */
+    .pltk-rest { margin-top: 2px; }
+    .pltk-rest-lbl { font-size: 10.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 2px 7px; }
+    .pltk-rest-grp { margin-bottom: 9px; }
+    .pltk-rest-hd { display: flex; align-items: center; gap: 7px; margin-bottom: 1px; padding: 0 2px; }
+    .pltk-dot.sm { width: 7px; height: 7px; }
+    .pltk-rest-name { font-size: 11.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; }
+    .pltk-rest-count { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--text-muted); }
+    .pltk-rest-count.done { color: var(--success); }
+    .pltk-item.sm { padding: 3px 4px 3px 8px; }
+    .pltk-item.sm .pltk-label { font-size: 12.5px; color: var(--text-muted); }
+    .pltk-item.sm.done .pltk-label { text-decoration: line-through; }
     .pt-col { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
     .pt-col-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
     .pt-col-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
@@ -59522,37 +59542,56 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const cidJs = _plEsc(String(cid)).replace(/'/g, "\\'");
     const m = _plMeta[cid] || {};
     const adhocCols = new Set((Array.isArray(m.adhoc) ? m.adhoc : []).map(t => t && t.col).filter(Boolean));
-    const cols = PIPELINE_COLUMNS.filter(col => _colTemplateTasks(col.id).length || adhocCols.has(col.id) || col.id === curStage);
+    const curCol = PIPELINE_COLUMNS.find(x => x.id === curStage) || { id: curStage, label: curStage, fg: '#4F46E5' };
+    // Only OTHER stages that actually have tasks go in the simple list below.
+    const otherCols = PIPELINE_COLUMNS.filter(col =>
+      col.id !== curStage && (_colTemplateTasks(col.id).length || adhocCols.has(col.id)));
+
+    const itemHtml = (col, t, compact) => {
+      const tj = _plEsc(String(t.id)).replace(/'/g, "\\'");
+      return `<label class="pltk-item${compact ? ' sm' : ''}${t.done ? ' done' : ''}">
+        <input type="checkbox" ${t.done ? 'checked' : ''} onchange="_toggleCardTaskItem('${cidJs}','${_plEsc(col.id)}','${tj}',${t.adhoc ? 'true' : 'false'})">
+        <span class="pltk-label">${esc(t.label)}</span>
+        ${t.adhoc ? `<button type="button" class="pltk-del" title="Remove this task" onclick="event.preventDefault(); _removeAdhocCardTask('${cidJs}','${tj}')">&times;</button>` : ''}
+      </label>`;
+    };
+
     let html = '';
-    cols.forEach(col => {
-      const list = _cardTasksForStage(cid, col.id);
-      const isCur = col.id === curStage;
-      const doneN = list.filter(t => t.done).length;
-      const pill = list.length
-        ? `<span class="pltk-grp-count${doneN >= list.length ? ' done' : ''}">${doneN} of ${list.length}</span>`
-        : '';
-      html += `<div class="pltk-group${isCur ? ' pltk-current' : ''}">
-        <div class="pltk-group-hd"><span class="pltk-dot" style="background:${col.fg};"></span><span class="pltk-group-name">${esc(col.label)}</span>${isCur ? '<span class="pltk-here">Current</span>' : ''}${pill}</div>`;
-      if (!list.length) {
-        html += '<div class="pltk-none">No tasks for this column</div>';
-      } else {
-        list.forEach(t => {
-          const tj = _plEsc(String(t.id)).replace(/'/g, "\\'");
-          html += `<label class="pltk-item${t.done ? ' done' : ''}">
-            <input type="checkbox" ${t.done ? 'checked' : ''} onchange="_toggleCardTaskItem('${cidJs}','${_plEsc(col.id)}','${tj}',${t.adhoc ? 'true' : 'false'})">
-            <span class="pltk-label">${esc(t.label)}</span>
-            ${t.adhoc ? `<button type="button" class="pltk-del" title="Remove this task" onclick="event.preventDefault(); _removeAdhocCardTask('${cidJs}','${tj}')">&times;</button>` : ''}
-          </label>`;
-        });
-      }
-      html += '</div>';
-    });
-    const curLbl = (PIPELINE_COLUMNS.find(x => x.id === curStage) || {}).label || curStage;
+
+    // ── AT HAND — the current stage, front and center ────────────────────────
+    const curList = _cardTasksForStage(cid, curStage);
+    const curDone = curList.filter(t => t.done).length;
+    html += `<div class="pltk-current-wrap">
+      <div class="pltk-cur-hd">
+        <span class="pltk-dot" style="background:${curCol.fg};"></span>
+        <span class="pltk-cur-name">${esc(curCol.label)}</span>
+        <span class="pltk-here">At hand</span>
+        ${curList.length ? `<span class="pltk-grp-count${curDone >= curList.length ? ' done' : ''}">${curDone} of ${curList.length}</span>` : ''}
+      </div>`;
+    html += curList.length
+      ? `<div class="pltk-cur-items">${curList.map(t => itemHtml(curCol, t, false)).join('')}</div>`
+      : '<div class="pltk-none">No tasks for this stage yet — add one below.</div>';
     html += `<div class="pltk-add">
-      <input type="text" id="${inputId}" placeholder="Add a task to ${esc(curLbl)}…" autocomplete="off"
+      <input type="text" id="${inputId}" placeholder="Add a task to ${esc(curCol.label)}…" autocomplete="off"
              onkeydown="if(event.key==='Enter'){event.preventDefault(); _addAdhocFromInput('${cidJs}','${_plEsc(curStage)}','${inputId}');}">
       <button type="button" onclick="_addAdhocFromInput('${cidJs}','${_plEsc(curStage)}','${inputId}')">Add task</button>
     </div>`;
+    html += '</div>';
+
+    // ── OTHER STAGES — a plain, compact reference list ───────────────────────
+    if (otherCols.length) {
+      html += '<div class="pltk-rest"><div class="pltk-rest-lbl">Other stages</div>';
+      otherCols.forEach(col => {
+        const list = _cardTasksForStage(cid, col.id);
+        if (!list.length) return;
+        const doneN = list.filter(t => t.done).length;
+        html += `<div class="pltk-rest-grp">
+          <div class="pltk-rest-hd"><span class="pltk-dot sm" style="background:${col.fg};"></span><span class="pltk-rest-name">${esc(col.label)}</span><span class="pltk-rest-count${doneN >= list.length ? ' done' : ''}">${doneN}/${list.length}</span></div>
+          ${list.map(t => itemHtml(col, t, true)).join('')}</div>`;
+      });
+      html += '</div>';
+    }
+
     return html;
   }
   function _renderPlModalTasks() {
