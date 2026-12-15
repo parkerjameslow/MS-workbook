@@ -1461,7 +1461,7 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-pb-item{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);margin-bottom:4px;}
 .cp-pb-item:last-child{margin-bottom:0;}
 .cp-pb-name{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:var(--text);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.cp-pb-eta{flex-basis:100%;margin-top:1px;font-size:11px;font-weight:600;color:var(--text-muted);}
+.cp-pb-eta{flex-basis:100%;margin-top:1px;font-size:11px;font-weight:700;color:var(--accent);text-align:right;}
 a.cp-pb-launch{display:flex;align-items:center;gap:8px;text-decoration:none;cursor:pointer;color:var(--text-muted);}
 a.cp-pb-launch:hover{color:var(--accent);}
 a.cp-pb-launch:hover .cp-pb-open{opacity:1;}
