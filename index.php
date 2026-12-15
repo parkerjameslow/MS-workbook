@@ -58058,8 +58058,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const icon = complete
       ? '<svg class="pl-task-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'
       : '<svg class="pl-task-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v4.8l3 1.8"/></svg>';
+    const cidJs = _plEsc(String(cid)).replace(/'/g, "\\'");
     return `<div class="pl-task-pill ${complete ? 'pl-task-done' : 'pl-task-pending'}"
-                 title="${cnt.done} of ${cnt.total} tasks done for this stage — open the card to check them off">
+                 onclick="event.stopPropagation(); openTasksPill('${cidJs}')"
+                 title="${cnt.done} of ${cnt.total} tasks done for this stage — click to open the task list">
       ${icon}${cnt.done} of ${cnt.total}</div>`;
   }
 
@@ -59646,12 +59648,32 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const host = document.getElementById('card-tasks-body');
     if (!host || !_cardTasksModalCtx) return;
     const { kind, id, cid } = _cardTasksModalCtx;
-    const stage = _entityCardStage(kind, id);
-    let name = '';
-    if (kind === 'order') { const o = orderData[id]; name = (o && (typeof _orderDisplayName === 'function' ? _orderDisplayName(o) : (o.name || ''))) || ('Order #' + id); }
-    else { const s = shipmentData[id]; name = (s && s.name) || ('Shipment #' + id); }
+    // ctx may carry an explicit stage/name (pill opens from any card, incl.
+    // workbook pipeline cards that aren't orders/shipments); else derive it.
+    let stage = _cardTasksModalCtx.stage;
+    let name  = _cardTasksModalCtx.name;
+    if (stage == null && kind) stage = _entityCardStage(kind, id);
+    if (!name) {
+      if (kind === 'order') { const o = orderData[id]; name = (o && (typeof _orderDisplayName === 'function' ? _orderDisplayName(o) : (o.name || ''))) || ('Order #' + id); }
+      else if (kind === 'shipment') { const s = shipmentData[id]; name = (s && s.name) || ('Shipment #' + id); }
+      else { const c = _plLastCards[cid]; name = (c && c.title) || 'Tasks'; }
+    }
+    if (stage == null) { const c = _plLastCards[cid]; stage = (c && c.stage) || 'unstaged'; }
     const t = document.getElementById('card-tasks-title'); if (t) t.textContent = 'Tasks — ' + name;
     host.innerHTML = _tasksChecklistHtml(cid, stage, 'card-tasks-add-input');
+  }
+  // Open the compact tasks-only modal straight from a card's "X of N" pill.
+  function openTasksPill(cid) {
+    const c = _plLastCards[cid];
+    _cardTasksModalCtx = { cid, stage: (c ? c.stage : undefined), name: (c ? c.title : '') };
+    const open = () => {
+      _renderCardTasksModal();
+      const m = document.getElementById('card-tasks-modal'); if (m) m.classList.add('open');
+    };
+    Promise.all([
+      (typeof _ensurePlMetaLoaded === 'function')    ? _ensurePlMetaLoaded()    : Promise.resolve(),
+      (typeof _ensurePipeTasksLoaded === 'function') ? _ensurePipeTasksLoaded() : Promise.resolve(),
+    ]).then(open).catch(open);
   }
   function closeCardTasksModal() {
     const m = document.getElementById('card-tasks-modal'); if (m) m.classList.remove('open');
