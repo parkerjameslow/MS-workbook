@@ -887,7 +887,6 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         // Sidebar card header links to the full board section below.
         $pbAside = '<div class="cp-aside-card cp-pb-card">'
                  . '<a class="cp-aside-head cp-pb-launch" href="#sec-board">Product Board'
-                 . '<span class="cp-pb-open">Open board</span>'
                  . '<span class="cp-pb-total">' . $pbTotal . '</span></a>'
                  . '<div class="cp-pb-scroll">' . $groups . '</div></div>';
 
@@ -1464,9 +1463,7 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-pb-eta{flex-basis:100%;margin-top:1px;font-size:11px;font-weight:700;color:var(--accent);text-align:right;}
 a.cp-pb-launch{display:flex;align-items:center;gap:8px;text-decoration:none;cursor:pointer;color:var(--text-muted);}
 a.cp-pb-launch:hover{color:var(--accent);}
-a.cp-pb-launch:hover .cp-pb-open{opacity:1;}
-.cp-pb-open{margin-left:auto;font-size:10px;font-weight:800;color:var(--accent);text-transform:none;letter-spacing:0;opacity:.75;}
-a.cp-pb-launch .cp-pb-total{margin-left:0;}
+a.cp-pb-launch .cp-pb-total{margin-left:auto;}
 /* Full Product Board section — horizontal pipeline columns */
 .cp-bd-wrap{position:relative;}
 .cp-bd-scroll{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 8px;scroll-behavior:smooth;}
