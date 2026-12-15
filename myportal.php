@@ -557,6 +557,29 @@ function cpWbEtaLabel(string $wid, array $d, string $stage, array $myOrders, arr
     return '';
 }
 
+// Expected DELIVERY date for a whole order (a formatted 'M j, Y' or ''). This is
+// when the final payment comes due. Prefers the shipment ETA already computed in
+// $stage; else the production ETA (order start + the longest workbook lead). A
+// delivered order returns '' (nothing upcoming).
+function cpOrderDeliveryEta(array $order, array $stage, array $wbById): string {
+    if ((int)($stage['idx'] ?? 0) >= 5) return '';      // delivered — nothing upcoming
+    if (!empty($stage['eta'])) return (string)$stage['eta'];
+    $startRaw = trim((string)($order['movedToProductionAt'] ?? $order['notifiedAt'] ?? ''));
+    if ($startRaw === '') return '';
+    $sts = strtotime($startRaw); if ($sts === false) return '';
+    $lead = 0;
+    foreach (($order['entries'] ?? []) as $e) {
+        if (!is_array($e)) continue;
+        $wid = (string)($e['workbookId'] ?? '');
+        if ($wid !== '' && isset($wbById[$wid])) {
+            $d = is_array($wbById[$wid]['detail'] ?? null) ? $wbById[$wid]['detail'] : [];
+            $l = cpWbLeadDays($d); if ($l > $lead) $lead = $l;
+        }
+    }
+    if ($lead <= 0) return '';
+    return date('M j, Y', cpAddBusinessDays($sts, $lead));
+}
+
 // Order total (USD) = Σ of this client's workbook quote totals referenced by
 // the order's entries. Falls back to the order's own cached total if present.
 function cpOrderTotal(array $order, array $wbTotals): float {
@@ -1014,14 +1037,16 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         usort($payRows, function ($a, $b) { return ($b['pay']['owed'] <=> $a['pay']['owed']); });
         $due = ''; $paid = '';
         foreach ($payRows as $r) {
+            // The final payment comes due on the expected delivery date — surface it.
+            $r['deliveryEta'] = cpOrderDeliveryEta($r['order'], $r['stage'], $wbById);
             if ($r['pay']['status'] === 'paid') $paid .= cpPaymentRow($r);
             else                                 $due  .= cpPaymentRow($r);
         }
         $payInner = '';
-        if ($due !== '')  $payInner .= '<div class="cp-pay-group-label">Outstanding</div>' . $due;
+        if ($due !== '')  $payInner .= '<div class="cp-pay-group-label">Upcoming</div>' . $due;
         if ($paid !== '') $payInner .= '<div class="cp-pay-group-label" style="margin-top:14px;">Paid</div>' . $paid;
         $body .= cpSection('Payments', 'dollar',
-            '<div class="cp-sec-note">Invoices we\'ve issued for your orders. Reach out to your rep with any questions.</div>' . $payInner,
+            '<div class="cp-sec-note">Your deposit and partial payments as we record them, plus the final balance — due on the expected delivery date.</div>' . $payInner,
             count($payRows), '', '', 'sec-payments');
         $nav[] = ['id' => 'sec-payments', 'label' => 'Payments', 'icon' => 'dollar', 'count' => -1];
     }
@@ -1042,7 +1067,7 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                   . '<span class="cp-navlabel">' . cpEsc($n['label']) . '</span>' . $cnt . '</a>';
     }
     $shell = '<div class="cp-shell">'
-           . '<aside class="cp-nav"><nav class="cp-nav-sticky">' . $navHtml . '</nav>' . $pbAside . $rpAside . '</aside>'
+           . '<aside class="cp-nav"><nav class="cp-nav-sticky">' . $navHtml . '</nav></aside>'
            . '<main class="cp-main">' . $body . '</main>'
            . '</div>';
     $body = $shell;
@@ -1324,7 +1349,12 @@ function cpPaymentRow(array $r): string {
     if ($hasAmount) {
         $facts .= cpFact('Invoice total', cpMoney((float)$pay['base']));
         $facts .= cpFact('Paid to date', cpMoney((float)$pay['paidTotal']));
-        if ((float)$pay['owed'] > 0.009) $facts .= cpFact('Balance due', cpMoney((float)$pay['owed']));
+        if ((float)$pay['owed'] > 0.009) {
+            $eta = trim((string)($r['deliveryEta'] ?? ''));
+            $when = $eta !== '' ? ' · due ~' . cpEsc($eta) : ' · due on delivery';
+            $facts .= '<div class="cp-fact"><span class="cp-fact-l">Final payment</span>'
+                    . '<span class="cp-fact-v">' . cpMoney((float)$pay['owed']) . '<span class="cp-fact-when">' . $when . '</span></span></div>';
+        }
     } else {
         // Invoice attached but no dollar figure captured yet — don't imply $0/paid.
         $facts .= '<div class="cp-fact"><span class="cp-fact-l">Amount</span><span class="cp-fact-v" style="font-weight:600;color:var(--text-muted);">To be confirmed</span></div>';
@@ -1603,6 +1633,7 @@ a.cp-pb-launch .cp-pb-total{margin-left:auto;}
 .cp-fact{display:flex;flex-direction:column;gap:2px;}
 .cp-fact-l{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted);}
 .cp-fact-v{font-size:14px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;}
+.cp-fact-when{font-size:12px;font-weight:600;color:var(--accent);}
 .cp-linkbtn{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--accent);text-decoration:none;border:1px solid var(--border);border-radius:8px;padding:7px 12px;background:var(--surface);}
 .cp-linkbtn:hover{background:var(--accent-soft);}
 /* Waiting / approval */
