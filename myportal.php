@@ -733,8 +733,16 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
     $body .= cpSection('Your orders', 'box', $tabs, count($ongoing) + count($upcoming), '', '', 'sec-orders');
     $nav[] = ['id' => 'sec-orders', 'label' => 'Your orders', 'icon' => 'box', 'count' => count($ongoing) + count($upcoming)];
 
-    // ── Payments (orders with an attached invoice) ──
-    $payRows = array_values(array_filter($rows, function ($r) { return (bool)$r['invoice']; }));
+    // ── Payments (orders with an attached invoice OR recorded payment activity) ──
+    // Don't gate purely on an uploaded invoice file — an order the operator has
+    // been taking deposit/balance payments against (ledger entries) belongs here
+    // too, even if no PDF was attached. The row omits the View-invoice button
+    // when there's no file.
+    $payRows = array_values(array_filter($rows, function ($r) {
+        if ($r['invoice']) return true;
+        $p = $r['pay'] ?? [];
+        return ((float)($p['paidTotal'] ?? 0) > 0.009) || ((float)($p['owed'] ?? 0) > 0.009);
+    }));
     if ($payRows) {
         usort($payRows, function ($a, $b) { return ($b['pay']['owed'] <=> $a['pay']['owed']); });
         $due = ''; $paid = '';
