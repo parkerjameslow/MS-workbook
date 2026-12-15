@@ -14039,6 +14039,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <div class="plcm-head-actions">
           <span id="pl-modal-saved-hint" style="font-size:11px; font-weight:700; color:#16a34a; opacity:0; transition:opacity 0.2s;">✓ Saved</span>
           <span id="pl-modal-done-slot"></span>
+          <button type="button" class="plcm-btn" id="pl-modal-open-order-btn" style="display:none;">Open order</button>
           <button type="button" class="plcm-btn" id="pl-modal-open-btn">Open</button>
           <button type="button" class="plcm-btn plcm-btn-primary" onclick="closePipelineCardModal()" title="Close — changes save automatically">Done</button>
         </div>
@@ -59802,6 +59803,29 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
                  : c.kind === 'order' ? `#/order/${c.id}` : `#/shipment/${c.id}`;
     openBtn.textContent = c.kind === 'wb' ? 'Open workbook' : (c.kind === 'order' ? 'Open order' : 'Open shipment');
     openBtn.onclick = () => { savePipelineCardModal(true); closePipelineCardModal(); location.hash = target; };
+    // Shipment cards also get an "Open order" button → the order(s) this
+    // shipment is carrying (distinct orderIds off the shipment's entries).
+    const openOrderBtn = document.getElementById('pl-modal-open-order-btn');
+    if (openOrderBtn) {
+      let orderIds = [];
+      if (c.kind === 'shipment') {
+        const s = shipmentData[c.id] || {};
+        const seen = {};
+        (s.entries || []).forEach(e => {
+          const oid = e && e.orderId != null ? String(e.orderId) : '';
+          if (oid && orderData[oid] && !seen[oid]) { seen[oid] = 1; orderIds.push(oid); }
+        });
+      }
+      if (orderIds.length) {
+        openOrderBtn.style.display = '';
+        openOrderBtn.textContent = orderIds.length > 1 ? `Open order (${orderIds.length})` : 'Open order';
+        openOrderBtn.title = orderIds.length > 1 ? 'This shipment carries multiple orders — opens the first' : 'Open the order this shipment is on';
+        openOrderBtn.onclick = () => { savePipelineCardModal(true); closePipelineCardModal(); location.hash = `#/order/${orderIds[0]}`; };
+      } else {
+        openOrderBtn.style.display = 'none';
+        openOrderBtn.onclick = null;
+      }
+    }
     document.getElementById('pl-card-modal').classList.add('open');
   }
 
