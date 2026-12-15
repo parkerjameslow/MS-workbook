@@ -51301,12 +51301,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         else {
           const over = diff > 0;
           badge.textContent = (over ? '▲ +' : '▼ −') + Math.abs(diff).toLocaleString('en-US') + (st.isChild && diff < 0 ? ' (awaiting)' : '');
-          badge.style.color = over ? '#b45309' : '#b91c1c';
+          // Extra received = good (light green); short = problem (red).
+          badge.style.color = over ? '#15803d' : '#b91c1c';
         }
       }
       if (inp) {
-        inp.style.borderColor = diff === 0 ? '' : (diff > 0 ? '#f59e0b' : '#ef4444');
-        inp.style.background  = diff === 0 ? '' : (diff > 0 ? 'rgba(245,158,11,0.10)' : 'rgba(239,68,68,0.10)');
+        inp.style.borderColor = diff === 0 ? '' : (diff > 0 ? '#22c55e' : '#ef4444');
+        inp.style.background  = diff === 0 ? '' : (diff > 0 ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.10)');
       }
     });
   }
