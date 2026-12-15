@@ -51067,9 +51067,27 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         if (!oe || !oe.workbookId) return;
         const key = `${oe.clientName}|${oe.workbookId}`;
         const detail = workbookDetail[key] || {};
-        const rfqItems = (Array.isArray(detail.rfqItems) ? detail.rfqItems : [])
-          .filter(i => i.item || i.qty || i.priceRmb);
-        const qty = rfqItems.reduce((sum, it) => sum + _wbReceiveItemQty(it), 0);
+        const allItems = Array.isArray(detail.rfqItems) ? detail.rfqItems : [];
+        // Combine groups (kits): the primary line and its members all carry the
+        // SAME qty (creating a kit propagates the primary qty onto its members),
+        // so summing every line double-counts. Count each group ONCE at its
+        // primary line — matching how pricing / the order sheet compute qty —
+        // by skipping non-primary member lines. itemIdxs index the ORIGINAL
+        // rfqItems array, so iterate with original indexes (don't pre-filter).
+        const _groups = Array.isArray(detail.combineGroups) ? detail.combineGroups : [];
+        const _nonPrimaryMembers = new Set();
+        _groups.forEach(g => {
+          if (!g || !Array.isArray(g.itemIdxs) || !g.itemIdxs.length) return;
+          const pid = (g.primaryIdx != null) ? parseInt(g.primaryIdx, 10) : g.itemIdxs[0];
+          g.itemIdxs.forEach(i => { if (i !== pid) _nonPrimaryMembers.add(i); });
+        });
+        let qty = 0;
+        allItems.forEach((it, idx) => {
+          if (!it) return;
+          if (!(it.item || it.qty || it.priceRmb)) return;   // same "real row" filter as before
+          if (_nonPrimaryMembers.has(idx)) return;            // skip kit component lines
+          qty += _wbReceiveItemQty(it);
+        });
         const inner = parseInt(detail.cartonInnerCount) || 0;
         const outer = parseInt(detail.cartonOuterCount) || 0;
         const masterPack = inner * outer; // units per outer carton
