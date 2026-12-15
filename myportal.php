@@ -381,6 +381,70 @@ function cpCarryingShipments(array $order, string $orderId, array $shipments): a
     return $out;
 }
 
+// Pipeline stage of a single workbook — a PHP port of the operator app's
+// _pipelineStageFor(): shipment membership wins, then order membership, then the
+// workbook's own detail flags. Returns null for a fully-received workbook that
+// has exited the board. Keeps the client Product Board in step with the pipeline.
+function cpWbStage(array $d, string $wid, array $myOrders, array $shipments): ?string {
+    // Orders that carry this workbook.
+    $orders = [];
+    foreach ($myOrders as $oid => $o) {
+        if (!is_array($o)) continue;
+        foreach (($o['entries'] ?? []) as $e) {
+            if (is_array($e) && (string)($e['workbookId'] ?? '') === $wid) { $orders[(string)$oid] = $o; break; }
+        }
+    }
+    // Shipments that carry any of those orders.
+    $ships = [];
+    foreach ($orders as $oid => $o) {
+        foreach (cpCarryingShipments($o, (string)$oid, $shipments) as $s) $ships[] = $s;
+    }
+    if ($ships) {
+        foreach ($ships as $s) if (($s['status'] ?? '') === 'delivered') return 'receiving';
+        foreach ($ships as $s) { $st = $s['status'] ?? ''; if ($st !== '' && $st !== 'received' && $st !== 'delivered') return 'shipments'; }
+        $allReceived = true;
+        foreach ($ships as $s) { if (($s['status'] ?? '') !== 'received') { $allReceived = false; break; } }
+        if ($allReceived) return null; // done, exited the pipeline
+    }
+    if ($orders) {
+        foreach ($orders as $oid => $o) {
+            $carry = cpCarryingShipments($o, (string)$oid, $shipments);
+            $inFulfillment = !empty($o['notifiedAt']) && empty($o['archived'])
+                             && ($o['status'] ?? '') !== 'archived' && empty($carry);
+            if ($inFulfillment) return 'production';
+        }
+        return 'orders';
+    }
+    if (!empty($d['movedToOrders']) || !empty($d['approvedByClientAt'])) return 'orders';
+    if (!empty($d['waitingForClient'])) return 'waitingClient';
+    if (!empty($d['sentForReview'])) return 'review';
+    if (!empty($d['sentToRfq']))      return 'rfq';
+    if (!empty($d['rfqItems']) && is_array($d['rfqItems'])) {
+        foreach ($d['rfqItems'] as $i) {
+            if (is_array($i) && !empty($i['sample']) && (!empty($i['item']) || !empty($i['qty']) || !empty($i['priceRmb']))) return 'samples';
+        }
+    }
+    if (!empty($d['inDesign'])) return 'design';
+    return 'unstaged';
+}
+
+// Stage order + client-facing labels/colors for the Product Board (mirrors the
+// operator PIPELINE_COLUMNS).
+function cpPbStages(): array {
+    return [
+        ['id' => 'unstaged',      'label' => 'Unstaged',         'c' => '#4b5563'],
+        ['id' => 'design',        'label' => 'Design',           'c' => '#be123c'],
+        ['id' => 'rfq',           'label' => 'RFQ / Sourcing',   'c' => '#1e40af'],
+        ['id' => 'review',        'label' => 'Ready for Review', 'c' => '#3730a3'],
+        ['id' => 'samples',       'label' => 'Samples',          'c' => '#15803d'],
+        ['id' => 'waitingClient', 'label' => 'Waiting for You',  'c' => '#a21caf'],
+        ['id' => 'orders',        'label' => 'Pre-Production',   'c' => '#a16207'],
+        ['id' => 'production',    'label' => 'In Production',    'c' => '#c2410c'],
+        ['id' => 'shipments',     'label' => 'Shipping',         'c' => '#0e7490'],
+        ['id' => 'receiving',     'label' => 'Receiving',        'c' => '#7c3aed'],
+    ];
+}
+
 // Order total (USD) = Σ of this client's workbook quote totals referenced by
 // the order's entries. Falls back to the order's own cached total if present.
 function cpOrderTotal(array $order, array $wbTotals): float {
@@ -674,6 +738,41 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
 
     $body = $hero;
 
+    // ── Product Board ── compact, scrollable sidebar board of EVERY active
+    // workbook for this client, grouped by pipeline stage (Unstaged → Receiving),
+    // mirroring the operator pipeline. Fully-received (exited) workbooks drop off.
+    $pbAside = '';
+    $pbByStage = [];
+    foreach ($wbById as $wid => $info) {
+        if (!is_array($info)) continue;
+        $stg = cpWbStage(is_array($info['detail'] ?? null) ? $info['detail'] : [], (string)$wid, $myOrders, $shipments);
+        if ($stg === null) continue;
+        $pbByStage[$stg][] = ['wid' => (string)$wid, 'name' => (string)($info['name'] ?? 'Item')];
+    }
+    $pbTotal = 0; foreach ($pbByStage as $arr) $pbTotal += count($arr);
+    if ($pbTotal > 0) {
+        $groups = '';
+        foreach (cpPbStages() as $st) {
+            $items = $pbByStage[$st['id']] ?? [];
+            if (!$items) continue;
+            $chips = '';
+            foreach ($items as $it) {
+                $chips .= '<div class="cp-pb-item">'
+                        . '<span class="cp-pb-dot" style="background:' . $st['c'] . ';"></span>'
+                        . '<span class="cp-pb-name">' . cpEsc($it['name']) . '</span></div>';
+            }
+            $groups .= '<div class="cp-pb-group">'
+                     . '<div class="cp-pb-ghd" style="color:' . $st['c'] . ';">'
+                     . '<span class="cp-pb-gdot" style="background:' . $st['c'] . ';"></span>'
+                     . cpEsc($st['label'])
+                     . '<span class="cp-pb-gcount">' . count($items) . '</span></div>'
+                     . $chips . '</div>';
+        }
+        $pbAside = '<div class="cp-aside-card cp-pb-card">'
+                 . '<div class="cp-aside-head">Product Board<span class="cp-pb-total">' . $pbTotal . '</span></div>'
+                 . '<div class="cp-pb-scroll">' . $groups . '</div></div>';
+    }
+
     // ── Recent payments ── built as a compact SIDEBAR card (below the nav),
     // showing the 3 most recent with an expand toggle for the rest.
     $rpAside = '';
@@ -775,7 +874,7 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                   . '<span class="cp-navlabel">' . cpEsc($n['label']) . '</span>' . $cnt . '</a>';
     }
     $shell = '<div class="cp-shell">'
-           . '<aside class="cp-nav"><nav class="cp-nav-sticky">' . $navHtml . '</nav>' . $rpAside . '</aside>'
+           . '<aside class="cp-nav"><nav class="cp-nav-sticky">' . $navHtml . '</nav>' . $pbAside . $rpAside . '</aside>'
            . '<main class="cp-main">' . $body . '</main>'
            . '</div>';
     $body = $shell;
@@ -1176,7 +1275,20 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cp-nav-sticky{display:flex;flex-direction:column;gap:3px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:8px;}
 /* Recent-payments sidebar card (sits below the nav, same width). */
 .cp-aside-card{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 12px 11px;}
-.cp-aside-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);padding:1px 2px 8px;}
+.cp-aside-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);padding:1px 2px 8px;display:flex;align-items:center;}
+/* Product Board — scrollable per-client pipeline in the sidebar */
+.cp-pb-card{}
+.cp-pb-total{margin-left:auto;font-size:11px;font-weight:800;color:#fff;background:var(--accent);border-radius:999px;padding:1px 8px;letter-spacing:0;}
+.cp-pb-scroll{max-height:360px;overflow-y:auto;margin:0 -4px;padding:0 4px;}
+.cp-pb-group{margin-bottom:10px;}
+.cp-pb-group:last-child{margin-bottom:0;}
+.cp-pb-ghd{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px;}
+.cp-pb-gdot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;}
+.cp-pb-gcount{margin-left:auto;font-size:10.5px;font-weight:800;color:var(--text-muted);}
+.cp-pb-item{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);margin-bottom:4px;}
+.cp-pb-item:last-child{margin-bottom:0;}
+.cp-pb-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;}
+.cp-pb-name{font-size:12.5px;font-weight:600;color:var(--text);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .cp-rpx-row{padding:14px 2px;border-top:1px solid var(--border);}
 .cp-rpx-list>.cp-rpx-row:first-child{border-top:none;padding-top:6px;}
 .cp-rpx-title{font-size:14px;font-weight:800;color:var(--text);line-height:1.3;}
