@@ -54299,6 +54299,36 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return false;
   }
 
+  // One-time cleanup: earlier the backorder feature created a SEPARATE shipment
+  // for the remaining units. That model is gone (backorders now live on the
+  // original shipment as s.backorders). Fold any such legacy shipment into its
+  // parent and archive the stray so it stops showing in Shipments. Idempotent.
+  function _migrateLegacyBackorderShipments() {
+    let changed = false;
+    Object.keys(shipmentData).forEach(id => {
+      const bs = shipmentData[id];
+      if (!bs || bs.backorderOf == null || bs.archived) return;
+      const parent = shipmentData[String(bs.backorderOf)];
+      const lines  = Array.isArray(bs.backorderLines) ? bs.backorderLines : [];
+      if (parent && lines.length) {
+        if (!Array.isArray(parent.backorders)) parent.backorders = [];
+        if (!parent.backorders.some(bo => bo && bo.migratedFrom === bs.id)) {
+          parent.backorders.push({
+            id: 'bo_mig_' + bs.id, migratedFrom: bs.id,
+            carrier: bs.carrier || '', trackingNumber: bs.trackingNumber || '', eta: bs.eta || '',
+            createdAt: bs.dateCreated || new Date().toISOString(),
+            received: bs.status === 'received',
+            lines: lines.map(l => ({ orderId: l.orderId, clientName: l.clientName, workbookId: l.workbookId, product: l.product, orderName: l.orderName, qty: l.qty })),
+          });
+        }
+      }
+      bs.archived = true;   // retire the stray backorder shipment from active lists
+      changed = true;
+    });
+    if (changed) { try { saveShipments(); } catch (_) {} }
+    return changed;
+  }
+
   async function syncShipmentsFromDB() {
     try {
       const res = await apiCall('get_app_state', { key: 'ms_shipments' });
@@ -54310,6 +54340,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         if (stored && stored.data && Object.keys(stored.data).length > 0) {
           shipmentData    = stored.data;
           _nextShipmentId = stored.nextId || Math.max(1, ...Object.keys(stored.data).map(Number).map(x => x + 1));
+          try { _migrateLegacyBackorderShipments(); } catch (_) {}
           try { localStorage.setItem('ms_shipmentData',   JSON.stringify(shipmentData)); } catch(e) {}
           try { localStorage.setItem('ms_nextShipmentId', String(_nextShipmentId));       } catch(e) {}
           return true;
@@ -54412,6 +54443,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           _lastShipmentsJson = shipRes.value;
           shipmentData    = s.data;
           _nextShipmentId = s.nextId || _nextShipmentId;
+          try { _migrateLegacyBackorderShipments(); } catch (_) {}
           try { localStorage.setItem('ms_shipmentData',   JSON.stringify(shipmentData)); } catch(e) {}
           try { localStorage.setItem('ms_nextShipmentId', String(_nextShipmentId));       } catch(e) {}
           rebuildShipmentsNav();
