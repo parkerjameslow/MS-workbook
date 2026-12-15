@@ -48189,14 +48189,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const progMap = { planning:0, booked:0, in_transit:1, waiting_arrival:1, delivered:9, received:9 };
       const prog = progMap[s.status] != null ? progMap[s.status] : 0;
       const stopState = i => i < prog ? 'done' : (i === prog ? 'current' : 'future');
-      const timelineHtml = (_shipDate || _arriveDate || _relDate)
-        ? `<div class="sc2-timeline">${stops.map((st, i) => `
+      // Always show the status bar — even a Direct/Air shipment with no port or
+      // dates still gets the Shipped → Arrives progress driven by its status
+      // (dates render as "—" until entered).
+      const timelineHtml = `<div class="sc2-timeline">${stops.map((st, i) => `
             <div class="sc2-stop ${stopState(i)}">
               <div class="sc2-track"><span class="sc2-dot"></span>${i < stops.length - 1 ? '<span class="sc2-line"></span>' : ''}</div>
               <div class="sc2-stop-lbl">${esc(st.lbl)}</div>
               <div class="sc2-stop-date">${esc(st.date)}${st.rel ? ` <span class="sc2-rel">${esc(st.rel)}</span>` : ''}</div>
-            </div>`).join('')}</div>`
-        : '';
+            </div>`).join('')}</div>`;
 
       // Shipping column
       const methodMeta = SHIPPING_METHODS[s.shippingMethod];
