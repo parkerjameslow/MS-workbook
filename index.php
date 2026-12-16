@@ -20694,19 +20694,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       </div>
       ${totalUnits > 0 ? `
       <div style="order:1; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
-        <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--accent); margin-bottom:10px;">This shipment · ${totalUnits.toLocaleString()} units</div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-          ${!manualOn && totalCartons > 0 ? `<div style="grid-column:span 2;"><div style="font-size:18px; font-weight:700; color:var(--text);">${totalCartons.toLocaleString()} <span style="font-size:11px; font-weight:500; color:var(--text-muted);">${unitWordP}</span></div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${productsPerOuter > 0 ? `${productsPerOuter} products / ${unitWord}` : ''}</div></div>` : ''}
+        <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--accent); margin-bottom:12px;">This shipment · ${totalUnits.toLocaleString()} units</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
           <div><div style="font-size:22px; font-weight:700; color:var(--accent);">${palletsNeeded || 0}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">pallets needed</div></div>
-          ${unitWeightKg > 0 ? `<div>
-            <div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${fmtWt(unitWeightKg * totalCartons + dividerWeightPerPalletKg * (palletsNeeded || 0) + PALLET_TARE_KG * (palletsNeeded || 0))}</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total shipment weight${dividerOn ? ' <span style=\"opacity:0.7;\">(incl. dividers)</span>' : ''}</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:6px; line-height:1.4; opacity:0.85;">
-              &nbsp;↳ pallets alone: <strong>${fmtWt(PALLET_TARE_KG * (palletsNeeded || 0))}</strong>
-              <span style="opacity:0.7;">(${(palletsNeeded || 0).toLocaleString()} × 45 lb)</span>
-            </div>
-          </div>` : (totalInners > 0 ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${totalInners}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total inner cartons</div></div>` : '<div></div>')}
-          ${totalProducts > 0 ? `<div style="grid-column:span 2;">
+          ${(!manualOn && totalCartons > 0) ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${totalCartons.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${unitWordP}</div></div>` : ''}
+          ${(productsPerOuter > 0 && !manualOn) ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${productsPerOuter.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">products / ${unitWord}</div></div>` : ''}
+          ${totalProducts > 0 ? `<div>
             <div style="font-size:22px; font-weight:700; color:var(--text);">${totalProducts.toLocaleString()}</div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total products</div>
             ${(() => {
@@ -20743,6 +20736,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
               return '';
             })()}
           </div>` : ''}
+          ${unitWeightKg > 0 ? `<div>
+            <div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${fmtWt(unitWeightKg * totalCartons + dividerWeightPerPalletKg * (palletsNeeded || 0) + PALLET_TARE_KG * (palletsNeeded || 0))}</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total shipment weight${dividerOn ? ' <span style=\"opacity:0.7;\">(incl. dividers)</span>' : ''}</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:6px; line-height:1.4; opacity:0.85;">
+              &nbsp;↳ pallets alone: <strong>${fmtWt(PALLET_TARE_KG * (palletsNeeded || 0))}</strong>
+              <span style="opacity:0.7;">(${(palletsNeeded || 0).toLocaleString()} × 45 lb)</span>
+            </div>
+          </div>` : (totalInners > 0 ? `<div><div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${totalInners}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total inner cartons</div></div>` : '')}
         </div>
       </div>` : ''}
       </div>
