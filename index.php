@@ -10448,14 +10448,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </label>
       </div>
       <div style="display:flex; gap:32px; align-items:flex-start; flex-wrap:wrap;">
-        <div id="pallet-viz-col" style="flex:0 1 540px; min-width:300px; max-width:540px; display:flex; flex-direction:column; gap:14px;">
+        <div id="pallet-viz-col" style="flex:0 1 540px; min-width:300px; max-width:540px; display:flex; flex-direction:column; gap:10px;">
           <!-- Two stacked views: the ACTUAL load on the pallet for this order
                (partial stack) above, and what a FULL pallet could hold below —
                so the operator can show a client what's on it now vs. capacity. -->
-          <div id="pallet-cap-actual" style="display:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:-6px;">On this pallet now</div>
+          <div id="pallet-cap-actual" style="display:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:2px;">On this pallet now</div>
           <canvas id="pallet-canvas" width="540" height="420" style="width:100%; height:auto; border-radius:8px; background:var(--surface2); display:block;"></canvas>
-          <div id="pallet-actual-note" style="display:none; font-size:12px; color:var(--text-muted); margin-top:-6px;"></div>
-          <div id="pallet-cap-full" style="display:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:-6px;">Full pallet — capacity</div>
+          <div id="pallet-actual-note" style="display:none; font-size:12px; color:var(--text-muted);"></div>
+          <div id="pallet-cap-full" style="display:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-top:18px; margin-bottom:2px;">Full pallet — capacity</div>
           <canvas id="pallet-canvas-full" width="540" height="420" style="display:none; width:100%; height:auto; border-radius:8px; background:var(--surface2);"></canvas>
           <div id="pallet-fill-callout" style="display:none; font-size:12px; line-height:1.5; color:var(--text); padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface2);"></div>
           <!-- Pallet Fit Suggestion — surfaces a better outer-carton (or
@@ -20668,7 +20668,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     // Pallet-based stats — skipped in Loose Load (the carton summary above
     // replaced it). Container view still renders below in BOTH modes.
     if (!_looseLoad) document.getElementById('pallet-stats').innerHTML = `
-      <div style="border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
+      <div style="display:flex; flex-direction:column; gap:14px;">
+      <div style="order:2; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
       <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:12px;">Full pallet — capacity</div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
         <div><div style="font-size:22px; font-weight:700; color:var(--text);">${perLayer}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${unitWordP} / layer</div></div>
@@ -20695,7 +20696,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       </div>
       </div>
       ${totalUnits > 0 ? `
-      <div style="margin-top:14px; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
+      <div style="order:1; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
         <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--accent); margin-bottom:10px;">This shipment · ${totalUnits.toLocaleString()} units</div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
           ${!manualOn && totalCartons > 0 ? `<div style="grid-column:span 2;"><div style="font-size:18px; font-weight:700; color:var(--text);">${totalCartons.toLocaleString()} <span style="font-size:11px; font-weight:500; color:var(--text-muted);">${unitWordP}</span></div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${productsPerOuter > 0 ? `${productsPerOuter} products / ${unitWord}` : ''}</div></div>` : ''}
@@ -20747,6 +20748,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           </div>` : ''}
         </div>
       </div>` : ''}
+      </div>
       <div style="margin-top:14px; font-size:11px; color:var(--text-muted); padding-top:12px; border-top:1px solid var(--border);">
         ${caseOn ? 'Case' : (manualOn ? 'Product' : 'Box')} orientation: ${drawL.toFixed(1)} × ${drawW.toFixed(1)} cm &nbsp;·&nbsp; ${layout.cols} × ${layout.rows} per layer${dividerOn ? ` &nbsp;·&nbsp; <span style="color:var(--accent); font-weight:600;">+ 4 mm dividers</span>` : ''}${manualOn ? '<br><span style="color:var(--accent); font-weight:600;">Manual mode — fitting products directly on pallet base.</span>' : ''}${caseOn ? '<br><span style="color:var(--accent); font-weight:600;">Case Only Override — fitting cases directly on pallet base.</span>' : ''}
       </div>
