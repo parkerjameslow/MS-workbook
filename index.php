@@ -3287,6 +3287,27 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     /* One-line Load Mode bar — label + segmented toggle + divider + opt chips. */
     .pallet-loadmode-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
     .pallet-loadmode-divider { width: 1px; align-self: stretch; min-height: 24px; background: var(--border); margin: 0 2px; }
+    /* Pallet stat cards — full-width horizontal card: title + pill header, a
+       divider, then one row of labeled stat cells (Units per case · Cases ·
+       Total units · Pallets needed · Weight). */
+    .psb-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
+    .psb-head { display: flex; align-items: center; gap: 10px; padding: 13px 18px; }
+    .psb-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .psb-pill { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: var(--surface2); color: var(--text-muted); white-space: nowrap; }
+    .psb-pill-accent { background: rgba(99,102,241,0.12); color: var(--accent); }
+    .psb-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); border-top: 1px solid var(--border); }
+    .psb-cell { padding: 14px 18px; min-width: 0; border-left: 1px solid var(--border); }
+    .psb-cell:first-child { border-left: 0; }
+    .psb-label { font-size: 12px; color: var(--text-muted); margin-bottom: 7px; line-height: 1.3; }
+    .psb-num { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.1; white-space: nowrap; }
+    .psb-unit { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+    .psb-sub { font-size: 11px; color: var(--text-muted); margin-top: 5px; line-height: 1.3; }
+    .psb-cell-accent { background: rgba(99,102,241,0.06); }
+    .psb-cell-accent .psb-label { color: var(--accent); }
+    .psb-cell-accent .psb-num { color: var(--accent); }
+    /* Reflow to fewer columns when the stats panel gets narrow. */
+    @media (max-width: 1100px) { .psb-row { grid-template-columns: repeat(3, minmax(0,1fr)); } .psb-cell:nth-child(3n+1) { border-left: 0; } }
+    @media (max-width: 560px)  { .psb-row { grid-template-columns: repeat(2, minmax(0,1fr)); } .psb-cell { border-left: 0; } }
     /* Visually disable the Inner / Outer Carton sections when manual
        mode is on — operator knows they're irrelevant to the pallet
        math while the checkbox is ticked. */
@@ -10464,8 +10485,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
               <div id="pallet-layer-height-hint" style="font-size:11px; color:var(--text-muted); white-space:nowrap;"></div>
             </div>
           </div>
-          <div id="pallet-stats" style="color:var(--text-muted); font-size:13px;">Enter outer carton dimensions to calculate.</div>
-          <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
+          <div style="margin-top:4px;">
             <!-- Always "Total Units to Ship" — the pallet view now
                  derives the carton count and pallets needed from the
                  unit count + the configured outer-carton arrangement,
@@ -10483,6 +10503,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           </div>
         </div>
       </div>
+
+      <!-- Pallet summary cards — full width under the pallet view + controls:
+           This shipment (actual load) + Full pallet (capacity). Painted by
+           renderPalletViz into #pallet-stats. -->
+      <div id="pallet-stats" style="color:var(--text-muted); font-size:13px; margin-top:18px;">Enter outer carton dimensions to calculate.</div>
 
       <!-- Pallet-specific notes — sits between the pallet view and
            the container view. Use for pallet-stacking instructions,
@@ -20680,40 +20705,51 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     }
     // Pallet-based stats — skipped in Loose Load (the carton summary above
     // replaced it). Container view still renders below in BOTH modes.
-    if (!_looseLoad) document.getElementById('pallet-stats').innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:14px;">
-      <div style="order:2; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
-      <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:12px;">Full pallet — capacity</div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
-        <div><div style="font-size:22px; font-weight:700; color:var(--accent);">${palletsNeeded || 0}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">pallets needed</div></div>
-        <div><div style="font-size:22px; font-weight:700; color:var(--text);">${totalPerPallet.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${unitWordP} / pallet</div></div>
-        ${(productsPerOuter > 0 && !manualOn) ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${productsPerOuter.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">products / ${unitWord}</div></div>` : ''}
-        ${(productsPerOuter > 0 && !manualOn) ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${(totalPerPallet * productsPerOuter).toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total products / pallet</div></div>` : ''}
-        ${unitWeightKg > 0 ? `<div><div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${fmtWt(palletWeightKg)}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total weight / pallet${dividerOn ? ` <span style="opacity:0.75;">(incl. dividers)</span>` : ''}</div></div>` : ''}
-      </div>
-      </div>
-      ${totalUnits > 0 ? `
-      <div style="order:1; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
-        <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--accent); margin-bottom:12px;">This shipment · ${totalUnits.toLocaleString()} units</div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
-          <div><div style="font-size:22px; font-weight:700; color:var(--accent);">${palletsNeeded || 0}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">pallets needed</div></div>
-          ${(!manualOn && totalCartons > 0) ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${totalCartons.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${unitWordP}</div></div>` : ''}
-          ${(productsPerOuter > 0 && !manualOn) ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${productsPerOuter.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">products / ${unitWord}</div></div>` : ''}
-          ${totalProducts > 0 ? `<div>
-            <div style="font-size:22px; font-weight:700; color:var(--text);">${totalProducts.toLocaleString()}</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total products</div>
+    if (!_looseLoad) {
+      // Weight (kg big + lb sub) for each card.
+      const _wShipKg = (unitWeightKg > 0)
+        ? (unitWeightKg * totalCartons) + (dividerWeightPerPalletKg * (palletsNeeded || 0)) + (PALLET_TARE_KG * (palletsNeeded || 0))
+        : 0;
+      const _fmtKgNum = (kg) => kg > 0 ? kg.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '';
+      const _fmtLbNum = (kg) => kg > 0 ? Math.round(kg * KG_TO_LBS).toLocaleString() + ' lb' : '';
+      const _weightCell = (label, kg) => `<div class="psb-cell"><div class="psb-label">${label}</div>${kg > 0
+        ? `<div class="psb-num">${_fmtKgNum(kg)} <span class="psb-unit">kg</span></div><div class="psb-sub">${_fmtLbNum(kg)}</div>`
+        : `<div class="psb-num">—</div>`}</div>`;
+      // How full the LAST pallet is (fill % of a full pallet).
+      const _lastPC = totalCartons - ((palletsNeeded || 1) - 1) * totalPerPallet;
+      const _fillPct = totalPerPallet > 0 ? Math.round((_lastPC / totalPerPallet) * 100) : 0;
+      const _casesLabel = manualOn ? 'Units' : 'Cases';
+      const _upc = (productsPerOuter > 0 && !manualOn) ? productsPerOuter.toLocaleString() : '—';
+      const _fullUnitsPerPallet = (productsPerOuter > 0 && !manualOn) ? totalPerPallet * productsPerOuter : totalPerPallet;
+      document.getElementById('pallet-stats').innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          ${totalUnits > 0 ? `
+          <div class="psb-card">
+            <div class="psb-head"><span class="psb-title">This shipment</span><span class="psb-pill psb-pill-accent">${totalUnits.toLocaleString()} units</span></div>
+            <div class="psb-row">
+              <div class="psb-cell"><div class="psb-label">Units per case</div><div class="psb-num">${_upc}</div></div>
+              <div class="psb-cell"><div class="psb-label">${_casesLabel}</div><div class="psb-num">${totalCartons.toLocaleString()}</div></div>
+              <div class="psb-cell"><div class="psb-label">Total units</div><div class="psb-num">${totalProducts.toLocaleString()}</div></div>
+              <div class="psb-cell psb-cell-accent"><div class="psb-label">Pallets needed</div><div class="psb-num">${palletsNeeded || 0}</div><div class="psb-sub">${palletsNeeded > 1 ? `${palletsNeeded - 1} full + last ${_fillPct}%` : `${_fillPct}% of a full pallet`}</div></div>
+              ${_weightCell('Weight', _wShipKg)}
+            </div>
           </div>` : ''}
-          ${unitWeightKg > 0 ? `<div>
-            <div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${fmtWt(unitWeightKg * totalCartons + dividerWeightPerPalletKg * (palletsNeeded || 0) + PALLET_TARE_KG * (palletsNeeded || 0))}</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total shipment weight${dividerOn ? ' <span style=\"opacity:0.7;\">(incl. dividers)</span>' : ''}</div>
-          </div>` : (totalInners > 0 ? `<div><div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${totalInners}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total inner cartons</div></div>` : '')}
+          <div class="psb-card">
+            <div class="psb-head"><span class="psb-title">Full pallet</span><span class="psb-pill">Capacity</span></div>
+            <div class="psb-row">
+              <div class="psb-cell"><div class="psb-label">Units per case</div><div class="psb-num">${_upc}</div></div>
+              <div class="psb-cell"><div class="psb-label">${_casesLabel} per pallet</div><div class="psb-num">${totalPerPallet.toLocaleString()}</div></div>
+              <div class="psb-cell"><div class="psb-label">Total units per pallet</div><div class="psb-num">${_fullUnitsPerPallet.toLocaleString()}</div></div>
+              <div class="psb-cell psb-cell-accent"><div class="psb-label">Pallets needed</div><div class="psb-num">${palletsNeeded || 0}</div></div>
+              ${_weightCell('Weight per pallet', palletWeightKg)}
+            </div>
+          </div>
         </div>
-      </div>` : ''}
-      </div>
-      <div style="margin-top:14px; font-size:11px; color:var(--text-muted); padding-top:12px; border-top:1px solid var(--border);">
-        ${caseOn ? 'Case' : (manualOn ? 'Product' : 'Box')} orientation: ${drawL.toFixed(1)} × ${drawW.toFixed(1)} cm &nbsp;·&nbsp; ${layout.cols} × ${layout.rows} per layer${dividerOn ? ` &nbsp;·&nbsp; <span style="color:var(--accent); font-weight:600;">+ 4 mm dividers</span>` : ''}${manualOn ? '<br><span style="color:var(--accent); font-weight:600;">Manual mode — fitting products directly on pallet base.</span>' : ''}${caseOn ? '<br><span style="color:var(--accent); font-weight:600;">Case Only Override — fitting cases directly on pallet base.</span>' : ''}
-      </div>
-      ${optimizationTipHTML}`;
+        <div style="margin-top:14px; font-size:11px; color:var(--text-muted); padding-top:12px; border-top:1px solid var(--border);">
+          ${caseOn ? 'Case' : (manualOn ? 'Product' : 'Box')} orientation: ${drawL.toFixed(1)} × ${drawW.toFixed(1)} cm &nbsp;·&nbsp; ${layout.cols} × ${layout.rows} per layer${dividerOn ? ` &nbsp;·&nbsp; <span style="color:var(--accent); font-weight:600;">+ 4 mm dividers</span>` : ''}${manualOn ? '<br><span style="color:var(--accent); font-weight:600;">Manual mode — fitting products directly on pallet base.</span>' : ''}${caseOn ? '<br><span style="color:var(--accent); font-weight:600;">Case Only Override — fitting cases directly on pallet base.</span>' : ''}
+        </div>
+        ${optimizationTipHTML}`;
+    }
 
     // Store pallet stats globally so shipping tab can read them
     window._palletStats = { perLayer, maxLayers, totalPerPallet, surfaceUse, outerQtyVal, productsPerOuter, totalCartons, palletsNeeded, totalInners, totalProducts };
