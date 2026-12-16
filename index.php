@@ -51726,6 +51726,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return;
     }
 
+    // Warn before finishing if this receipt's commissions were never committed
+    // to Pending Pay Out — completion moves the shipment to Completed, and it's
+    // easy to forget the manual "Commit commissions" step. Cancel keeps the
+    // modal open so the operator can enter fees + commit first.
+    if (!s.commissionsCommittedAt) {
+      const proceed = confirm('This receipt’s commissions haven’t been committed to Pending Pay Out yet.\n\nEnter the additional fees and click "Commit commissions" first if you want this order tracked for pay out.\n\nComplete the receipt anyway?');
+      if (!proceed) return;
+    }
+
     // Clean receipt (or an acknowledged discrepancy) → complete it, and send an
     // invoice-styled reconciliation PDF to #accounting — one per client.
     s.status = 'received';
