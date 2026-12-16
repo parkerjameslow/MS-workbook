@@ -10485,14 +10485,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
               <div id="pallet-layer-height-hint" style="font-size:11px; color:var(--text-muted); white-space:nowrap;"></div>
             </div>
           </div>
-          <div style="margin-top:4px;">
-            <!-- Always "Total Units to Ship" — the pallet view now
-                 derives the carton count and pallets needed from the
-                 unit count + the configured outer-carton arrangement,
-                 so the operator never has to do the cartons-per-unit
-                 math by hand. Auto-fills from the RFQ Grand Total qty.
-                 The id stays "pallet-total-cartons" for backward
-                 compatibility with saved data + downstream callers. -->
+          <!-- Total Units to Ship — hidden (display:none) because the stat
+               cards below already show Total units, so a separate read-only
+               field was redundant. The input stays in the DOM (NOT removed):
+               renderPalletViz + case-override + loose-load logic all read &
+               write #pallet-total-cartons / #pallet-total-hint as the qty
+               source of truth. Keep it present + populated, just invisible. -->
+          <div style="margin-top:4px; display:none;">
+            <!-- Auto-fills from the RFQ Grand Total qty. The id stays
+                 "pallet-total-cartons" for backward compatibility with saved
+                 data + downstream callers. -->
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; gap:8px;">
               <label id="pallet-total-label" style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">Total Units to Ship</label>
             </div>
