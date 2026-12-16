@@ -20668,6 +20668,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     // Pallet-based stats — skipped in Loose Load (the carton summary above
     // replaced it). Container view still renders below in BOTH modes.
     if (!_looseLoad) document.getElementById('pallet-stats').innerHTML = `
+      <div style="border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
+      <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:12px;">Full pallet — capacity</div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
         <div><div style="font-size:22px; font-weight:700; color:var(--text);">${perLayer}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${unitWordP} / layer</div></div>
         <div><div style="font-size:22px; font-weight:700; color:var(--text);">${maxLayers}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">max layers</div></div>
@@ -20691,9 +20693,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           : `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${outerQtyVal}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">inner cartons / outer</div></div>
              <div><div style="font-size:22px; font-weight:700; color:var(--text);">${productsPerOuter}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">products / outer carton</div></div>`}` : ''}
       </div>
+      </div>
       ${totalUnits > 0 ? `
-      <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
-        <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:10px;">Shipment of ${totalUnits.toLocaleString()} units</div>
+      <div style="margin-top:14px; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
+        <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--accent); margin-bottom:10px;">This shipment · ${totalUnits.toLocaleString()} units</div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
           ${!manualOn && totalCartons > 0 ? `<div style="grid-column:span 2;"><div style="font-size:18px; font-weight:700; color:var(--text);">${totalCartons.toLocaleString()} <span style="font-size:11px; font-weight:500; color:var(--text-muted);">${unitWordP}</span></div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${productsPerOuter > 0 ? `${productsPerOuter} products / ${unitWord}` : ''}</div></div>` : ''}
           <div><div style="font-size:22px; font-weight:700; color:var(--accent);">${palletsNeeded || 0}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">pallets needed</div></div>
