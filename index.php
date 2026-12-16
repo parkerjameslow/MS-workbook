@@ -20754,8 +20754,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       ? (unitWeightKg * totalCartons) + (dividerWeightPerPalletKg * (palletsNeeded || 0)) + (PALLET_TARE_KG * (palletsNeeded || 0))
       : 0;
     if (typeof renderContainerViz === 'function') {
+      // Full-pallet stack height (deck + capped display layers) — the container
+      // view stacks FULL pallets. (totalH_cm is now local to _drawPalletScene;
+      // recompute it here from the same inputs the old inline draw used.)
+      const _fullStackHcm = palletDeckCm + showLayers * stackPitchH;
       renderContainerViz(
-        palletsNeeded || 0, totalH_cm, drawL, drawW, layout.cols, layout.rows, padCm,
+        palletsNeeded || 0, _fullStackHcm, drawL, drawW, layout.cols, layout.rows, padCm,
         palletWeightKg, totalPerPallet, unitWordP,
         unitCbmM3, unitWeightKg, totalCartons, bL, bW, bH, _trueShipmentWeightKg
       );
