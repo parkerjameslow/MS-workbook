@@ -3279,6 +3279,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pallet-opts-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; align-items: center; }
     .pallet-opt-chip { margin-bottom: 0; padding: 7px 12px; white-space: nowrap; }
     .pallet-opt-chip:has(input:checked) { border-color: var(--accent); background: rgba(99,102,241,0.10); color: var(--accent); }
+    /* Load Mode segmented toggle — radio labels styled as .fwb-seg buttons so
+       On Pallet / Loose Load read as one connected control (native dot hidden). */
+    .load-seg-btn { display: inline-flex; align-items: center; padding: 6px 12px; font-size: 12px; margin: 0; }
+    .load-seg-btn input[type="radio"] { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; padding: 0; pointer-events: none; }
+    .load-seg-btn:has(input:checked) { background: var(--accent); color: #fff; }
+    /* One-line Load Mode bar — label + segmented toggle + divider + opt chips. */
+    .pallet-loadmode-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+    .pallet-loadmode-divider { width: 1px; align-self: stretch; min-height: 24px; background: var(--border); margin: 0 2px; }
     /* Visually disable the Inner / Outer Carton sections when manual
        mode is on — operator knows they're irrelevant to the pallet
        math while the checkbox is ticked. */
@@ -10381,22 +10389,25 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
            weight + the deck-height penalty in the container viz, and
            hides the 4 mm divider option by default (operator can
            still tick it manually). -->
-      <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px; flex-wrap:wrap;">
+      <!-- Load Mode bar — one clean line: label + segmented On Pallet / Loose
+           Load toggle + divider + the pallet option chips. Radios keep their
+           ids/handlers; they're just styled as a connected segmented control.
+           The option chips are mutually exclusive (enforced by
+           _enforcePalletModeExclusive); the 4 mm divider chip only appears in
+           Product Override mode. -->
+      <div class="pallet-loadmode-bar">
         <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">Load Mode</span>
-        <label class="pallet-manual-toggle" style="margin:0; padding:6px 12px;">
-          <input type="radio" name="pallet-load-mode" id="pallet-load-pallet" value="pallet" checked onchange="onPalletLoadModeChange()" />
-          <span>On Pallet</span>
-        </label>
-        <label class="pallet-manual-toggle" style="margin:0; padding:6px 12px;">
-          <input type="radio" name="pallet-load-mode" id="pallet-load-loose" value="loose" onchange="onPalletLoadModeChange()" />
-          <span>Loose Load (no pallet)</span>
-        </label>
-      </div>
-      <!-- Pallet mode options — compact side-by-side chips. Short label shown;
-           full description on hover (title). Mutually exclusive (one at a time),
-           enforced by _enforcePalletModeExclusive; the 4 mm divider is a
-           sub-option shown only in Product Override mode. -->
-      <div class="pallet-opts-row">
+        <span class="fwb-seg" role="group" aria-label="Load mode">
+          <label class="fwb-btn load-seg-btn">
+            <input type="radio" name="pallet-load-mode" id="pallet-load-pallet" value="pallet" checked onchange="onPalletLoadModeChange()" />
+            <span>On Pallet</span>
+          </label>
+          <label class="fwb-btn load-seg-btn">
+            <input type="radio" name="pallet-load-mode" id="pallet-load-loose" value="loose" onchange="onPalletLoadModeChange()" />
+            <span>Loose Load (no pallet)</span>
+          </label>
+        </span>
+        <span class="pallet-loadmode-divider" aria-hidden="true"></span>
         <label class="pallet-manual-toggle pallet-opt-chip" title="Product Override — fit products directly on the pallet base (skip carton dimensions)">
           <input type="checkbox" id="pallet-manual" onchange="onPalletManualToggle()" />
           <span>Product Override</span>
@@ -20674,27 +20685,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       <div style="order:2; border:1px solid var(--border); border-radius:10px; padding:14px 16px;">
       <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:12px;">Full pallet — capacity</div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
-        <div><div style="font-size:22px; font-weight:700; color:var(--text);">${perLayer}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${unitWordP} / layer</div></div>
-        <div><div style="font-size:22px; font-weight:700; color:var(--text);">${maxLayers}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">max layers</div></div>
-        <div><div style="font-size:22px; font-weight:700; color:var(--text);">${totalPerPallet}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${unitWordP} / pallet</div></div>
-        <div><div style="font-size:22px; font-weight:700; color:var(--text);">${surfaceUse}%</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">surface coverage</div></div>
-        ${unitWeightKg > 0 ? `
-        <div><div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${fmtWt(unitWeightKg)}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">weight / ${unitWord}</div></div>
-        <div>
-          <div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${fmtWt(palletWeightKg)}</div>
-          <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">weight / pallet${dividerOn ? ` <span style="opacity:0.75;">(incl. ${fmtWt(dividerWeightPerPalletKg)} dividers)</span>` : ''}</div>
-          <div style="font-size:11px; color:var(--text-muted); margin-top:6px; line-height:1.4; opacity:0.85;">
-            &nbsp;↳ pallet alone: <strong>${fmtWt(PALLET_TARE_KG)}</strong> <span style="opacity:0.7;">(45 lb)</span>
-          </div>
-        </div>` : `
-        <div style="grid-column:span 2; font-size:11px; color:var(--text-muted); padding:6px 0; line-height:1.5;">
-          Enter ${caseOn ? 'case' : (manualOn ? 'product' : 'outer carton')} weight in the ${caseOn ? 'Case Only Override block' : 'dimensions section'} to see weight per ${unitWord} and per pallet.
-        </div>`}
-        ${productsPerOuter > 0 ? `
-        ${caseOn
-          ? `<div style="grid-column:span 2;"><div style="font-size:22px; font-weight:700; color:var(--text);">${productsPerOuter.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">products / case</div></div>`
-          : `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${outerQtyVal}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">inner cartons / outer</div></div>
-             <div><div style="font-size:22px; font-weight:700; color:var(--text);">${productsPerOuter}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">products / outer carton</div></div>`}` : ''}
+        <div><div style="font-size:22px; font-weight:700; color:var(--accent);">${palletsNeeded || 0}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">pallets needed</div></div>
+        <div><div style="font-size:22px; font-weight:700; color:var(--text);">${totalPerPallet.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${unitWordP} / pallet</div></div>
+        ${(productsPerOuter > 0 && !manualOn) ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${productsPerOuter.toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">products / ${unitWord}</div></div>` : ''}
+        ${(productsPerOuter > 0 && !manualOn) ? `<div><div style="font-size:22px; font-weight:700; color:var(--text);">${(totalPerPallet * productsPerOuter).toLocaleString()}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total products / pallet</div></div>` : ''}
+        ${unitWeightKg > 0 ? `<div><div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${fmtWt(palletWeightKg)}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total weight / pallet${dividerOn ? ` <span style="opacity:0.75;">(incl. dividers)</span>` : ''}</div></div>` : ''}
       </div>
       </div>
       ${totalUnits > 0 ? `
