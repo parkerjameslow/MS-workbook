@@ -9798,35 +9798,6 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </tfoot>
       </table>
       </div>
-      <!-- Client Price Breakdown (at margin) — read-only, client-facing
-           per-item price = each item's USD cost × (1 + Pricing-tab margin),
-           so a rolled-up kit can be shown to the client item by item.
-           Painted by _renderRfqClientMargin from recalcRfqTotals. -->
-      <div id="rfq-client-margin-wrap" style="display:none; margin-top:14px;">
-        <div id="rfq-cm-toggle" onclick="toggleRfqClientMargin()" style="cursor:pointer; display:flex; align-items:center; gap:9px; padding:11px 14px; background:rgba(16,185,129,0.07); border:1px solid rgba(16,185,129,0.28); border-radius:10px;">
-          <span id="rfq-cm-chevron" style="display:inline-block; transition:transform 0.15s; opacity:0.8; color:#059669; font-size:12px;">▶</span>
-          <span style="font-weight:800; font-size:12px; letter-spacing:0.04em; text-transform:uppercase; color:#059669;">Client Price Breakdown</span>
-          <span id="rfq-cm-margin-chip" style="font-size:11px; font-weight:700; color:#059669; background:rgba(16,185,129,0.14); border-radius:12px; padding:2px 10px;"></span>
-          <span style="margin-left:auto; font-size:11px; color:var(--text-muted);">each item at the client price</span>
-        </div>
-        <div id="rfq-cm-box" style="display:none; border:1px solid var(--border); border-top:none; border-radius:0 0 10px 10px; overflow:hidden;">
-          <!-- Margin control: defaults to the margin the entered Sale Per
-               actually implies; edit it to preview a different margin
-               (what-if) without touching the Pricing-tab margin. -->
-          <div id="rfq-cm-controls" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 14px; background:var(--surface2); border-bottom:1px solid var(--border);">
-            <span style="font-size:12px; font-weight:600; color:var(--text);">Margin</span>
-            <div style="display:inline-flex; align-items:center; gap:4px;">
-              <input id="rfq-cm-margin-input" type="number" step="0.1" min="0" inputmode="decimal"
-                     oninput="onRfqCmMarginInput(this.value)"
-                     style="width:72px; padding:5px 8px; border:1px solid var(--border); border-radius:7px; font-size:13px; font-weight:700; text-align:right; font-family:inherit;" />
-              <span style="font-size:13px; font-weight:700; color:var(--text-muted);">%</span>
-            </div>
-            <button type="button" id="rfq-cm-reset" onclick="resetRfqCmMargin()" style="display:none; font-size:11px; font-weight:700; color:#059669; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.3); border-radius:7px; padding:5px 10px; cursor:pointer;">↺ Use Sale Per</button>
-            <span id="rfq-cm-basis-note" style="margin-left:auto; font-size:11px; color:var(--text-muted);"></span>
-          </div>
-          <div id="rfq-cm-table"></div>
-        </div>
-      </div>
       <div class="form-grid form-grid-2" style="margin-top:16px;">
         <div class="field karen-field col-full">
           <label>Quote Notes</label>
@@ -11084,6 +11055,37 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
               <span class="value" id="ps-breakdown-hint" style="font-size:11px; color:var(--text-muted); font-weight:600;">cost · shipping · margin per item</span>
             </div>
             <div id="ps-breakdown-box" style="display:none;"></div>
+          </div>
+        </div>
+
+        <!-- Client Price Breakdown (at margin) — read-only, client-facing
+             per-item price = each item's USD cost × (1 + Pricing-tab margin),
+             so a rolled-up kit can be shown to the client item by item.
+             Moved here from the RFQ tab so it sits under Total Landed Cost.
+             Painted by _renderRfqClientMargin from recalcRfqTotals. -->
+        <div id="rfq-client-margin-wrap" style="display:none; margin-top:14px;">
+          <div id="rfq-cm-toggle" onclick="toggleRfqClientMargin()" style="cursor:pointer; display:flex; align-items:center; gap:9px; padding:11px 14px; background:rgba(16,185,129,0.07); border:1px solid rgba(16,185,129,0.28); border-radius:10px;">
+            <span id="rfq-cm-chevron" style="display:inline-block; transition:transform 0.15s; opacity:0.8; color:#059669; font-size:12px;">▶</span>
+            <span style="font-weight:800; font-size:12px; letter-spacing:0.04em; text-transform:uppercase; color:#059669;">Client Price Breakdown</span>
+            <span id="rfq-cm-margin-chip" style="font-size:11px; font-weight:700; color:#059669; background:rgba(16,185,129,0.14); border-radius:12px; padding:2px 10px;"></span>
+            <span style="margin-left:auto; font-size:11px; color:var(--text-muted);">each item at the client price</span>
+          </div>
+          <div id="rfq-cm-box" style="display:none; border:1px solid var(--border); border-top:none; border-radius:0 0 10px 10px; overflow:hidden;">
+            <!-- Margin control: defaults to the margin the entered Sale Per
+                 actually implies; edit it to preview a different margin
+                 (what-if) without touching the Pricing-tab margin. -->
+            <div id="rfq-cm-controls" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 14px; background:var(--surface2); border-bottom:1px solid var(--border);">
+              <span style="font-size:12px; font-weight:600; color:var(--text);">Margin</span>
+              <div style="display:inline-flex; align-items:center; gap:4px;">
+                <input id="rfq-cm-margin-input" type="number" step="0.1" min="0" inputmode="decimal"
+                       oninput="onRfqCmMarginInput(this.value)"
+                       style="width:72px; padding:5px 8px; border:1px solid var(--border); border-radius:7px; font-size:13px; font-weight:700; text-align:right; font-family:inherit;" />
+                <span style="font-size:13px; font-weight:700; color:var(--text-muted);">%</span>
+              </div>
+              <button type="button" id="rfq-cm-reset" onclick="resetRfqCmMargin()" style="display:none; font-size:11px; font-weight:700; color:#059669; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.3); border-radius:7px; padding:5px 10px; cursor:pointer;">↺ Use Sale Per</button>
+              <span id="rfq-cm-basis-note" style="margin-left:auto; font-size:11px; color:var(--text-muted);"></span>
+            </div>
+            <div id="rfq-cm-table"></div>
           </div>
         </div>
 
