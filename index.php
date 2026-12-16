@@ -20702,47 +20702,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           ${totalProducts > 0 ? `<div>
             <div style="font-size:22px; font-weight:700; color:var(--text);">${totalProducts.toLocaleString()}</div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total products</div>
-            ${(() => {
-              // Sub-text: how many OUTER CARTONS that many products
-              // would fill at the current outer carton arrangement.
-              // Only meaningful when an outer arrangement is set
-              // (productsPerOuter > 0). Uses the OUTER CARTON dims so
-              // the operator can sanity-check carton count + size at
-              // a glance, even when in manual mode.
-              // In case-only mode the ship unit is the case (its dims
-              // come from the Case Only block), so read those instead of
-              // the outer carton fields (which are grayed out + empty).
-              const dimL = caseOn
-                ? parseFloat(document.getElementById('case-only-l-cm')?.value)
-                : parseFloat(document.getElementById('carton-outer-l-cm')?.value);
-              const dimW = caseOn
-                ? parseFloat(document.getElementById('case-only-w-cm')?.value)
-                : parseFloat(document.getElementById('carton-outer-w-cm')?.value);
-              const dimH = caseOn
-                ? parseFloat(document.getElementById('case-only-h-cm')?.value)
-                : parseFloat(document.getElementById('carton-outer-h-cm')?.value);
-              if (productsPerOuter > 0) {
-                const cartonsNeeded = Math.ceil(totalProducts / productsPerOuter);
-                const dimStr = (dimL && dimW && dimH)
-                  ? ` at <strong>${dimL.toFixed(1)} × ${dimW.toFixed(1)} × ${dimH.toFixed(1)} cm</strong>`
-                  : '';
-                const noun = caseOn ? 'case' : 'outer carton';
-                const perSuffix = caseOn ? '/ case' : '/ outer';
-                return `<div style="font-size:11px; color:var(--text-muted); margin-top:6px; line-height:1.4; opacity:0.85;">
-                  &nbsp;↳ fills <strong>${cartonsNeeded.toLocaleString()}</strong> ${noun}${cartonsNeeded === 1 ? '' : 's'}${dimStr}
-                  <span style="opacity:0.7;">(${productsPerOuter.toLocaleString()} ${perSuffix})</span>
-                </div>`;
-              }
-              return '';
-            })()}
           </div>` : ''}
           ${unitWeightKg > 0 ? `<div>
             <div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${fmtWt(unitWeightKg * totalCartons + dividerWeightPerPalletKg * (palletsNeeded || 0) + PALLET_TARE_KG * (palletsNeeded || 0))}</div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total shipment weight${dividerOn ? ' <span style=\"opacity:0.7;\">(incl. dividers)</span>' : ''}</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:6px; line-height:1.4; opacity:0.85;">
-              &nbsp;↳ pallets alone: <strong>${fmtWt(PALLET_TARE_KG * (palletsNeeded || 0))}</strong>
-              <span style="opacity:0.7;">(${(palletsNeeded || 0).toLocaleString()} × 45 lb)</span>
-            </div>
           </div>` : (totalInners > 0 ? `<div><div style="font-size:18px; font-weight:700; color:var(--text); line-height:1.25;">${totalInners}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">total inner cartons</div></div>` : '')}
         </div>
       </div>` : ''}
