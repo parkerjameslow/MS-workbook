@@ -10004,7 +10004,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             <div class="specs-full-row" style="margin-top:6px;">
               <div class="specs-row-label" style="margin-bottom:5px;">Packaging Type</div>
               <div class="select-wrapper">
-                <select id="dim-packaging">
+                <select id="dim-packaging" onchange="renderBoxViz('product')">
                   <option value="">Select type…</option>
                   <option value="poly-bag">Poly Bag</option>
                   <option value="vinyl-bag">Vinyl Bag</option>
@@ -10020,8 +10020,18 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
                 </select>
               </div>
             </div>
-            <!-- 3D preview — rendered from L/W/H. Falls back to a placeholder
-                 message until at least one dimension is filled in. -->
+            <!-- Units per pack — how many individual products go in ONE primary
+                 package (bag / box / blister). Manual; drives the packaging
+                 preview below and multiplies into the downstream unit totals. -->
+            <div class="specs-full-row" style="margin-top:10px;">
+              <div class="specs-row-label" style="margin-bottom:5px;">Units per pack <span style="font-weight:400; text-transform:none; font-size:11px;">(per bag/box/blister)</span></div>
+              <input type="number" min="0" step="1" placeholder="e.g. 20" id="dim-units-per-pack" style="width:100%; box-sizing:border-box;"
+                oninput="renderBoxViz('product'); updateTotalUnitsHint()" />
+              <div id="dim-total-units-hint" style="display:none; margin-top:6px; font-size:11px; color:var(--text-muted); line-height:1.5;"></div>
+            </div>
+            <!-- 3D preview — rendered from L/W/H, or (with a Packaging Type +
+                 Units per pack) a packaging shape with the units drawn inside.
+                 Falls back to a placeholder until at least one dimension is set. -->
             <div class="specs-full-row" style="margin-top:14px;">
               <svg id="viz-product" class="specs-box-viz" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid meet"></svg>
             </div>
@@ -10299,19 +10309,19 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
               <div class="specs-input-wrap"><input type="number" step="1" min="0" placeholder="—" id="carton-outer-weight-lbs" oninput="convertWeight('carton-outer-weight-lbs','carton-outer-weight','lbs'); renderPalletViz(); calcFreight && calcFreight()" /><span class="specs-unit-tag">lb</span></div>
               <div class="specs-input-wrap"><input type="number" step="0.1" min="0" max="16" placeholder="—" id="carton-outer-weight-oz" oninput="convertWeight('carton-outer-weight-lbs','carton-outer-weight','lbs'); renderPalletViz(); calcFreight && calcFreight()" /><span class="specs-unit-tag">oz</span></div>
             </div>
-            <!-- Qty (Inner Cartons) is now EDITABLE: type how many inner
-                 cartons go in one outer box and the outer L×W×H auto-fills
-                 (autoSizeOuterFromCount, using the inner-carton dims + wall).
-                 Qty (Units in Outer) stays auto = units-per-inner × that. The
-                 Depth×Width×Height arrangement below still works too. -->
+            <!-- Qty (Inner Cartons) and Qty (Units in Outer) are MANUAL — type
+                 them in and they stay. The outer box L×W×H is sized by the
+                 Depth×Width×Height arrangement below, the orientation tiles, the
+                 AUTO-FILL button, or typed by hand — none of which overwrite
+                 these Qty fields. -->
             <div class="specs-full-row" style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap;">
               <div style="flex:1 1 130px; min-width:0;">
-                <div class="specs-row-label" style="margin-bottom:5px; white-space:normal;" title="How many inner cartons go in one outer box — type it and the outer L×W×H auto-fills.">Qty <span style="font-weight:400; text-transform:none; font-size:11px;">(Inner Cartons)</span></div>
-                <input type="number" min="0" placeholder="e.g. 2 — auto-sizes the box" id="carton-outer-count" title="Type how many inner cartons go in one outer box — the outer L×W×H + arrangement auto-size to fit." style="width:100%;" oninput="sizeOuterFromQty('count')" />
+                <div class="specs-row-label" style="margin-bottom:5px; white-space:normal;" title="How many inner cartons go in one outer box (manual).">Qty <span style="font-weight:400; text-transform:none; font-size:11px;">(Inner Cartons)</span></div>
+                <input type="number" min="0" placeholder="e.g. 2" id="carton-outer-count" title="How many inner cartons go in one outer box (manual)." style="width:100%;" oninput="updateOuterWeightHint(); renderPalletViz(); updateTotalUnitsHint()" />
               </div>
               <div style="flex:1 1 130px; min-width:0;">
-                <div class="specs-row-label" style="margin-bottom:5px; white-space:normal;" title="Total Units in the Outer Carton — auto = units per inner × inner cartons">Qty <span style="font-weight:400; text-transform:none; font-size:11px;">(Units in Outer)</span></div>
-                <input type="number" min="0" placeholder="type to size the box" id="carton-outer-units" title="Type how many product units you want in the outer box — the box auto-sizes to fit." style="width:100%;" oninput="sizeOuterFromQty('units')" />
+                <div class="specs-row-label" style="margin-bottom:5px; white-space:normal;" title="Total product units in one outer carton (manual).">Qty <span style="font-weight:400; text-transform:none; font-size:11px;">(Units in Outer)</span></div>
+                <input type="number" min="0" placeholder="units in outer" id="carton-outer-units" title="Total product units in one outer carton (manual)." style="width:100%;" oninput="updateOuterWeightHint(); renderPalletViz()" />
               </div>
             </div>
             <!-- Inner-orientation fit: how the inner carton packs into the
@@ -17125,6 +17135,87 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     if (typeof autoSaveWorkbook === 'function' && !_filling) autoSaveWorkbook();
   }
 
+  // ── Packaging preview ────────────────────────────────────────────────
+  // When a Packaging Type + Units-per-pack are set, the Product image shows the
+  // packaging silhouette with the units drawn inside it (small-product packing).
+  const _PACKAGING_LABEL = {
+    'poly-bag':'Poly Bag','vinyl-bag':'Vinyl Bag','brown-box':'Brown Box',
+    'gift-box':'Gift Box','retail-box':'Retail Box','blister-pack':'Blister Pack',
+    'clamshell':'Clamshell','shrink-wrap':'Shrink Wrap','hang-tag':'Hang Tag',
+    'bulk':'Bulk / No Packaging','other':'Other'
+  };
+  function _packagingCategory(t) {
+    t = String(t || '').toLowerCase();
+    if (t === 'poly-bag' || t === 'vinyl-bag' || t === 'shrink-wrap') return 'bag';
+    if (t === 'brown-box' || t === 'gift-box' || t === 'retail-box') return 'box';
+    if (t === 'blister-pack') return 'blister';
+    if (t === 'clamshell') return 'clamshell';
+    if (t === 'hang-tag') return 'tag';
+    if (t === 'bulk') return 'bulk';
+    return 'generic';
+  }
+  // Grid of up to `cap` little unit glyphs filling an inner rect — representative
+  // of how many products sit in the pack (true count is on the label).
+  function _packagingUnitsSvg(x, y, w, h, n, accent, cap) {
+    cap = cap || 30;
+    const shown = Math.max(1, Math.min(n, cap));
+    const aspect = w / h;
+    let cols = Math.max(1, Math.ceil(Math.sqrt(shown * aspect)));
+    let rows = Math.ceil(shown / cols);
+    while (cols * rows - cols >= shown) rows--;        // trim empty trailing rows
+    const cellW = w / cols, cellH = h / rows;
+    const sz = Math.max(3, Math.min(cellW, cellH) * 0.64);
+    let out = '';
+    let drawn = 0;
+    for (let r = 0; r < rows && drawn < shown; r++) {
+      const inRow = Math.min(cols, shown - drawn);
+      const rowW = inRow * cellW;
+      const offX = x + (w - rowW) / 2;                 // centre a short last row
+      for (let c = 0; c < inRow; c++) {
+        const cx = offX + c * cellW + cellW / 2;
+        const cy = y + r * cellH + cellH / 2;
+        out += `<rect x="${(cx - sz / 2).toFixed(1)}" y="${(cy - sz / 2).toFixed(1)}" width="${sz.toFixed(1)}" height="${sz.toFixed(1)}" rx="${(sz * 0.28).toFixed(1)}" fill="${accent}" fill-opacity="0.85"/>`;
+        drawn++;
+      }
+    }
+    return out;
+  }
+  function _renderPackagingViz(svg, type, n, accent) {
+    const cat = _packagingCategory(type);
+    const label = _PACKAGING_LABEL[type] || 'Packaging';
+    const S = '#b9c0d6';   // container stroke
+    let shell = '', inner = { x: 60, y: 40, w: 120, h: 92 };
+    if (cat === 'bag') {
+      shell = `<rect x="66" y="14" width="108" height="15" rx="4" fill="#eef1f8" stroke="${S}" stroke-width="1.5"/>`
+            + `<path d="M70 29 h100 v100 a13 13 0 0 1 -13 13 h-74 a13 13 0 0 1 -13 -13 z" fill="#fff" stroke="${S}" stroke-width="2"/>`;
+      inner = { x: 80, y: 42, w: 80, h: 86 };
+    } else if (cat === 'box' || cat === 'generic') {
+      shell = `<path d="M58 46 l18 -14 h124 l-18 14 z" fill="#f3f5fb" stroke="${S}" stroke-width="2"/>`
+            + `<rect x="58" y="46" width="124" height="92" rx="3" fill="#fff" stroke="${S}" stroke-width="2"/>`;
+      inner = { x: 68, y: 56, w: 104, h: 72 };
+    } else if (cat === 'blister') {
+      shell = `<rect x="54" y="22" width="132" height="124" rx="7" fill="#fff" stroke="${S}" stroke-width="2"/>`
+            + `<circle cx="120" cy="33" r="4.5" fill="none" stroke="${S}" stroke-width="1.5"/>`
+            + `<rect x="74" y="44" width="92" height="90" rx="14" fill="${accent}" fill-opacity="0.07" stroke="${accent}" stroke-width="1.5"/>`;
+      inner = { x: 82, y: 52, w: 76, h: 74 };
+    } else if (cat === 'clamshell') {
+      shell = `<rect x="54" y="30" width="132" height="110" rx="16" fill="#fff" stroke="${S}" stroke-width="2"/>`
+            + `<line x1="120" y1="32" x2="120" y2="138" stroke="${S}" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+      inner = { x: 64, y: 42, w: 112, h: 86 };
+    } else if (cat === 'tag') {
+      shell = `<path d="M96 28 h60 a8 8 0 0 1 8 8 v88 a8 8 0 0 1 -8 8 h-60 l-20 -52 z" fill="#fff" stroke="${S}" stroke-width="2"/>`
+            + `<circle cx="90" cy="54" r="5" fill="none" stroke="${S}" stroke-width="1.5"/>`;
+      inner = { x: 100, y: 46, w: 58, h: 70 };
+    } else { // bulk — no container, loose pile inside a dashed boundary
+      shell = `<rect x="48" y="28" width="144" height="112" rx="10" fill="none" stroke="${S}" stroke-width="1.5" stroke-dasharray="5 5"/>`;
+      inner = { x: 58, y: 36, w: 124, h: 96 };
+    }
+    const units = _packagingUnitsSvg(inner.x, inner.y, inner.w, inner.h, n, accent, 30);
+    const caption = `${label} · ${Number(n).toLocaleString('en-US')} per pack`;
+    svg.innerHTML = shell + units
+      + `<text x="120" y="170" text-anchor="middle" fill="#6b7494" font-family="inherit" font-size="11" font-weight="600">${caption}</text>`;
+  }
+
   function renderBoxViz(target) {
     if (target === 'inner' || target === 'product') { try { renderInnerOrientTiles(); } catch (_) {} }
     if (target === 'outer' || target === 'inner') { try { renderOuterOrientTiles(); } catch (_) {} }
@@ -17136,6 +17227,16 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     if (!cfg) return;
     const svg = document.getElementById(cfg.svg);
     if (!svg) return;
+    // Packaging preview takes over the Product image when a Packaging Type +
+    // Units-per-pack are set — show the packaging with its units inside instead
+    // of the plain iso dimension box. Any issue falls through to the box.
+    if (target === 'product') {
+      const _pkg = (document.getElementById('dim-packaging')?.value || '').trim();
+      const _upp = parseInt(document.getElementById('dim-units-per-pack')?.value) || 0;
+      if (_pkg && _upp >= 1) {
+        try { _renderPackagingViz(svg, _pkg, _upp, cfg.accent); return; } catch (_) { /* fall through */ }
+      }
+    }
     // Treat blank, zero, and NaN as "no dimensions". Trim handles
     // whitespace-only inputs that would otherwise parseFloat to NaN.
     const rawL = (document.getElementById(cfg.l)?.value || '').trim();
@@ -17641,9 +17742,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       innerDims = { L: innerL, W: innerW, H: innerH, nx: r, ny: s, nz: h };
       setCartonDimFields('carton-inner', innerL, innerW, innerH);
       // Auto-fill the Qty field from Row × Side × Height
+      // Qty is MANUAL now — the arrangement sizes the box (L/W/H) but never
+      // overwrites the operator's typed Units-per-Inner. innerQty here is only
+      // the arrangement's implied count, used for the hint + weight seeding.
       innerQty = r * s * h;
-      const qtyEl = document.getElementById('carton-inner-count');
-      if (qtyEl && qtyEl !== document.activeElement) qtyEl.value = innerQty;
       setHint('inner-arrange-hint', r, s, h, innerQty === 1 ? 'unit' : 'units');
       if (!isNaN(productWeightKg) && productWeightKg > 0) {
         document.getElementById('carton-inner-weight').value = (productWeightKg * innerQty).toFixed(2);
@@ -17693,10 +17795,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       // its own wall thickness to the total.
       // Outer is a FIXED container now (user-entered dims) — the arrangement
       // no longer resizes it, it just packs inners into the given box.
-      // Auto-fill the Qty (Inner Cartons per Outer) field from arrangement
+      // Qty is MANUAL now — the arrangement sizes the outer box but never
+      // overwrites the operator's typed Inner-Cartons-per-Outer. This value is
+      // only the arrangement's implied count, used for the hint + weight seeding.
       resolvedOuterCount = r * s * h;
-      const qtyEl = document.getElementById('carton-outer-count');
-      if (qtyEl) qtyEl.value = resolvedOuterCount;   // read-only — always mirror the arrangement
       setHint('outer-arrange-hint', r, s, h, resolvedOuterCount === 1 ? 'inner' : 'inners');
       const _owEl = document.getElementById('carton-outer-weight');
       if (!isNaN(productWeightKg) && productWeightKg > 0 && _owEl && (_owEl.value || '').trim() === '') {
@@ -17734,15 +17836,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
 
     // Auto-fill "Qty (Units per Outer Carton)" = inner units × inner cartons
     // per outer. Skipped when the user is actively typing in this field
-    // (onOuterUnitsInput handles the back-solve direction in that case).
-    const unitsPerOuterEl = document.getElementById('carton-outer-units');
-    if (unitsPerOuterEl && (unitsPerOuterEl.value || '').trim() === '') {   // MANUAL now — only seed when blank
-      const u = (innerQty >= 1 && resolvedOuterCount >= 1) ? innerQty * resolvedOuterCount : 0;
-      if (u > 0) unitsPerOuterEl.value = u;
-    }
+    // Qty (Units in Outer) is MANUAL — no longer seeded from the arrangement.
 
     renderPalletViz();
     updateOuterWeightHint();
+    try { updateTotalUnitsHint(); } catch (_) {}
     // Keep the inner/outer box previews + orientation-fit tiles in step with
     // the arrangement (they read the row/side/stack + carton dims).
     try { renderBoxViz('inner'); } catch (_) {}
@@ -18249,6 +18347,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     if (document.getElementById('pallet-manual')?.checked) return 'manual';
     return 'carton';
   }
+  // Units per primary pack (products in one bag / box / blister). Blank, 0 or
+  // NaN → 1 so existing workbooks (which never had this field) are unaffected.
+  // In carton mode the carton counts then describe PACKS, and each pack holds
+  // this many products — so products-per-outer = unitsPerPack × inner × outer.
+  function _msUnitsPerPack() {
+    const v = parseInt(document.getElementById('dim-units-per-pack')?.value);
+    return (!isNaN(v) && v > 0) ? v : 1;
+  }
   function _msProductsPerShipItem() {
     const mode = _msShipMode();
     if (mode === 'case') {
@@ -18258,8 +18364,27 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     if (mode === 'manual') return 1;
     const inner = parseInt(document.getElementById('carton-inner-count')?.value) || 0;
     const outer = parseInt(document.getElementById('carton-outer-count')?.value) || 0;
-    const ppo = (inner > 0 && outer > 0) ? inner * outer : 0;
+    const ppo = (inner > 0 && outer > 0) ? inner * outer * _msUnitsPerPack() : 0;
     return ppo > 0 ? ppo : 0;  // 0 here means "carton mode but not configured yet"
+  }
+  // Read-only rollup under the Units-per-pack field, so the operator sees how
+  // the pack size multiplies through the carton counts. Hidden unless pack > 1.
+  function updateTotalUnitsHint() {
+    const el = document.getElementById('dim-total-units-hint');
+    if (!el) return;
+    const upp = parseInt(document.getElementById('dim-units-per-pack')?.value);
+    if (!upp || upp <= 1) { el.style.display = 'none'; el.textContent = ''; return; }
+    const inner = parseInt(document.getElementById('carton-inner-count')?.value) || 0;
+    const outer = parseInt(document.getElementById('carton-outer-count')?.value) || 0;
+    const fmt = n => Number(n).toLocaleString('en-US');
+    let msg = `Each pack holds <strong>${fmt(upp)}</strong> products.`;
+    if (inner > 0 && outer > 0) {
+      msg += ` Products / outer carton = ${fmt(upp)} × ${fmt(inner)} packs × ${fmt(outer)} = <strong>${fmt(upp * inner * outer)}</strong>.`;
+    } else if (inner > 0) {
+      msg += ` Products / inner carton = ${fmt(upp)} × ${fmt(inner)} packs = <strong>${fmt(upp * inner)}</strong>.`;
+    }
+    el.innerHTML = msg;
+    el.style.display = '';
   }
   function _msEffectiveTotalUnits() {
     // Total Units to Ship is ALWAYS the live RFQ Grand Total qty — and that
@@ -20283,7 +20408,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     // here).
     const productsPerOuter = caseOn
       ? _msIntFromInput(document.getElementById('case-only-products-per'))
-      : ((innerQtyVal > 0 && outerQtyVal > 0) ? innerQtyVal * outerQtyVal : 0);
+      : ((innerQtyVal > 0 && outerQtyVal > 0) ? innerQtyVal * outerQtyVal * _msUnitsPerPack() : 0);
     // In manual mode, items-on-pallet = products. In case-only or
     // carton mode, items-on-pallet = cases / outer cartons, derived
     // from units / products-per-ship-unit. Use the PALLETIZED count so
@@ -37585,7 +37710,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     product: {
       label: 'Product Dimensions',
       inputs: ['dim-cm-l','dim-in-l','dim-cm-w','dim-in-w','dim-cm-h','dim-in-h',
-               'dim-weight-kg','dim-weight-lbs','dim-weight-oz','dim-packaging']
+               'dim-weight-kg','dim-weight-lbs','dim-weight-oz','dim-packaging','dim-units-per-pack']
     },
     inner: {
       label: 'Inner Carton',
@@ -40547,7 +40672,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // Workbook tab — dims + categories
       'dim-in-l','dim-in-w','dim-in-h','dim-cm-l','dim-cm-w','dim-cm-h',
       'dim-mm-l','dim-mm-w','dim-mm-h',
-      'dim-weight-kg','dim-weight-lbs','dim-weight-oz','dim-packaging',
+      'dim-weight-kg','dim-weight-lbs','dim-weight-oz','dim-packaging','dim-units-per-pack',
       'product-category','product-category-2','product-material-manual','materials','pantone-text','cmyk','color-notes',
       // Carton — inner
       'carton-inner-l-in','carton-inner-l-cm','carton-inner-w-in','carton-inner-w-cm','carton-inner-h-in','carton-inner-h-cm',
@@ -40999,6 +41124,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       _s('dim-weight-kg',  data.dimWeightKg);
       _s('dim-weight-lbs', data.dimWeightLbs);
       _s('dim-packaging',  data.dimPackaging);
+      _s('dim-units-per-pack', data.dimUnitsPerPack);
       if (data.dimWeightKg) convertWeight('dim-weight-kg','dim-weight-lbs','kg');
       _s('carton-inner-l-in', data.cartonInnerLIn); _s('carton-inner-l-cm', data.cartonInnerLCm);
       _s('carton-inner-w-in', data.cartonInnerWIn); _s('carton-inner-w-cm', data.cartonInnerWCm);
@@ -41187,6 +41313,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       renderBoxViz('inner');
       renderBoxViz('outer');
     }
+    if (typeof updateTotalUnitsHint === 'function') { try { updateTotalUnitsHint(); } catch (_) {} }
 
     // Trigger filled state on all inputs
     document.querySelectorAll('#view-workbook input, #view-workbook textarea').forEach(el => updateFilled(el));
@@ -44780,6 +44907,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       dimWeightKg:       _v('dim-weight-kg'),
       dimWeightLbs:      _v('dim-weight-lbs'),
       dimPackaging:      _v('dim-packaging'),
+      dimUnitsPerPack:   _v('dim-units-per-pack'),
       cartonInnerLIn:   _v('carton-inner-l-in'),
       cartonInnerLCm:   _v('carton-inner-l-cm'),
       cartonInnerWIn:   _v('carton-inner-w-in'),
@@ -54960,6 +55088,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       ['dimWeightKg',             'dim-weight-kg'],
       ['dimWeightLbs',            'dim-weight-lbs'],
       ['dimPackaging',            'dim-packaging'],
+      ['dimUnitsPerPack',         'dim-units-per-pack'],
       // Inner carton
       ['cartonInnerLIn',     'carton-inner-l-in'],
       ['cartonInnerLCm',     'carton-inner-l-cm'],
