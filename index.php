@@ -45978,7 +45978,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
 
       return `
       <div style="display:flex; align-items:center; gap:16px; padding:14px 16px; border-top:1px solid var(--border); flex-wrap:wrap;">
-        <div style="flex:0 0 auto; min-width:160px;">
+        <div style="flex:0 0 240px; width:240px; max-width:100%;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-weight:700; font-size:14px; color:var(--text);">${esc(_title)}</span>
             ${mode === 'paid' ? '' : agePill(p.committed_at)}
