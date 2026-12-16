@@ -13539,14 +13539,21 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <span class="section-title">Client Payment Tracking</span>
         <!-- Deposit % drives the deposit-due split; it lives in this header
              now since it's a payment-tracking input, not an order identifier. -->
-        <div style="display:flex; align-items:center; gap:6px; margin-left:auto;">
-          <label style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted);">Deposit %</label>
-          <input type="number" id="order-detail-deposit-pct" min="0" max="100" step="1"
-            style="height:32px; padding:0 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; font-family:inherit; outline:none; width:70px;"
-            oninput="onOrderDepositPctChange()" />
+        <div style="display:flex; align-items:center; gap:10px; margin-left:auto;">
+          <div style="display:flex; align-items:center; gap:6px;" id="order-deposit-pct-wrap">
+            <label style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted);">Deposit %</label>
+            <input type="number" id="order-detail-deposit-pct" min="0" max="100" step="1"
+              style="height:32px; padding:0 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; font-family:inherit; outline:none; width:70px;"
+              oninput="onOrderDepositPctChange()" />
+          </div>
+          <!-- Custom split — define multiple payment milestones (e.g. 25 / 25 /
+               50 on receipt) instead of the simple deposit + balance split. -->
+          <button type="button" id="order-split-btn" onclick="toggleOrderScheduleEditor()"
+            style="height:32px; padding:0 12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:12px; font-weight:600; font-family:inherit; cursor:pointer; white-space:nowrap;">Custom split</button>
         </div>
       </div>
       <div class="section-body">
+        <div id="order-schedule-editor" style="display:none;"></div>
         <div id="order-deposit-rows"></div>
       </div>
     </div>
@@ -64038,7 +64045,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Build one section ("Deposit" or "Balance") with its target
     // amount, list of partial-payment rows, progress, and either an
     // Add Payment button or the inline new-payment form.
-    const sectionHtml = (type, label, target) => {
+    const sectionHtml = (type, label, target, isFirst) => {
       const sectionPayments = payments
         .map((p, idx) => ({ p, idx }))
         .filter(({ p }) => p && p.type === type);
@@ -64098,7 +64105,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // production. Clicking opens an invoice preview with a link that takes
       // Karen straight to this order to move it. Shown disabled before the
       // deposit lands so the operator can see it's coming.
-      const karenBtn = (type === 'deposit') ? (fullyPaid
+      const karenBtn = isFirst ? (fullyPaid
         ? `<button type="button" onclick="openReadyForKaren(${_currentOrderId})"
              title="Preview the invoice and hand Karen the link to move this order into production"
              style="margin-left:8px; font-size:11px; font-weight:700; padding:5px 12px; border-radius:6px; border:1px solid #16a34a; background:#16a34a; color:#fff; cursor:pointer; font-family:inherit; white-space:nowrap;">Ready for Karen</button>`
@@ -64125,9 +64132,38 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>`;
     };
 
-    container.innerHTML =
-      sectionHtml('deposit', `${pct}% Deposit`, depositAmt) +
-      sectionHtml('balance', `${100 - pct}% Balance`, balanceAmt);
+    // Active schedule: a custom split (o.paymentSchedule) if set, else the
+    // legacy 2-way Deposit + Balance derived from depositPct.
+    const schedule = _orderEffectiveSchedule(o);
+    const _hasCustom = Array.isArray(o.paymentSchedule) && o.paymentSchedule.length > 0;
+    container.innerHTML = schedule.map((ms, i) =>
+      sectionHtml(ms.id, `${ms.pct}% ${ms.name}`, Math.round(baseUsd * (ms.pct / 100) * 100) / 100, i === 0)
+    ).join('');
+
+    // When a custom split is active, the single Deposit % input no longer drives
+    // the math — dim it and flip the button label to show the editor is in use.
+    const _pctWrap = document.getElementById('order-deposit-pct-wrap');
+    if (_pctWrap) { _pctWrap.style.opacity = _hasCustom ? '0.4' : ''; _pctWrap.style.pointerEvents = _hasCustom ? 'none' : ''; }
+    const _splitBtn = document.getElementById('order-split-btn');
+    if (_splitBtn) _splitBtn.textContent = _hasCustom ? `Split · ${schedule.length} payments` : 'Custom split';
+  }
+
+  // Effective payment schedule for an order: the custom milestones if defined,
+  // otherwise the legacy Deposit + Balance pair from depositPct. Each entry is
+  // { id, name, pct }. id doubles as the payment bucket key (payments[].type).
+  function _orderEffectiveSchedule(o) {
+    if (o && Array.isArray(o.paymentSchedule) && o.paymentSchedule.length) {
+      return o.paymentSchedule.map((m, i) => ({
+        id: m.id || ('m' + i),
+        name: m.name || m.label || `Payment ${i + 1}`,
+        pct: parseFloat(m.pct) || 0
+      }));
+    }
+    const pct = (o && o.depositPct != null) ? o.depositPct : 50;
+    return [
+      { id: 'deposit', name: 'Deposit', pct },
+      { id: 'balance', name: 'Balance', pct: 100 - pct }
+    ];
   }
 
   // ── Add Workbook to Order modal ──────────────────────────────────────
@@ -64498,6 +64534,130 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const val = parseInt(document.getElementById('order-detail-deposit-pct').value) || 50;
     o.depositPct = Math.min(100, Math.max(0, val));
     saveOrders();
+    renderOrderDepositTracking();
+  }
+
+  // ── Custom payment split editor ──────────────────────────────────────
+  // Lets the operator define N payment milestones (e.g. 25 / 25 / 50 on
+  // receipt) instead of the simple Deposit + Balance split. Stored on the
+  // order as o.paymentSchedule = [{ id, name, pct }]; payments reference a
+  // milestone by its id (payments[].type), same mechanism as deposit/balance.
+  let _scheduleDraft = null; // working copy while the editor is open
+
+  function toggleOrderScheduleEditor() {
+    const ed = document.getElementById('order-schedule-editor');
+    if (!ed) return;
+    const open = ed.style.display !== 'none' && ed.style.display !== '';
+    if (open) { ed.style.display = 'none'; _scheduleDraft = null; return; }
+    const o = orderData[_currentOrderId];
+    if (!o) return;
+    // Seed the draft from the current effective schedule so editing a legacy
+    // order starts from its real Deposit / Balance split.
+    _scheduleDraft = _orderEffectiveSchedule(o).map(m => ({ id: m.id, name: m.name, pct: m.pct }));
+    ed.style.display = '';
+    renderOrderScheduleEditor();
+  }
+
+  function renderOrderScheduleEditor() {
+    const ed = document.getElementById('order-schedule-editor');
+    if (!ed || !_scheduleDraft) return;
+    const total = _scheduleDraft.reduce((s, m) => s + (parseFloat(m.pct) || 0), 0);
+    const ok = Math.abs(total - 100) < 0.01;
+    const rows = _scheduleDraft.map((m, i) => `
+      <div style="display:grid; grid-template-columns:1fr 92px auto; gap:8px; align-items:center; margin-bottom:6px;">
+        <input type="text" value="${String(m.name || '').replace(/"/g, '&quot;')}" placeholder="e.g. Deposit, On receipt"
+          oninput="onScheduleField(${i},'name',this.value)"
+          style="height:32px; padding:0 10px; border:1px solid var(--border); border-radius:4px; background:var(--surface); color:var(--text); font-size:13px; font-family:inherit; box-sizing:border-box;" />
+        <div style="display:flex; align-items:center; gap:4px;">
+          <input type="number" min="0" max="100" step="1" value="${m.pct}"
+            oninput="onScheduleField(${i},'pct',this.value)"
+            style="height:32px; width:62px; padding:0 8px; border:1px solid var(--border); border-radius:4px; background:var(--surface); color:var(--text); font-size:13px; font-family:inherit; box-sizing:border-box; text-align:right;" />
+          <span style="font-size:13px; color:var(--text-muted);">%</span>
+        </div>
+        <button type="button" onclick="removeScheduleMilestone(${i})" ${_scheduleDraft.length <= 1 ? 'disabled' : ''} title="Remove"
+          style="background:none; border:none; color:var(--text-muted); cursor:${_scheduleDraft.length <= 1 ? 'not-allowed' : 'pointer'}; font-size:16px; line-height:1; padding:2px 6px; font-family:inherit; ${_scheduleDraft.length <= 1 ? 'opacity:0.3;' : ''}">×</button>
+      </div>`).join('');
+    ed.innerHTML = `
+      <div style="padding:12px; border:1px dashed var(--accent); border-radius:8px; background:rgba(107,147,255,0.05); margin-bottom:14px;">
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+          <span style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted);">Payment split</span>
+          <span style="font-size:11px; color:var(--text-muted);">% of the client order total — must add to 100%</span>
+        </div>
+        ${rows}
+        <button type="button" onclick="addScheduleMilestone()"
+          style="font-size:11px; padding:4px 10px; border:1px dashed var(--border); background:transparent; color:var(--text-muted); border-radius:4px; cursor:pointer; font-family:inherit; margin-top:2px;">+ Add payment</button>
+        <div style="display:flex; align-items:center; gap:10px; margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+          <span id="sched-total" style="font-size:12px; font-weight:700; color:${ok ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)'};">Total ${total}%</span>
+          <span id="sched-warn" style="font-size:11px; color:var(--danger, #dc2626); ${ok ? 'display:none;' : ''}">must equal 100%</span>
+          <div style="margin-left:auto; display:flex; gap:6px;">
+            <button type="button" onclick="resetOrderSchedule()"
+              style="font-size:12px; padding:5px 12px; border:1px solid var(--border); background:transparent; color:var(--text-muted); border-radius:4px; cursor:pointer; font-family:inherit;">Use deposit / balance</button>
+            <button type="button" id="sched-save" onclick="saveOrderSchedule()" ${ok ? '' : 'disabled'}
+              style="font-size:12px; padding:5px 12px; border:1px solid var(--accent); background:${ok ? 'var(--accent)' : 'var(--surface2)'}; color:${ok ? '#fff' : 'var(--text-muted)'}; border-radius:4px; cursor:${ok ? 'pointer' : 'not-allowed'}; font-family:inherit; font-weight:600;">Save split</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // Live-update only the total + Save button so typing never loses focus.
+  function _updateScheduleTotal() {
+    if (!_scheduleDraft) return;
+    const total = _scheduleDraft.reduce((s, m) => s + (parseFloat(m.pct) || 0), 0);
+    const ok = Math.abs(total - 100) < 0.01;
+    const el = document.getElementById('sched-total');
+    if (el) { el.textContent = `Total ${total}%`; el.style.color = ok ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)'; }
+    const warn = document.getElementById('sched-warn'); if (warn) warn.style.display = ok ? 'none' : '';
+    const btn = document.getElementById('sched-save');
+    if (btn) {
+      btn.disabled = !ok;
+      btn.style.cursor = ok ? 'pointer' : 'not-allowed';
+      btn.style.background = ok ? 'var(--accent)' : 'var(--surface2)';
+      btn.style.color = ok ? '#fff' : 'var(--text-muted)';
+    }
+  }
+
+  function onScheduleField(i, field, val) {
+    if (!_scheduleDraft || !_scheduleDraft[i]) return;
+    _scheduleDraft[i][field] = (field === 'pct') ? (parseFloat(val) || 0) : val;
+    if (field === 'pct') _updateScheduleTotal();
+  }
+
+  function addScheduleMilestone() {
+    if (!_scheduleDraft) return;
+    _scheduleDraft.push({ id: 'm' + Date.now().toString(36) + _scheduleDraft.length, name: '', pct: 0 });
+    renderOrderScheduleEditor();
+  }
+
+  function removeScheduleMilestone(i) {
+    if (!_scheduleDraft || _scheduleDraft.length <= 1) return;
+    _scheduleDraft.splice(i, 1);
+    renderOrderScheduleEditor();
+  }
+
+  function saveOrderSchedule() {
+    const o = orderData[_currentOrderId];
+    if (!o || !_scheduleDraft) return;
+    const total = _scheduleDraft.reduce((s, m) => s + (parseFloat(m.pct) || 0), 0);
+    if (Math.abs(total - 100) >= 0.01) { showToast('Payment split must add up to 100%.', 'error'); return; }
+    o.paymentSchedule = _scheduleDraft.map((m, i) => ({
+      id: m.id || ('m' + i),
+      name: (m.name || '').trim() || `Payment ${i + 1}`,
+      pct: parseFloat(m.pct) || 0
+    }));
+    saveOrders();
+    _scheduleDraft = null;
+    const ed = document.getElementById('order-schedule-editor'); if (ed) ed.style.display = 'none';
+    renderOrderDepositTracking();
+    showToast('Payment split saved.', 'success');
+  }
+
+  function resetOrderSchedule() {
+    const o = orderData[_currentOrderId];
+    if (!o) return;
+    delete o.paymentSchedule;
+    saveOrders();
+    _scheduleDraft = null;
+    const ed = document.getElementById('order-schedule-editor'); if (ed) ed.style.display = 'none';
     renderOrderDepositTracking();
   }
 
