@@ -10449,7 +10449,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       </div>
       <div style="display:flex; gap:32px; align-items:flex-start; flex-wrap:wrap;">
         <div id="pallet-viz-col" style="flex:0 1 540px; min-width:300px; max-width:540px; display:flex; flex-direction:column; gap:14px;">
+          <!-- Two stacked views: the ACTUAL load on the pallet for this order
+               (partial stack) above, and what a FULL pallet could hold below —
+               so the operator can show a client what's on it now vs. capacity. -->
+          <div id="pallet-cap-actual" style="display:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:-6px;">On this pallet now</div>
           <canvas id="pallet-canvas" width="540" height="420" style="width:100%; height:auto; border-radius:8px; background:var(--surface2); display:block;"></canvas>
+          <div id="pallet-actual-note" style="display:none; font-size:12px; color:var(--text-muted); margin-top:-6px;"></div>
+          <div id="pallet-cap-full" style="display:none; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:-6px;">Full pallet — capacity</div>
+          <canvas id="pallet-canvas-full" width="540" height="420" style="display:none; width:100%; height:auto; border-radius:8px; background:var(--surface2);"></canvas>
+          <div id="pallet-fill-callout" style="display:none; font-size:12px; line-height:1.5; color:var(--text); padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface2);"></div>
           <!-- Pallet Fit Suggestion — surfaces a better outer-carton (or
                product, in manual mode) footprint that improves utilisation
                on the 40 × 48 in pallet. Hidden until the engine finds a
@@ -20017,6 +20025,157 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   // "Could not load this workbook" path. Log + swallow so the rest of
   // the workbook stays loadable even if a future edit introduces a
   // TDZ / null-ref in this huge function.
+  // Clear the second ("full pallet") view + its captions/notes — used in the
+  // single-view paths (loose load, no qty) and the empty/too-large states.
+  function _hidePalletSecondView() {
+    const fc = document.getElementById('pallet-canvas-full');
+    if (fc) { const fx = fc.getContext('2d'); if (fx) fx.clearRect(0, 0, fc.width, fc.height); fc.style.display = 'none'; }
+    ['pallet-cap-actual', 'pallet-cap-full', 'pallet-actual-note', 'pallet-fill-callout'].forEach(id => {
+      const el = document.getElementById(id); if (el) { el.style.display = 'none'; }
+    });
+  }
+
+  // Draw one pallet scene (deck + boxes + L/W/H labels + badge) onto a canvas.
+  // geom carries the shared geometry/scale; view = { layersToDraw, topLayerCap }.
+  // topLayerCap limits boxes on the TOP layer so a partial (actual) load renders
+  // a partially-filled top layer. The scale (s/ox/oy) is shared across views so
+  // the actual stack reads visibly shorter than the full one.
+  function _drawPalletScene(ctx, CW, CH, geom, view) {
+    const { layout, _fitExtra, padCm, bH, palletDeckCm, stackPitchH, drawL, drawW, offsetX, offsetZ, s, ox, oy } = geom;
+    const layersToDraw = Math.max(1, view.layersToDraw || 1);
+    const topCap = (view.topLayerCap != null) ? view.topLayerCap : Infinity;
+    ctx.clearRect(0, 0, CW, CH);
+
+    // Pallet deck — pallet-load mode only.
+    if (palletDeckCm > 0) {
+      drawIsoBox(ctx, 0, 0, 0, PALLET_L, palletDeckCm, PALLET_W, s, ox, oy, '#a8a8a8');
+    }
+    // Overhang outline — dashed 44×52 effective footprint.
+    if (_palletOverhangOn()) {
+      const _eL = _effPalletL(), _eW = _effPalletW();
+      const _x0 = (PALLET_L - _eL) / 2, _x1 = _x0 + _eL;
+      const _z0 = (PALLET_W - _eW) / 2, _z1 = _z0 + _eW;
+      const _cA = isoProj(_x0, palletDeckCm, _z0, s, ox, oy);
+      const _cB = isoProj(_x1, palletDeckCm, _z0, s, ox, oy);
+      const _cC = isoProj(_x1, palletDeckCm, _z1, s, ox, oy);
+      const _cD = isoProj(_x0, palletDeckCm, _z1, s, ox, oy);
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = 'rgba(232,117,26,0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(_cA.x, _cA.y); ctx.lineTo(_cB.x, _cB.y); ctx.lineTo(_cC.x, _cC.y); ctx.lineTo(_cD.x, _cD.y); ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Boxes back-to-front; cap the TOP layer to topCap for a partial load.
+    for (let layer = 0; layer < layersToDraw; layer++) {
+      const isTop = layer === layersToDraw - 1;
+      let topDrawn = 0;
+      for (let diag = 0; diag <= layout.cols + layout.rows - 2; diag++) {
+        for (let col = Math.max(0, diag - layout.rows + 1); col <= Math.min(diag, layout.cols - 1); col++) {
+          const row = diag - col;
+          if (isTop && topDrawn >= topCap) continue;
+          drawIsoBox(ctx,
+            offsetX + col * layout.bL, palletDeckCm + layer * stackPitchH, offsetZ + row * layout.bW,
+            drawL, bH, drawW, s, ox, oy, '#E8751A');
+          if (isTop) topDrawn++;
+        }
+      }
+      if (_fitExtra.count > 0) {
+        const exDrawL = _fitExtra.rL - padCm, exDrawW = _fitExtra.rW - padCm;
+        for (let c = 0; c < _fitExtra.cols; c++) {
+          for (let r = 0; r < _fitExtra.rows; r++) {
+            if (isTop && topDrawn >= topCap) break;
+            drawIsoBox(ctx,
+              offsetX + _fitExtra.startL + c * _fitExtra.rL, palletDeckCm + layer * stackPitchH, offsetZ + _fitExtra.startW + r * _fitExtra.rW,
+              exDrawL, bH, exDrawW, s, ox, oy, '#f59e0b');
+            if (isTop) topDrawn++;
+          }
+        }
+      }
+    }
+
+    // Dimension labels (L / W / H) — H reflects THIS view's drawn stack height.
+    const totalH_cm = palletDeckCm + layersToDraw * stackPitchH;
+    const v3 = {
+      bbl: isoProj(0,        0,         0,        s, ox, oy),
+      bbr: isoProj(PALLET_L, 0,         0,        s, ox, oy),
+      bfl: isoProj(0,        0,         PALLET_W, s, ox, oy),
+      bfr: isoProj(PALLET_L, 0,         PALLET_W, s, ox, oy),
+      tbl: isoProj(0,        totalH_cm, 0,        s, ox, oy),
+      tbr: isoProj(PALLET_L, totalH_cm, 0,        s, ox, oy),
+      tfl: isoProj(0,        totalH_cm, PALLET_W, s, ox, oy),
+      tfr: isoProj(PALLET_L, totalH_cm, PALLET_W, s, ox, oy)
+    };
+    const allPts = Object.values(v3);
+    const cxBox = allPts.reduce((sum, p) => sum + p.x, 0) / allPts.length;
+    const cyBox = allPts.reduce((sum, p) => sum + p.y, 0) / allPts.length;
+    const sxMin = Math.min(...allPts.map(p => p.x));
+    const outwardPerp = (a, b) => {
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      const px = -dy / len, py = dx / len;
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+      const dot = px * (midX - cxBox) + py * (midY - cyBox);
+      return dot >= 0 ? { x: px, y: py } : { x: -px, y: -py };
+    };
+    const TICK = 4;
+    const dimColor = '#6b7280';
+    ctx.fillStyle = dimColor;
+    ctx.strokeStyle = dimColor;
+    ctx.lineWidth = 1;
+    const drawDim = (a, b, labelPos, txt, anchor = 'center') => {
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      const tpx = -dy / len * TICK, tpy = dx / len * TICK;
+      ctx.beginPath();
+      ctx.moveTo(a.x - tpx, a.y - tpy); ctx.lineTo(a.x + tpx, a.y + tpy);
+      ctx.moveTo(b.x - tpx, b.y - tpy); ctx.lineTo(b.x + tpx, b.y + tpy);
+      ctx.stroke();
+      ctx.textAlign = anchor;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, labelPos.x, labelPos.y);
+    };
+    ctx.lineWidth = 1.4;
+    ctx.font = `700 16px -apple-system, BlinkMacSystemFont, sans-serif`;
+    const inSize = (cm) => `${(cm / 2.54).toFixed(0)}"`;
+    const cmSize = (cm) => `${cm.toFixed(1)} cm`;
+    {
+      const lOff = 16, lLabelGap = 42;
+      const a0 = v3.bfl, b0 = v3.bfr;
+      const p = outwardPerp(a0, b0);
+      const a = { x: a0.x + p.x * lOff, y: a0.y + p.y * lOff };
+      const b = { x: b0.x + p.x * lOff, y: b0.y + p.y * lOff };
+      const mid = { x: (a.x + b.x) / 2 + p.x * lLabelGap, y: (a.y + b.y) / 2 + p.y * lLabelGap };
+      drawDim(a, b, mid, `L ${inSize(PALLET_L)} (${cmSize(PALLET_L)})`);
+    }
+    {
+      const wOff = 16, wLabelGap = 42;
+      const a0 = v3.bfr, b0 = v3.bbr;
+      const p = outwardPerp(a0, b0);
+      const a = { x: a0.x + p.x * wOff, y: a0.y + p.y * wOff };
+      const b = { x: b0.x + p.x * wOff, y: b0.y + p.y * wOff };
+      const mid = { x: (a.x + b.x) / 2 + p.x * wLabelGap, y: (a.y + b.y) / 2 + p.y * wLabelGap };
+      drawDim(a, b, mid, `W ${inSize(PALLET_W)} (${cmSize(PALLET_W)})`);
+    }
+    {
+      const hX = sxMin - 26;
+      const a = { x: hX, y: v3.tfl.y };
+      const b = { x: hX, y: v3.bfl.y };
+      drawDim(a, b, { x: hX - 12, y: (a.y + b.y) / 2 }, `H ${inSize(totalH_cm)} (${cmSize(totalH_cm)})`, 'right');
+    }
+    ctx.fillStyle = '#6b7280';
+    ctx.font = `700 12px -apple-system, sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText('40 × 48 in pallet', CW - 12, 10);
+  }
+
   function renderPalletViz() {
     try { _renderPalletVizInner(); }
     catch (e) { try { console.error('[MS renderPalletViz]', e); } catch (_) {} }
@@ -20082,6 +20241,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       if (typeof renderContainerViz === 'function') renderContainerViz(0, 0, PALLET_L, PALLET_W, 0, 0, 0);
       const sugHost = document.getElementById('pallet-fit-suggestion');
       if (sugHost) { sugHost.style.display = 'none'; sugHost.innerHTML = ''; }
+      _hidePalletSecondView();
       return;
     }
 
@@ -20145,6 +20305,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           if (sugHost) { sugHost.style.display = 'none'; sugHost.innerHTML = ''; }
         }
       }
+      _hidePalletSecondView();
       return;
     }
 
@@ -20203,37 +20364,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const ox = LABEL_PAD_LEFT + PALLET_W * ISO_COS30 * s;
     const oy = stackH * s + LABEL_PAD_TOP; // top-right badge sits above
 
-    // Draw pallet deck — only in pallet-load mode. Loose load skips
-    // the wood deck entirely so the viz shows cargo sitting directly
-    // on the floor (matching the real-world floor-load geometry).
-    if (palletDeckCm > 0) {
-      drawIsoBox(ctx, 0, 0, 0, PALLET_L, palletDeckCm, PALLET_W, s, ox, oy, '#a8a8a8');
-    }
+    // Deck + overhang outline + boxes + labels are drawn by _drawPalletScene
+    // below (once the actual load is known) — same scale (s/ox/oy) for both the
+    // actual and full-capacity views.
 
-    // Overhang on → dashed outline of the effective 44×52 fit footprint
-    // (centered on the pallet) so the extra 2"-per-edge zone is always visible.
-    if (_palletOverhangOn()) {
-      const _eL = _effPalletL(), _eW = _effPalletW();
-      const _x0 = (PALLET_L - _eL) / 2, _x1 = _x0 + _eL;
-      const _z0 = (PALLET_W - _eW) / 2, _z1 = _z0 + _eW;
-      const _cA = isoProj(_x0, palletDeckCm, _z0, s, ox, oy);
-      const _cB = isoProj(_x1, palletDeckCm, _z0, s, ox, oy);
-      const _cC = isoProj(_x1, palletDeckCm, _z1, s, ox, oy);
-      const _cD = isoProj(_x0, palletDeckCm, _z1, s, ox, oy);
-      ctx.save();
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = 'rgba(232,117,26,0.75)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(_cA.x, _cA.y); ctx.lineTo(_cB.x, _cB.y); ctx.lineTo(_cC.x, _cC.y); ctx.lineTo(_cD.x, _cD.y); ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Draw boxes back-to-front: diag 0 (back corner) → max (front corner)
-    // Each cell occupies layout.bL × layout.bW (including the divider
-    // pad); the actual drawn box is the cell minus pad on each axis,
-    // which leaves a 0.4 cm gap between adjacent items.
+    // Each cell occupies layout.bL × layout.bW (including the divider pad); the
+    // drawn box is the cell minus pad on each axis (a 0.4 cm gap between items).
     const drawL = layout.bL - padCm;
     const drawW = layout.bW - padCm;
     // Center the box pattern on the pallet base — when the items don't
@@ -20249,126 +20385,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const _fitPack = _palletFitToPalletOn() && _fitExtra.count > 0;
     const offsetX = _fitPack ? 0 : (PALLET_L - occupiedL) / 2;
     const offsetZ = _fitPack ? 0 : (PALLET_W - occupiedW) / 2;
-    for (let layer = 0; layer < showLayers; layer++) {
-      for (let diag = 0; diag <= layout.cols + layout.rows - 2; diag++) {
-        for (let col = Math.max(0, diag - layout.rows + 1); col <= Math.min(diag, layout.cols - 1); col++) {
-          const row = diag - col;
-          drawIsoBox(ctx,
-            offsetX + col * layout.bL, palletDeckCm + layer * stackPitchH, offsetZ + row * layout.bW,
-            drawL, bH, drawW, s, ox, oy, '#E8751A');
-        }
-      }
-      // "Fit to pallet" — rotated cases filling the leftover edge strip.
-      if (_fitExtra.count > 0) {
-        const exDrawL = _fitExtra.rL - padCm, exDrawW = _fitExtra.rW - padCm;
-        for (let c = 0; c < _fitExtra.cols; c++) {
-          for (let r = 0; r < _fitExtra.rows; r++) {
-            drawIsoBox(ctx,
-              offsetX + _fitExtra.startL + c * _fitExtra.rL, palletDeckCm + layer * stackPitchH, offsetZ + _fitExtra.startW + r * _fitExtra.rW,
-              exDrawL, bH, exDrawW, s, ox, oy, '#f59e0b');
-          }
-        }
-      }
-    }
-
-    // ── Dimension labels (L / W / H) — match the product overview
-    // SVG viz style: bracket bars sit OUTSIDE the silhouette with end
-    // ticks, labels read horizontally past the bar. Pull all vertices
-    // into screen space so we can find the outward perpendicular for
-    // each face automatically (works regardless of stack height).
-    const totalH_cm = palletDeckCm + showLayers * stackPitchH;
-    const v3 = {
-      bbl: isoProj(0,        0,         0,        s, ox, oy),
-      bbr: isoProj(PALLET_L, 0,         0,        s, ox, oy),
-      bfl: isoProj(0,        0,         PALLET_W, s, ox, oy),
-      bfr: isoProj(PALLET_L, 0,         PALLET_W, s, ox, oy),
-      tbl: isoProj(0,        totalH_cm, 0,        s, ox, oy),
-      tbr: isoProj(PALLET_L, totalH_cm, 0,        s, ox, oy),
-      tfl: isoProj(0,        totalH_cm, PALLET_W, s, ox, oy),
-      tfr: isoProj(PALLET_L, totalH_cm, PALLET_W, s, ox, oy)
-    };
-    const allPts = Object.values(v3);
-    const cxBox = allPts.reduce((sum,p) => sum + p.x, 0) / allPts.length;
-    const cyBox = allPts.reduce((sum,p) => sum + p.y, 0) / allPts.length;
-    const sxMin = Math.min(...allPts.map(p => p.x));
-    // Pick the perpendicular pointing AWAY from the box centroid.
-    const outwardPerp = (a, b) => {
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const len = Math.sqrt(dx*dx + dy*dy) || 1;
-      const px = -dy/len, py = dx/len;
-      const midX = (a.x + b.x)/2, midY = (a.y + b.y)/2;
-      const dot = px*(midX - cxBox) + py*(midY - cyBox);
-      return dot >= 0 ? { x: px, y: py } : { x: -px, y: -py };
-    };
-    const TICK = 4;
-    const dimColor = '#6b7280';
-    ctx.fillStyle = dimColor;
-    ctx.strokeStyle = dimColor;
-    ctx.lineWidth = 1;
-    const drawDim = (a, b, labelPos, txt, anchor='center') => {
-      // Bar
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-      // End ticks (perpendicular to a→b)
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const len = Math.sqrt(dx*dx + dy*dy) || 1;
-      const tpx = -dy/len * TICK, tpy = dx/len * TICK;
-      ctx.beginPath();
-      ctx.moveTo(a.x - tpx, a.y - tpy); ctx.lineTo(a.x + tpx, a.y + tpy);
-      ctx.moveTo(b.x - tpx, b.y - tpy); ctx.lineTo(b.x + tpx, b.y + tpy);
-      ctx.stroke();
-      // Label
-      ctx.textAlign = anchor;
-      ctx.textBaseline = 'middle';
-      ctx.fillText(txt, labelPos.x, labelPos.y);
-    };
-    ctx.lineWidth = 1.4;
-    ctx.font = `700 16px -apple-system, BlinkMacSystemFont, sans-serif`;
-    const inSize = (cm) => `${(cm / 2.54).toFixed(0)}"`;
-    const cmSize = (cm) => `${cm.toFixed(1)} cm`;
-
-    // L bracket — front-left edge bbl(top of diamond) → bfl is W;
-    // L runs along bfl(left)→bfr(bottom): the front-left-bottom edge.
-    // Match the product viz: place bracket outside this edge. Label
-    // gap sized so the 16px text clears the bracket bar AND L stays
-    // separate from W at the shared bottom corner.
-    {
-      const lOff = 16, lLabelGap = 42;
-      const a0 = v3.bfl, b0 = v3.bfr;
-      const p = outwardPerp(a0, b0);
-      const a = { x: a0.x + p.x*lOff, y: a0.y + p.y*lOff };
-      const b = { x: b0.x + p.x*lOff, y: b0.y + p.y*lOff };
-      const mid = { x: (a.x + b.x)/2 + p.x*lLabelGap, y: (a.y + b.y)/2 + p.y*lLabelGap };
-      drawDim(a, b, mid, `L ${inSize(PALLET_L)} (${cmSize(PALLET_L)})`);
-    }
-    // W bracket — front-right-bottom edge bfr→bbr.
-    {
-      const wOff = 16, wLabelGap = 42;
-      const a0 = v3.bfr, b0 = v3.bbr;
-      const p = outwardPerp(a0, b0);
-      const a = { x: a0.x + p.x*wOff, y: a0.y + p.y*wOff };
-      const b = { x: b0.x + p.x*wOff, y: b0.y + p.y*wOff };
-      const mid = { x: (a.x + b.x)/2 + p.x*wLabelGap, y: (a.y + b.y)/2 + p.y*wLabelGap };
-      drawDim(a, b, mid, `W ${inSize(PALLET_W)} (${cmSize(PALLET_W)})`);
-    }
-    // H bracket — vertical, OUTSIDE the leftmost silhouette point
-    // (sxMin), running from top of stack to base. Label sits to the
-    // LEFT of the bar, right-anchored.
-    {
-      const hX = sxMin - 26;
-      const a = { x: hX, y: v3.tfl.y };
-      const b = { x: hX, y: v3.bfl.y };
-      drawDim(a, b, { x: hX - 12, y: (a.y + b.y)/2 }, `H ${inSize(totalH_cm)} (${cmSize(totalH_cm)})`, 'right');
-    }
-    // Pallet "40 × 48 in" badge — anchored top-right corner of the
-    // canvas so it never overlaps the L bracket below the silhouette.
-    ctx.fillStyle = '#6b7280';
-    ctx.font = `700 12px -apple-system, sans-serif`;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'top';
-    ctx.fillText('40 × 48 in pallet', CW - 12, 10);
+    // Shared geometry for the pallet scene(s). The actual + full views are
+    // drawn below (via _drawPalletScene) once the actual load is known; they
+    // share this scale so the actual stack reads shorter than full capacity.
+    const _palletGeom = { layout, _fitExtra, padCm, bH, palletDeckCm, stackPitchH, drawL, drawW, offsetX, offsetZ, s, ox, oy };
 
     // Surface use measures product/carton area only (excludes the
     // divider gap so 100% means the items themselves cover the pallet).
@@ -20422,6 +20442,58 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const palletsNeeded = (totalCartons > 0 && totalPerPallet > 0)
       ? Math.ceil(totalCartons / totalPerPallet)
       : null;
+
+    // ── Two stacked views: ACTUAL load on the pallet (primary canvas) + FULL
+    // pallet capacity (second canvas) — so the operator can show a client what's
+    // on the pallet now vs. what a full one holds and what it'd take to fill it.
+    // Only split when palletized AND we have a real carton count; otherwise keep
+    // the single full-pallet image (loose load, or before an RFQ qty exists).
+    const _fullDisplayLayers = Math.min(maxLayers, 12);
+    const _twoView = !_looseLoad && totalCartons > 0 && palletsNeeded && perLayer > 0;
+    const _capActual  = document.getElementById('pallet-cap-actual');
+    const _capFull    = document.getElementById('pallet-cap-full');
+    const _actualNote = document.getElementById('pallet-actual-note');
+    const _fillCallout = document.getElementById('pallet-fill-callout');
+    const _fullCanvas = document.getElementById('pallet-canvas-full');
+    if (_twoView) {
+      // Cartons on the LAST pallet (the remainder); a clean multiple ⇒ full.
+      const _lastPalletCartons = totalCartons - (palletsNeeded - 1) * totalPerPallet;
+      const _actualLayers = Math.max(1, Math.ceil(_lastPalletCartons / perLayer));
+      const _topCap = _lastPalletCartons - (_actualLayers - 1) * perLayer;  // boxes on the partial top layer
+      _drawPalletScene(ctx, CW, CH, _palletGeom, { layersToDraw: _actualLayers, topLayerCap: _topCap });
+      if (_fullCanvas) {
+        _fullCanvas.style.display = 'block';
+        const _fctx = _fullCanvas.getContext('2d');
+        if (_fctx) _drawPalletScene(_fctx, _fullCanvas.width, _fullCanvas.height, _palletGeom, { layersToDraw: _fullDisplayLayers, topLayerCap: perLayer });
+      }
+      if (_capActual) _capActual.style.display = '';
+      if (_capFull)   _capFull.style.display = '';
+      if (_actualNote) {
+        if (palletsNeeded > 1) {
+          const _fullOnes = palletsNeeded - 1;
+          _actualNote.style.display = '';
+          _actualNote.innerHTML = `Showing the last pallet (${_lastPalletCartons.toLocaleString()} ${_lastPalletCartons === 1 ? (manualOn ? 'unit' : 'carton') : (manualOn ? 'units' : 'cartons')}) · <strong>plus ${_fullOnes.toLocaleString()} full ${_fullOnes === 1 ? 'pallet' : 'pallets'}</strong>.`;
+        } else {
+          _actualNote.style.display = 'none';
+        }
+      }
+      if (_fillCallout) {
+        const _cartonsToFill = Math.max(0, totalPerPallet - _lastPalletCartons);
+        if (_cartonsToFill > 0) {
+          const _unitsToFill = manualOn ? _cartonsToFill : _cartonsToFill * (productsPerOuter || 0);
+          _fillCallout.innerHTML = (!manualOn && _unitsToFill > 0)
+            ? `Room for <strong>${_unitsToFill.toLocaleString()}</strong> more units (<strong>${_cartonsToFill.toLocaleString()}</strong> more ${_cartonsToFill === 1 ? 'carton' : 'cartons'}) to fill this pallet.`
+            : `Room for <strong>${_cartonsToFill.toLocaleString()}</strong> more ${_cartonsToFill === 1 ? 'unit' : 'units'} to fill this pallet.`;
+        } else {
+          _fillCallout.innerHTML = `This pallet is <strong>full</strong> — ${totalPerPallet.toLocaleString()} ${manualOn ? 'units' : 'cartons'} at capacity.`;
+        }
+        _fillCallout.style.display = '';
+      }
+    } else {
+      // Single view — full stack into the primary canvas (as before).
+      _drawPalletScene(ctx, CW, CH, _palletGeom, { layersToDraw: _fullDisplayLayers, topLayerCap: perLayer });
+      _hidePalletSecondView();
+    }
     // RFQ grand qty (combine-aware — kits count as their primary qty).
     const rfqGrandQty = (typeof _lastRfqPriceSummary !== 'undefined' && _lastRfqPriceSummary && (_lastRfqPriceSummary.grandQtyKit || _lastRfqPriceSummary.grandQty)) || 0;
 
