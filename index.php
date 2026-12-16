@@ -10450,8 +10450,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
           <span>Fit to pallet</span>
         </label>
       </div>
-      <div style="display:flex; gap:32px; align-items:flex-start; flex-wrap:wrap;">
-        <div id="pallet-viz-col" style="flex:0 1 540px; min-width:300px; max-width:540px; display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap;">
+        <div id="pallet-viz-col" style="flex:0 1 420px; min-width:280px; max-width:460px; display:flex; flex-direction:column; gap:10px;">
           <!-- Two stacked views: the ACTUAL load on the pallet for this order
                (partial stack) above, and what a FULL pallet could hold below —
                so the operator can show a client what's on it now vs. capacity. -->
@@ -10501,13 +10501,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
               title="Always comes from the RFQ Grand Total qty — edit the RFQ to change it." />
             <div id="pallet-total-hint" style="font-size:11px; color:var(--text-muted); margin-top:4px;">Always from the <strong>RFQ Grand Total qty</strong>.</div>
           </div>
+          <!-- Pallet summary cards — beside the pallet view (not below it, so the
+               operator doesn't scroll past the image): This shipment (actual load)
+               + Full pallet (capacity). Painted by renderPalletViz into #pallet-stats. -->
+          <div id="pallet-stats" style="color:var(--text-muted); font-size:13px; margin-top:20px;">Enter outer carton dimensions to calculate.</div>
         </div>
       </div>
-
-      <!-- Pallet summary cards — full width under the pallet view + controls:
-           This shipment (actual load) + Full pallet (capacity). Painted by
-           renderPalletViz into #pallet-stats. -->
-      <div id="pallet-stats" style="color:var(--text-muted); font-size:13px; margin-top:18px;">Enter outer carton dimensions to calculate.</div>
 
       <!-- Pallet-specific notes — sits between the pallet view and
            the container view. Use for pallet-stacking instructions,
