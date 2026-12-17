@@ -12202,18 +12202,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </div>
         <div style="padding:16px 16px; border-top:1px solid var(--border); display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start;">
           <div style="flex:1 1 300px; min-width:260px; display:flex; flex-direction:column; gap:8px;">
-            <label style="font-size:13px; font-weight:700; color:var(--text);">Additional freight / shipping <span style="font-weight:400; color:var(--text-muted);">(unknown at quote)</span></label>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <div class="rec-fin-seg">
-                <button type="button" id="rec-fin-mode-cost" class="active" onclick="_recFinSetMode('cost')">Additional cost</button>
-                <button type="button" id="rec-fin-mode-credit" onclick="_recFinSetMode('credit')">Credit</button>
-              </div>
-              <div style="display:inline-flex; align-items:center; gap:5px;">
-                <span style="font-size:14px; font-weight:700; color:var(--text-muted);">$</span>
-                <input id="rec-fin-freight" class="rcv-input" type="number" min="0" step="0.01" placeholder="0.00" oninput="_recFinRecalc()" style="width:120px; text-align:right; font-weight:700;" />
-              </div>
+            <label style="font-size:13px; font-weight:700; color:var(--text);">Actual freight / shipping paid <span style="font-weight:400; color:var(--text-muted);">(the real bill)</span></label>
+            <div style="display:inline-flex; align-items:center; gap:5px;">
+              <span style="font-size:14px; font-weight:700; color:var(--text-muted);">$</span>
+              <input id="rec-fin-freight" class="rcv-input" type="number" min="0" step="0.01" placeholder="0.00" oninput="_recFinRecalc()" style="width:140px; text-align:right; font-weight:700;" />
             </div>
-            <span id="rec-fin-mode-hint" style="font-size:11.5px; color:var(--text-muted);">A cost lowers profit; a credit (e.g. shared container) raises it.</span>
+            <span id="rec-fin-mode-hint" style="font-size:11.5px; color:var(--text-muted);">The real freight invoice. We net out the shipping already collected in the quotes — only the overage (or saving) affects profit. Leave 0 if it came in as quoted.</span>
+            <label style="font-size:12px; font-weight:700; color:var(--text); margin-top:6px;">Note for next reorder <span style="font-weight:400; color:var(--text-muted);">(optional)</span></label>
+            <textarea id="rec-fin-freight-note" class="rcv-input" placeholder="e.g. freight ran well over quote — add a buffer next time; carrier was slow at port." style="width:100%; min-height:58px; resize:vertical; font-size:12px;"></textarea>
           </div>
           <div id="rec-fin-summary" style="flex:1 1 300px; min-width:280px;"></div>
         </div>
@@ -12222,7 +12218,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             style="display:inline-flex; align-items:center; gap:7px; padding:9px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:not-allowed; border:1px solid var(--accent); background:var(--accent-soft, #eef2ff); color:var(--accent); opacity:0.45; transition:opacity 0.12s;">
             Commit commissions
           </button>
-          <span id="rec-commit-comm-hint" style="font-size:11.5px; color:var(--text-muted);">Enter the received quantity and the additional freight (0 if none) to record this order's actual profit for pay out.</span>
+          <span id="rec-commit-comm-hint" style="font-size:11.5px; color:var(--text-muted);">Enter the received quantity and the actual freight bill (0 if it came in as quoted) to record this order's actual profit for pay out.</span>
         </div>
       </div>
 
@@ -51505,12 +51501,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // Restore saved general notes (from a saved draft or a prior receipt) so a
     // resumed receive keeps them; blank otherwise.
     document.getElementById('received-modal-notes').value = (draft && s.receivedNotes) ? s.receivedNotes : '';
-    // Restore a previously-entered freight adjustment for this shipment
-    // (stored signed: negative = credit).
+    // Restore the previously-entered actual freight bill for this shipment, plus
+    // the "note for next reorder".
     const freightInp = document.getElementById('rec-fin-freight');
-    const prevAdj = parseFloat(s.receivingFreightAdj);
-    if (freightInp) freightInp.value = (!isNaN(prevAdj) && prevAdj !== 0) ? Math.abs(prevAdj) : '';
-    _recFinSetMode(!isNaN(prevAdj) && prevAdj < 0 ? 'credit' : 'cost');
+    if (freightInp) {
+      const prevActual = parseFloat(s.receivingActualShipping);
+      freightInp.value = (!isNaN(prevActual) && prevActual > 0) ? prevActual : '';
+    }
+    const freightNoteEl = document.getElementById('rec-fin-freight-note');
+    if (freightNoteEl) freightNoteEl.value = s.receivingFreightNote || '';
     document.getElementById('received-modal').style.display = 'flex';
     // Paint initial variance badges + summary (defaults match expected → clean).
     (rows || []).forEach((r, idx) => { try { _recAuditRowChanged(idx); } catch (_) {} });
@@ -51755,6 +51754,25 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const amt = Math.abs(parseFloat((document.getElementById('rec-fin-freight') || {}).value) || 0);
     return _recFinMode === 'credit' ? -amt : amt;
   }
+  // Known shipping already collected in the quotes (Σ per-row shipping). This is
+  // money the client already paid toward freight, so it must NOT be double-counted
+  // when the real freight bill lands.
+  function _recKnownShipping() {
+    const rows = (_receivedModalCtx && _receivedModalCtx.rows) || [];
+    return rows.reduce((t, r) => t + (parseFloat(r.shipping) || 0), 0);
+  }
+  // The actual total freight/shipping bill the operator entered (0 if blank).
+  function _recActualShippingInput() {
+    return Math.abs(parseFloat((document.getElementById('rec-fin-freight') || {}).value) || 0);
+  }
+  // Freight adjustment that actually hits profit = actual bill − known shipping
+  // already in the quotes. Only the overage (or saving) moves profit; a blank/0
+  // bill means "as quoted" → no adjustment. + = extra cost, − = credit.
+  function _recFinAdjustment() {
+    const actual = _recActualShippingInput();
+    if (actual <= 0) return 0;
+    return Math.round((actual - _recKnownShipping()) * 100) / 100;
+  }
 
   // Repaint the Order Financials table + actual-profit summary. Reads the live
   // received qty from the audit grid (for the discrepancy column) and the
@@ -51793,18 +51811,22 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       <td style="padding:8px 12px; text-align:right; color:${sumProfit >= 0 ? '#047857' : '#b91c1c'};">${m2(sumProfit)}</td>
     </tr>`;
     tbody.innerHTML = body + totalRow;
-    // Freight adjustment: + = extra cost (lowers profit); − = credit (raises it).
-    const freight = _recFinSignedFreight();
-    const actual = sumProfit - freight;
-    const adjLabel = freight === 0 ? m2(0) : (freight > 0 ? `−${m2(freight)}` : `+${m2(Math.abs(freight))}`);
-    const adjColor = freight > 0 ? '#b91c1c' : (freight < 0 ? '#047857' : 'var(--text-muted)');
+    // Actual freight bill vs. known shipping already in the quotes. Only the
+    // overage (or saving) moves profit — the known shipping was already paid by
+    // the client, so we net it out instead of subtracting the whole bill.
+    const actualShip = _recActualShippingInput();
+    const adj = _recFinAdjustment();          // + = overage (cost), − = saving (credit)
+    const actual = sumProfit - adj;
+    const adjLabel = adj === 0 ? m2(0) : (adj > 0 ? `−${m2(adj)}` : `+${m2(Math.abs(adj))}`);
+    const adjColor = adj > 0 ? '#b91c1c' : (adj < 0 ? '#047857' : 'var(--text-muted)');
     const line = (lbl, val, color, big) => `<div style="display:flex; justify-content:space-between; align-items:baseline; gap:16px; ${big ? 'padding-top:8px; margin-top:2px; border-top:2px solid var(--border);' : ''}">
       <span style="font-size:${big ? '13px' : '12px'}; font-weight:${big ? '800' : '600'}; color:${big ? 'var(--text)' : 'var(--text-muted)'};">${lbl}</span>
       <span style="font-size:${big ? '19px' : '13px'}; font-weight:${big ? '800' : '700'}; font-variant-numeric:tabular-nums; color:${color};">${val}</span></div>`;
     summary.innerHTML = `<div style="display:flex; flex-direction:column; gap:6px; max-width:440px; margin-left:auto;">
-      ${line('Known shipping (already in the quotes)', m2(sumShipping), 'var(--text)')}
       ${line('Original order profit', m2(sumProfit), sumProfit >= 0 ? '#047857' : '#b91c1c')}
-      ${line('Freight adjustment', adjLabel, adjColor)}
+      ${line('Known shipping (already in the quotes)', m2(sumShipping), 'var(--text)')}
+      ${line('Actual freight paid', actualShip > 0 ? m2(actualShip) : '—', actualShip > 0 ? 'var(--text)' : 'var(--text-muted)')}
+      ${line(adj >= 0 ? 'Overage vs. quote' : 'Saving vs. quote', adjLabel, adjColor)}
       ${line('Actual profit', m2(actual), actual >= 0 ? '#047857' : '#b91c1c', true)}
     </div>`;
     // Keep the "Commit commissions" button's enabled state in sync with the
@@ -51820,7 +51842,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const rows = _receivedModalCtx.rows || [];
     let sumProfit = 0;
     rows.forEach((r, idx) => { sumProfit += (r.profit || 0); });
-    return sumProfit - _recFinSignedFreight();
+    return sumProfit - _recFinAdjustment();
   }
 
   // Enable the Commit button only when (a) every received-qty input holds a
@@ -51843,7 +51865,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     btn.style.opacity = ok ? '1' : '0.45';
     if (hint) hint.textContent = ok
       ? `Records $${_recActualProfit().toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} actual profit to Pending Pay Out.`
-      : "Enter the received quantity and the additional freight (0 if none) to record this order's actual profit for pay out.";
+      : "Enter the received quantity and the actual freight bill (0 if it came in as quoted) to record this order's actual profit for pay out.";
   }
 
   // Build the Pending Pay Out payout rows for a receipt — one per order in the
@@ -51890,13 +51912,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const rows = ctx.rows || [];
     if (!rows.length) return;
     const btn = document.getElementById('rec-commit-comm-btn');
-    const payouts = _buildCommissionPayouts(ctx, s, _recFinSignedFreight());
+    const payouts = _buildCommissionPayouts(ctx, s, _recFinAdjustment());
     if (!payouts.length) return;
     if (btn) { btn.disabled = true; btn.style.cursor = 'default'; btn.innerHTML = 'Committing…'; }
     try {
       const res = await apiCall('commit_order_commissions', { payouts });
       if (!res || !res.success) throw new Error(res && res.error ? res.error : 'commit failed');
-      if (s) { s.commissionsCommittedAt = new Date().toISOString(); try { saveShipments(); } catch (_) {} }
+      if (s) {
+        s.commissionsCommittedAt = new Date().toISOString();
+        try { s.receivingActualShipping = _recActualShippingInput(); s.receivingFreightAdj = _recFinAdjustment(); } catch (_) {}
+        try { const _fn = document.getElementById('rec-fin-freight-note'); s.receivingFreightNote = _fn ? _fn.value.trim() : (s.receivingFreightNote || ''); } catch (_) {}
+        try { saveShipments(); } catch (_) {}
+        try { _recPropagateFreightNote(s); } catch (_) {}
+      }
       if (typeof loadCommissionPayouts === 'function') { try { await loadCommissionPayouts(); } catch (_) {} }
       try { rebuildCommissionsNav(); } catch (_) {}
       const total = payouts.reduce((a, p) => a + p.actual_profit, 0);
@@ -51923,6 +51951,20 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return r && r.isBackorderChild ? ('bo:' + r.backorderId + '|' + r.key) : ('wb:' + (r ? r.key : ''));
   }
 
+  // Carry the freight "note for next reorder" onto every order in this shipment
+  // so a future reorder / duplicate can surface it. Non-destructive to other
+  // order fields; writes the current note text (empty clears it).
+  function _recPropagateFreightNote(s) {
+    if (!s) return;
+    const el = document.getElementById('rec-fin-freight-note');
+    const txt = el ? (el.value || '').trim() : (s.receivingFreightNote || '');
+    const ids = new Set();
+    (s.entries || []).forEach(e => { if (e && e.orderId != null) ids.add(e.orderId); });
+    if (!ids.size) return;
+    ids.forEach(id => { const o = orderData[id]; if (o) o.reorderFreightNote = txt; });
+    try { if (typeof saveOrders === 'function') saveOrders(); } catch (_) {}
+  }
+
   // Save progress — persist the entered received quantities, per-row notes,
   // general notes and freight adjustment WITHOUT completing the receipt. No
   // #accounting PDF, no status change, no discrepancy flag, commissions
@@ -51945,7 +51987,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     s.receiveDraft = draft;
     s.receiveDraftAt = new Date().toISOString();
     s.receivedNotes = document.getElementById('received-modal-notes').value.trim();
-    try { s.receivingFreightAdj = _recFinSignedFreight(); } catch (_) {}
+    try { s.receivingActualShipping = _recActualShippingInput(); s.receivingFreightAdj = _recFinAdjustment(); } catch (_) {}
+    try { const _fn = document.getElementById('rec-fin-freight-note'); s.receivingFreightNote = _fn ? _fn.value.trim() : (s.receivingFreightNote || ''); } catch (_) {}
     saveShipments();
     // Button feedback — "finished saving" without leaving the modal.
     if (btn) {
@@ -52015,11 +52058,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       });
     });
     const hasDiscrepancy = audit.some(a => a.discrepancy);
-    // Freight adjustment (shipment-level): + extra cost, − credit (from the
-    // Cost/Credit toggle). Stored signed so it restores on reopen and flows
-    // into the actual-profit math + PDF.
-    const freightAdj = _recFinSignedFreight();
+    // Freight adjustment (shipment-level) = actual freight bill − known shipping
+    // already in the quotes. + extra cost, − saving. Stored signed so it flows
+    // into the actual-profit math + PDF; the raw bill is kept for reopen.
+    const freightAdj = _recFinAdjustment();
     s.receivingFreightAdj = freightAdj;
+    s.receivingActualShipping = _recActualShippingInput();
+    { const _fn = document.getElementById('rec-fin-freight-note'); s.receivingFreightNote = _fn ? _fn.value.trim() : (s.receivingFreightNote || ''); }
+    try { _recPropagateFreightNote(s); } catch (_) {}
     s.receivedNotes = document.getElementById('received-modal-notes').value.trim();
     s.receivedAudit = audit;
 
