@@ -46347,7 +46347,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         ${open ? paidRows : ''}
       </div>` : '';
 
-    host.innerHTML = kpi + pendingSection + empSection + completedSection;
+    host.innerHTML = kpi + empSection + pendingSection + completedSection;
   }
 
   // Sum of profit on orders currently In Production — the pipeline the
@@ -46545,6 +46545,28 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     rows.forEach(r => { if (r && String(r.orderId) === String(p.order_id)) known += (parseFloat(r.shipping) || 0); });
     return Math.round(known * 100) / 100;
   }
+  // Per-line counts for THIS payout's order — ordered qty (+ received qty when a
+  // receipt exists) + cartons — so the operator can reference what's in the order
+  // while setting the split. Pulled from the live shipment/order data.
+  function _payoutOrderLines(p) {
+    if (!p) return [];
+    const s = shipmentData[p.shipment_id];
+    if (!s) return [];
+    let rows = [];
+    try { rows = _buildReceiveAuditRows(s) || []; } catch (_) { return []; }
+    const recvByWb = {};
+    (Array.isArray(s.receivedAudit) ? s.receivedAudit : []).forEach(a => { if (a && a.workbookId != null) recvByWb[String(a.workbookId)] = a; });
+    return rows.filter(r => r && !r.isBackorderChild && String(r.orderId) === String(p.order_id)).map(r => {
+      const rec = recvByWb[String(r.workbookId)];
+      return {
+        product: r.product, clientName: r.clientName,
+        ordered: Number(r.qty) || 0,
+        received: (rec && rec.receivedQty != null) ? Number(rec.receivedQty) : null,
+        cartons: Number(r.totalCartons) || 0,
+        masterPack: Number(r.masterPack) || 0,
+      };
+    });
+  }
   function openPayoutDetail(id) {
     const p = commissionPayoutsData.find(x => x.id == id);
     if (!p) return;
@@ -46599,6 +46621,31 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const companyAmt = profit - allocAmt;
     const companyPct = 100 - allocPct;
     const overBudget = allocPct > 100.0001;
+    // Reference counts for this order (ordered / received / cartons), collapsible.
+    const lines = _payoutOrderLines(p);
+    const anyReceived = lines.some(l => l.received != null);
+    const nf0 = n => (Number(n) || 0).toLocaleString('en-US');
+    const countsHtml = lines.length ? `
+      <details style="margin-top:12px; border:1px solid var(--border); border-radius:8px;">
+        <summary style="cursor:pointer; padding:9px 12px; font-size:12px; font-weight:700; color:var(--text);">Item counts (reference) <span style="color:var(--text-muted); font-weight:400;">· ${lines.length} line${lines.length === 1 ? '' : 's'}</span></summary>
+        <div style="padding:0 12px 10px;">
+          <table style="width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums;">
+            <thead><tr style="font-size:11px; color:var(--text-muted);">
+              <th style="text-align:left; padding:4px 6px;">Item</th>
+              <th style="text-align:right; padding:4px 6px;">Ordered</th>
+              ${anyReceived ? '<th style="text-align:right; padding:4px 6px;">Received</th>' : ''}
+              <th style="text-align:right; padding:4px 6px;">Cartons</th>
+            </tr></thead>
+            <tbody>${lines.map(l => `
+              <tr style="border-top:1px solid var(--border); font-size:12px;">
+                <td style="text-align:left; padding:5px 6px;"><div style="font-weight:600; color:var(--text);">${esc(l.product)}</div>${l.clientName ? `<div style="font-size:11px; color:var(--text-muted);">${esc(l.clientName)}</div>` : ''}</td>
+                <td style="text-align:right; padding:5px 6px; font-weight:600; color:var(--text);">${nf0(l.ordered)}</td>
+                ${anyReceived ? `<td style="text-align:right; padding:5px 6px; color:${(l.received != null && l.received !== l.ordered) ? '#b45309' : 'var(--text)'};">${l.received != null ? nf0(l.received) : '—'}</td>` : ''}
+                <td style="text-align:right; padding:5px 6px; color:var(--text-muted);">${l.cartons ? nf0(l.cartons) : '—'}</td>
+              </tr>`).join('')}</tbody>
+          </table>
+        </div>
+      </details>` : '';
     const rowHtml = _payoutDetailAlloc.map((a, i) => `
       <div style="display:flex; align-items:center; gap:8px; padding:8px 0;">
         <input type="text" value="${esc(a.employee)}" data-alloc-idx="${i}" data-alloc-field="employee" ${isPaid ? 'disabled' : ''} placeholder="Employee" class="rcv-input" style="flex:1 1 auto; min-width:0;" oninput="_payoutDetailLiveRecalc()" />
@@ -46646,6 +46693,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <div style="font-size:13px; color:var(--text); white-space:pre-wrap;">${esc(nt)}</div>
         </div>` : ''; })()}
       </div>
+      ${countsHtml}
       <div style="border-top:1px solid var(--border); padding-top:8px;">
         ${rowHtml}
         ${isPaid ? '' : `<button type="button" class="btn btn-ghost" style="font-size:12px; padding:6px 12px; margin-top:4px; border:1px solid var(--border);" onclick="_payoutAddEmployee()">+ Add employee</button>`}
