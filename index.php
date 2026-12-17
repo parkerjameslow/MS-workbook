@@ -51973,7 +51973,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       <span style="font-size:${big ? '19px' : '13px'}; font-weight:${big ? '800' : '700'}; font-variant-numeric:tabular-nums; color:${color};">${val}</span></div>`;
     summary.innerHTML = `<div style="display:flex; flex-direction:column; gap:6px; max-width:440px; margin-left:auto;">
       ${line('Original order profit', m2(sumProfit), sumProfit >= 0 ? '#047857' : '#b91c1c')}
-      ${line('Known shipping (already in the quotes)', m2(sumShipping), 'var(--text)')}
+      ${line('Quoted shipping (already in the quotes)', m2(sumShipping), 'var(--text)')}
       ${line('Actual freight paid', actualShip > 0 ? m2(actualShip) : '—', actualShip > 0 ? 'var(--text)' : 'var(--text-muted)')}
       ${line(adj >= 0 ? 'Overage vs. quote' : 'Saving vs. quote', adjLabel, adjColor)}
       ${line('Actual profit', m2(actual), actual >= 0 ? '#047857' : '#b91c1c', true)}
