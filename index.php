@@ -45813,6 +45813,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       if (res && res.success) commissionPayoutsData = (res.data || []).map(r => ({
         ...r,
         actual_profit: parseFloat(r.actual_profit) || 0,
+        actual_shipping: parseFloat(r.actual_shipping) || 0,
         allocations: Array.isArray(r.allocations) ? r.allocations : [],
       }));
     } catch (e) { console.error('[commissions] loadCommissionPayouts failed', e); }
@@ -46487,14 +46488,20 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // across employees (Karen seeded at 10%; the remainder is the Company's).
   let _payoutDetailId = null;
   let _payoutDetailAlloc = [];   // working copy [{employee, percent}]
+  let _payoutDetailShipping = 0; // working copy of actual shipping (editable here)
+  let _payoutDetailBaseProfit = 0; // profit BEFORE shipping (= actual_profit + actual_shipping)
   function openPayoutDetail(id) {
     const p = commissionPayoutsData.find(x => x.id == id);
     if (!p) return;
     _payoutDetailId = id;
     _payoutDetailAlloc = (p.allocations || []).map(a => ({ employee: a.employee || '', percent: parseFloat(a.percent) || 0 }));
     if (!_payoutDetailAlloc.length) _payoutDetailAlloc = [{ employee: 'Karen', percent: 10 }];
+    _payoutDetailShipping   = parseFloat(p.actual_shipping) || 0;
+    _payoutDetailBaseProfit = (parseFloat(p.actual_profit) || 0) + _payoutDetailShipping;
     _renderPayoutDetail();
   }
+  // Live profit after the (editable) actual shipping is netted out.
+  function _payoutLiveProfit() { return _payoutDetailBaseProfit - (parseFloat(_payoutDetailShipping) || 0); }
   function closePayoutDetail() {
     _payoutDetailId = null; _payoutDetailAlloc = [];
     const ov = document.getElementById('payout-detail-overlay');
@@ -46516,7 +46523,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (!p) return;
     const fmt2 = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    const profit = parseFloat(p.actual_profit) || 0;
+    const profit = _payoutLiveProfit();
     const isPaid = p.status === 'paid';
     const allocPct = _payoutDetailAlloc.reduce((s, a) => s + (parseFloat(a.percent) || 0), 0);
     const allocAmt = _payoutDetailAlloc.reduce((s, a) => s + (profit * (parseFloat(a.percent) || 0) / 100), 0);
@@ -46538,7 +46545,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         <div style="font-size:12px; color:var(--text-muted);">${esc(p.client_name || '—')}</div>
         <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-top:4px;">
           <span style="font-size:13px; color:var(--text-muted);">Actual profit</span>
-          <span style="font-size:22px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(profit)}</span>
+          <span id="payout-actual-profit" style="font-size:22px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(profit)}</span>
+        </div>
+        <!-- Actual shipping — editable here in case it was missed (e.g. $0 was
+             pushed through at receiving). Changing it recomputes actual profit
+             (base − shipping) and every allocation amount, live. -->
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);">
+          <span style="font-size:13px; color:var(--text-muted);">Actual shipping
+            <span style="display:block; font-size:11px; color:var(--text-muted); opacity:0.8;">Freight found at/after receipt — reduces profit</span>
+          </span>
+          <span style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
+            <span style="color:var(--text-muted);">$</span>
+            <input type="number" step="0.01" id="payout-shipping-input" value="${_payoutDetailShipping}" ${isPaid ? 'disabled' : ''} class="rcv-input" style="width:120px; text-align:right;" oninput="_payoutDetailShippingChanged()" />
+          </span>
         </div>
       </div>
       <div style="border-top:1px solid var(--border); padding-top:8px;">
@@ -46574,7 +46593,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     ov.innerHTML = `
       <div class="modal" style="max-width:520px; width:94%; display:flex; flex-direction:column; max-height:calc(100vh - 48px);">
         <div style="display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:1px solid var(--border);">
-          <div style="font-size:18px; font-weight:600; color:var(--text);">${esc(p.order_name || ('Order ' + p.order_id))}</div>
+          <div style="font-size:18px; font-weight:600; color:var(--text);">${esc(((orderData[p.order_id] && orderData[p.order_id].name) || p.order_name || ('Order ' + p.order_id)))}</div>
           <button type="button" class="btn btn-ghost" style="padding:4px 10px;" onclick="closePayoutDetail()">✕</button>
         </div>
         <div style="padding:16px 18px; overflow-y:auto;">${bodyHtml}</div>
@@ -46586,7 +46605,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function _payoutDetailLiveRecalc() {
     const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
     if (!p) return;
-    const profit = parseFloat(p.actual_profit) || 0;
+    const profit = _payoutLiveProfit();
     const fmt2 = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     _payoutDetailReadInputs();
     let empTot = 0;
@@ -46599,20 +46618,37 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const et = document.getElementById('payout-emp-total'); if (et) et.textContent = fmt2(empTot);
     const ct = document.getElementById('payout-company-total'); if (ct) ct.textContent = fmt2(profit - empTot);
   }
+  // The operator edited the Actual shipping — recompute the profit headline, then
+  // cascade through the allocation amounts + company remainder. No full re-render
+  // so the shipping input keeps focus while typing.
+  function _payoutDetailShippingChanged() {
+    const inp = document.getElementById('payout-shipping-input');
+    if (inp) _payoutDetailShipping = parseFloat(inp.value) || 0;
+    const prof = _payoutLiveProfit();
+    const ap = document.getElementById('payout-actual-profit');
+    if (ap) {
+      ap.textContent = '$' + prof.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      ap.style.color = prof >= 0 ? '#15803d' : '#b91c1c';
+    }
+    _payoutDetailLiveRecalc();
+  }
   async function savePayoutAlloc(thenPay) {
     if (!_payoutDetailId) return;
     _payoutDetailReadInputs();
+    const shipInp = document.getElementById('payout-shipping-input');
+    if (shipInp) _payoutDetailShipping = parseFloat(shipInp.value) || 0;
     const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
-    const profit = p ? (parseFloat(p.actual_profit) || 0) : 0;
+    const profit = Math.round(_payoutLiveProfit() * 100) / 100;
+    const shipping = Math.round((parseFloat(_payoutDetailShipping) || 0) * 100) / 100;
     const allocations = _payoutDetailAlloc.filter(a => (a.employee || '').trim() !== '').map(a => ({
       employee: a.employee.trim(),
       percent: parseFloat(a.percent) || 0,
       amount: Math.round(profit * (parseFloat(a.percent) || 0) / 100 * 100) / 100,
     }));
     try {
-      const res = await apiCall('update_commission_payout', { id: _payoutDetailId, allocations });
+      const res = await apiCall('update_commission_payout', { id: _payoutDetailId, allocations, actual_profit: profit, actual_shipping: shipping });
       if (!res || !res.success) throw new Error(res && res.error ? res.error : 'save failed');
-      if (p) p.allocations = allocations;
+      if (p) { p.allocations = allocations; p.actual_profit = profit; p.actual_shipping = shipping; }
       if (thenPay) {
         const r2 = await apiCall('set_commission_payout_status', { id: _payoutDetailId, status: 'paid' });
         if (!r2 || !r2.success) throw new Error(r2 && r2.error ? r2.error : 'pay failed');
@@ -51839,6 +51875,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         shipment_id: String(ctx.shipmentId),
         shipment_name: (s && s.name) || '',
         actual_profit: Math.round((ob.profit - share) * 100) / 100,
+        // Freight netted out — stored so the payout screen can re-edit shipping
+        // later (base profit = actual_profit + actual_shipping).
+        actual_shipping: Math.round(share * 100) / 100,
       };
     });
   }
