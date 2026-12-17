@@ -12262,6 +12262,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       </div>
       <div class="rcv-foot-actions">
         <button class="btn btn-ghost" onclick="closeReceivedModal()">Cancel</button>
+        <!-- Save progress — persists the entered quantities + notes WITHOUT
+             completing. Nothing goes to #accounting, commissions untouched, the
+             shipment stays in Receiving. Lets the operator stop mid-count and
+             pick it back up later. Distinct from Confirm receipt (completion). -->
+        <button class="btn btn-ghost" id="received-save-btn" onclick="saveReceiveProgress(this)" title="Save your entered quantities &amp; notes without completing the receipt. Nothing is sent to #accounting and commissions aren't touched — the shipment stays in Receiving so you can finish later.">Save progress</button>
         <button id="received-ack-btn" style="display:none; background:#b91c1c; color:#fff; border:none; padding:9px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;" onclick="confirmReceivedModal(true)" title="This shipment has a quantity discrepancy. Acknowledge it and complete the receipt anyway — the reconciliation PDFs will note the variance.">⚠ Acknowledge &amp; complete anyway</button>
         <button class="btn btn-primary" onclick="confirmReceivedModal(false)">✓ Confirm receipt</button>
       </div>
@@ -51402,6 +51407,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (!s) return;
     const rows = _buildReceiveAuditRows(s);
     _receivedModalCtx = { shipmentId, returnTo: returnTo || 'detail', rows };
+    // Restore a previously saved (not-yet-confirmed) draft of entered quantities
+    // + notes, keyed by row. See saveReceiveProgress.
+    const draft = (s.receiveDraft && typeof s.receiveDraft === 'object') ? s.receiveDraft : null;
     // Title — surface the shipment name so the modal isn't ambiguous
     // when the operator has several shipments waiting.
     const titleEl = document.getElementById('received-modal-title');
@@ -51415,12 +51423,18 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     } else {
       tbody.innerHTML = rows.map((r, idx) => {
         const child = !!r.isBackorderChild;
+        // A saved draft (saveReceiveProgress) takes precedence over the default
+        // prefill so the operator's in-progress counts come back exactly.
+        const draftRow = draft ? draft[_recRowKey(r)] : null;
         // Default the received input to the prior receipt when present (a
         // reopened short receive prefills its 940, not 1,000); a backorder child
         // starts BLANK (awaiting arrival) so it doesn't auto-mark as received.
-        const prefill = (r.priorReceived != null)
-          ? (child ? '' : (r.priorReceived > 0 ? Number(r.priorReceived).toLocaleString('en-US') : ''))
-          : (r.qty > 0 ? r.qty.toLocaleString('en-US') : '');
+        const prefill = draftRow
+          ? (draftRow.qty || '')
+          : ((r.priorReceived != null)
+            ? (child ? '' : (r.priorReceived > 0 ? Number(r.priorReceived).toLocaleString('en-US') : ''))
+            : (r.qty > 0 ? r.qty.toLocaleString('en-US') : ''));
+        const draftNote = draftRow ? (draftRow.note || '') : '';
         const etaTxt = (child && r.backorderEta) ? _fmtShortDate(r.backorderEta) : '';
         const nameCell = child
           ? `<div class="rcv-wb-name" style="padding-left:16px; position:relative;"><span style="position:absolute; left:0; color:#6366f1;">↳</span>${esc(r.product)} <span style="color:#6366f1; font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:0.04em;">· Backorder</span></div>
@@ -51444,6 +51458,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </td>
           <td class="rcv-recv">
             <input type="text" data-received-note-idx="${idx}"
+                   value="${esc(draftNote)}"
                    placeholder="Damaged, short, etc."
                    class="rcv-input"
                    style="width:100%; font-size:12px;" />
@@ -51451,7 +51466,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </tr>`;
       }).join('');
     }
-    document.getElementById('received-modal-notes').value = '';
+    // Restore saved general notes (from a saved draft or a prior receipt) so a
+    // resumed receive keeps them; blank otherwise.
+    document.getElementById('received-modal-notes').value = (draft && s.receivedNotes) ? s.receivedNotes : '';
     // Restore a previously-entered freight adjustment for this shipment
     // (stored signed: negative = credit).
     const freightInp = document.getElementById('rec-fin-freight');
@@ -51861,6 +51878,47 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _receivedModalCtx = null;
   }
 
+  // Stable per-row key for the receiving draft — survives reopen as long as the
+  // shipment's workbooks / backorders don't change. (idx alone is fragile.)
+  function _recRowKey(r) {
+    return r && r.isBackorderChild ? ('bo:' + r.backorderId + '|' + r.key) : ('wb:' + (r ? r.key : ''));
+  }
+
+  // Save progress — persist the entered received quantities, per-row notes,
+  // general notes and freight adjustment WITHOUT completing the receipt. No
+  // #accounting PDF, no status change, no discrepancy flag, commissions
+  // untouched. The shipment stays in Receiving so the operator can resume later.
+  // Restored by openReceivedModal from s.receiveDraft.
+  function saveReceiveProgress(btn) {
+    if (!_receivedModalCtx) return;
+    const s = shipmentData[_receivedModalCtx.shipmentId];
+    if (!s) return;
+    const rows = _receivedModalCtx.rows || [];
+    const draft = {};
+    rows.forEach((r, idx) => {
+      const qtyInp  = document.querySelector(`#received-audit-tbody input[data-received-idx="${idx}"]`);
+      const noteInp = document.querySelector(`#received-audit-tbody input[data-received-note-idx="${idx}"]`);
+      draft[_recRowKey(r)] = {
+        qty:  qtyInp  ? (qtyInp.value  || '') : '',
+        note: noteInp ? (noteInp.value || '') : ''
+      };
+    });
+    s.receiveDraft = draft;
+    s.receiveDraftAt = new Date().toISOString();
+    s.receivedNotes = document.getElementById('received-modal-notes').value.trim();
+    try { s.receivingFreightAdj = _recFinSignedFreight(); } catch (_) {}
+    saveShipments();
+    // Button feedback — "finished saving" without leaving the modal.
+    if (btn) {
+      const prev = btn.textContent;
+      btn.textContent = '✓ Saved';
+      btn.disabled = true;
+      btn.style.color = 'var(--success, #16a34a)';
+      setTimeout(() => { btn.textContent = prev || 'Save progress'; btn.disabled = false; btn.style.color = ''; }, 2000);
+    }
+    if (typeof _msToast === 'function') _msToast('Receiving progress saved — not yet confirmed. The shipment stays in Receiving.', 'success');
+  }
+
   function confirmReceivedModal(acknowledge) {
     if (!_receivedModalCtx) return;
     const ctx = _receivedModalCtx;
@@ -51953,6 +52011,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     // invoice-styled reconciliation PDF to #accounting — one per client.
     s.status = 'received';
     s.receivedAt = new Date().toISOString();
+    // Receipt is complete — drop the in-progress save draft so it doesn't linger.
+    delete s.receiveDraft; delete s.receiveDraftAt;
     s.discrepancyFlagged = false;
     s.discrepancyAcknowledged = hasDiscrepancy;
     // Any backorder (stored on this shipment) whose remaining units all just
