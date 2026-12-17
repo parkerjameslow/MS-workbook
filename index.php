@@ -46530,16 +46530,40 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   let _payoutDetailShipping = 0;       // editable: the FULL actual freight bill paid
   let _payoutDetailKnownShipping = 0;  // read-only: shipping already collected in the quotes
   let _payoutDetailBaseProfit = 0;     // original profit BEFORE any freight overage
+  // Reconstruct an order's quoted ("known") shipping from the live shipment/order
+  // data — used to self-heal legacy payouts committed before known_shipping
+  // existed (and which the operator can no longer re-commit from Receiving once
+  // the shipment has moved on). Sums the per-workbook pricingShippingCostUsd for
+  // the payout's order. Returns 0 if the data isn't available.
+  function _payoutDerivedKnownShipping(p) {
+    if (!p) return 0;
+    const s = shipmentData[p.shipment_id];
+    if (!s) return 0;
+    let rows = [];
+    try { rows = _buildReceiveAuditRows(s) || []; } catch (_) { return 0; }
+    let known = 0;
+    rows.forEach(r => { if (r && String(r.orderId) === String(p.order_id)) known += (parseFloat(r.shipping) || 0); });
+    return Math.round(known * 100) / 100;
+  }
   function openPayoutDetail(id) {
     const p = commissionPayoutsData.find(x => x.id == id);
     if (!p) return;
     _payoutDetailId = id;
     _payoutDetailAlloc = (p.allocations || []).map(a => ({ employee: a.employee || '', percent: parseFloat(a.percent) || 0 }));
     if (!_payoutDetailAlloc.length) _payoutDetailAlloc = [{ employee: 'Karen', percent: 10 }, { employee: 'Parker', percent: 10 }];
-    _payoutDetailShipping      = parseFloat(p.actual_shipping) || 0;   // full bill
-    _payoutDetailKnownShipping = parseFloat(p.known_shipping) || 0;    // quoted
-    // base (original profit) = actual_profit + overage, where overage = full bill − known.
-    _payoutDetailBaseProfit = (parseFloat(p.actual_profit) || 0) + (_payoutDetailShipping - _payoutDetailKnownShipping);
+    let known = parseFloat(p.known_shipping) || 0;
+    let full  = parseFloat(p.actual_shipping) || 0;   // full bill on new rows; OVERAGE-only on legacy rows
+    if (!(known > 0)) {
+      // Legacy row: known shipping wasn't stored and actual_shipping held only the
+      // overage. Rebuild the quoted shipping from the order and promote the stored
+      // overage to the FULL bill (known + overage).
+      const derived = _payoutDerivedKnownShipping(p);
+      if (derived > 0) { known = derived; full = derived + (parseFloat(p.actual_shipping) || 0); }
+    }
+    _payoutDetailShipping      = full;    // full actual freight bill
+    _payoutDetailKnownShipping = known;   // quoted shipping already collected
+    // base (original profit) = actual_profit + overage, where overage = full − known.
+    _payoutDetailBaseProfit = (parseFloat(p.actual_profit) || 0) + (full - known);
     _renderPayoutDetail();
   }
   // The overage beyond what was quoted (can be negative = saving). Only this
