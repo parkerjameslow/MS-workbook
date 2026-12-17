@@ -46190,7 +46190,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const clientPill = p.client_name ? `<span style="background:var(--surface2); color:var(--text-muted); font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${esc(p.client_name)}</span>` : '';
       // Title = the shipment name we committed under (persisted, else resolved
       // live from the shipment); the order number drops to a subtext line.
-      const _orderLabel = p.order_name || ('Order ' + p.order_id);
+      const _orderLabel = orderData[p.order_id] ? _orderDisplayName(orderData[p.order_id]) : (p.order_name || ('Order ' + p.order_id));
       const _shipName = p.shipment_name
         || (p.shipment_id && shipmentData[p.shipment_id] && shipmentData[p.shipment_id].name) || '';
       const _title = _shipName || _orderLabel;
@@ -46593,7 +46593,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     ov.innerHTML = `
       <div class="modal" style="max-width:520px; width:94%; display:flex; flex-direction:column; max-height:calc(100vh - 48px);">
         <div style="display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:1px solid var(--border);">
-          <div style="font-size:18px; font-weight:600; color:var(--text);">${esc(((orderData[p.order_id] && orderData[p.order_id].name) || p.order_name || ('Order ' + p.order_id)))}</div>
+          <div style="font-size:18px; font-weight:600; color:var(--text);">${esc(orderData[p.order_id] ? _orderDisplayName(orderData[p.order_id]) : (p.order_name || ('Order ' + p.order_id)))}</div>
           <button type="button" class="btn btn-ghost" style="padding:4px 10px;" onclick="closePayoutDetail()">✕</button>
         </div>
         <div style="padding:16px 18px; overflow-y:auto;">${bodyHtml}</div>
