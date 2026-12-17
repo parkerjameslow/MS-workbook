@@ -343,6 +343,13 @@ try {
     $has = $pdo->query("SHOW COLUMNS FROM commission_payouts LIKE 'actual_shipping'")->fetch();
     if (!$has) $pdo->exec("ALTER TABLE commission_payouts ADD COLUMN actual_shipping DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER actual_profit");
 } catch (Exception $e) { /* best-effort */ }
+// known_shipping = the shipping already collected in the quotes (per-order share).
+// actual_shipping now holds the FULL actual freight bill; profit is reduced only
+// by the overage (actual_shipping − known_shipping), so both are stored.
+try {
+    $has = $pdo->query("SHOW COLUMNS FROM commission_payouts LIKE 'known_shipping'")->fetch();
+    if (!$has) $pdo->exec("ALTER TABLE commission_payouts ADD COLUMN known_shipping DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER actual_shipping");
+} catch (Exception $e) { /* best-effort */ }
 
 // Auto-create portal_tokens table
 $pdo->exec("CREATE TABLE IF NOT EXISTS portal_tokens (
@@ -7920,8 +7927,8 @@ switch ($action) {
         }
         $up = $pdo->prepare("
             INSERT INTO commission_payouts
-              (order_id, order_name, client_id, client_name, shipment_id, shipment_name, actual_profit, actual_shipping, allocations, committed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+              (order_id, order_name, client_id, client_name, shipment_id, shipment_name, actual_profit, actual_shipping, known_shipping, allocations, committed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             ON DUPLICATE KEY UPDATE
               order_name     = VALUES(order_name),
               client_id      = VALUES(client_id),
@@ -7930,6 +7937,7 @@ switch ($action) {
               shipment_name  = VALUES(shipment_name),
               actual_profit  = IF(status = 'paid', actual_profit, VALUES(actual_profit)),
               actual_shipping= IF(status = 'paid', actual_shipping, VALUES(actual_shipping)),
+              known_shipping = IF(status = 'paid', known_shipping, VALUES(known_shipping)),
               committed_at   = IF(status = 'paid', committed_at, NOW())
         ");
         $committed = 0;
@@ -7938,9 +7946,14 @@ switch ($action) {
             if ($oid === '') continue;
             $profit = round((float)($p['actual_profit'] ?? 0), 2);
             $shipping = round((float)($p['actual_shipping'] ?? 0), 2);
-            // Seed allocation only for brand-new rows — Karen 10%, rest Company.
-            $karen = round($profit * 0.10, 2);
-            $defaultAlloc = json_encode([['employee' => 'Karen', 'percent' => 10, 'amount' => $karen]]);
+            $knownShip = round((float)($p['known_shipping'] ?? 0), 2);
+            // Seed allocation only for brand-new rows — Karen 10% + Parker 10%,
+            // rest Company. Operator can add/adjust from the payout screen.
+            $ten = round($profit * 0.10, 2);
+            $defaultAlloc = json_encode([
+                ['employee' => 'Karen',  'percent' => 10, 'amount' => $ten],
+                ['employee' => 'Parker', 'percent' => 10, 'amount' => $ten],
+            ]);
             $up->execute([
                 $oid,
                 (string)($p['order_name'] ?? ''),
@@ -7950,6 +7963,7 @@ switch ($action) {
                 isset($p['shipment_name']) && $p['shipment_name'] !== '' ? (string)$p['shipment_name'] : null,
                 $profit,
                 $shipping,
+                $knownShip,
                 $defaultAlloc,
             ]);
             $committed++;
@@ -8001,8 +8015,14 @@ switch ($action) {
         if ($hasProfit) {
             $newProfit   = round((float)($input['actual_profit'] ?? 0), 2);
             $newShipping = round((float)($input['actual_shipping'] ?? 0), 2);
-            $st = $pdo->prepare("UPDATE commission_payouts SET allocations = ?, actual_profit = ?, actual_shipping = ? WHERE id = ?");
-            $st->execute([json_encode($clean), $newProfit, $newShipping, $id]);
+            if (array_key_exists('known_shipping', $input)) {
+                $newKnown = round((float)($input['known_shipping'] ?? 0), 2);
+                $st = $pdo->prepare("UPDATE commission_payouts SET allocations = ?, actual_profit = ?, actual_shipping = ?, known_shipping = ? WHERE id = ?");
+                $st->execute([json_encode($clean), $newProfit, $newShipping, $newKnown, $id]);
+            } else {
+                $st = $pdo->prepare("UPDATE commission_payouts SET allocations = ?, actual_profit = ?, actual_shipping = ? WHERE id = ?");
+                $st->execute([json_encode($clean), $newProfit, $newShipping, $id]);
+            }
         } else {
             $st = $pdo->prepare("UPDATE commission_payouts SET allocations = ? WHERE id = ?");
             $st->execute([json_encode($clean), $id]);

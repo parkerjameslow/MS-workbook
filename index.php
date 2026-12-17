@@ -45810,6 +45810,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         ...r,
         actual_profit: parseFloat(r.actual_profit) || 0,
         actual_shipping: parseFloat(r.actual_shipping) || 0,
+        known_shipping: parseFloat(r.known_shipping) || 0,
         allocations: Array.isArray(r.allocations) ? r.allocations : [],
       }));
     } catch (e) { console.error('[commissions] loadCommissionPayouts failed', e); }
@@ -46276,14 +46277,56 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
       </div>`;
     }).join('');
+    // ── Company tile — what's left after the employee splits (actual profit −
+    // Σ allocations), i.e. the money going back into the company. Shown only on
+    // the unfiltered board (it's the whole-company remainder, not per-employee).
+    let companyCard = '';
+    if (!empFilter) {
+      const co = { total: 0, pending: 0, paid: 0, orders: 0 };
+      payouts.forEach(p => {
+        const profit = parseFloat(p.actual_profit) || 0;
+        const empSum = (p.allocations || []).reduce((s, a) => s + (parseFloat(a.amount) || 0), 0);
+        const amt = profit - empSum;
+        co.total += amt;
+        if (p.status === 'paid') co.paid += amt; else co.pending += amt;
+        co.orders += 1;
+      });
+      if (co.orders > 0) {
+        const paidPct = co.total > 0 ? Math.max(0, Math.min(100, (co.paid / co.total) * 100)) : 0;
+        companyCard = `
+      <div class="section-card" style="padding:13px 14px; border:1px solid var(--accent);">
+        <div style="display:flex; align-items:center; gap:9px;">
+          <span style="width:30px; height:30px; border-radius:8px; background:var(--accent); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex:0 0 auto;">Co</span>
+          <div style="flex:1 1 auto; min-width:0; font-size:14px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Company</div>
+          <span style="background:var(--accent-soft, #eef2ff); color:var(--accent); font-size:11px; font-weight:600; padding:2px 9px; border-radius:999px; white-space:nowrap;">${co.orders} order${co.orders === 1 ? '' : 's'}</span>
+        </div>
+        <div style="margin-top:11px; font-size:11px; color:var(--text-muted);">Back to company</div>
+        <div style="font-size:21px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; margin-top:1px;">${fmt2(co.total)}</div>
+        <div style="height:5px; border-radius:999px; background:var(--surface2); margin-top:9px; overflow:hidden;">
+          <div style="height:100%; width:${paidPct}%; background:#16a34a; border-radius:999px;"></div>
+        </div>
+        <div style="display:flex; gap:20px; margin-top:10px; padding-top:9px; border-top:1px solid var(--border);">
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:5px;"><span style="width:7px; height:7px; border-radius:50%; background:var(--accent);"></span>Pending</div>
+            <div style="font-size:14px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; margin-top:2px;">${fmt2(co.pending)}</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:5px;"><span style="width:7px; height:7px; border-radius:50%; background:#16a34a;"></span>Paid</div>
+            <div style="font-size:14px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums; margin-top:2px;">${fmt2(co.paid)}</div>
+          </div>
+        </div>
+      </div>`;
+      }
+    }
+    const hasCards = emps.length || companyCard;
     const empSection = `
       <div style="margin-bottom:18px;">
         <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
           <span style="font-size:15px; font-weight:600; color:var(--text);">By employee</span>
-          <span style="font-size:12px; color:var(--text-muted);">${emps.length} employee${emps.length === 1 ? '' : 's'}</span>
+          <span style="font-size:12px; color:var(--text-muted);">${emps.length} employee${emps.length === 1 ? '' : 's'}${companyCard ? ' + company' : ''}</span>
         </div>
-        ${emps.length
-          ? `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px;">${empCards}</div>`
+        ${hasCards
+          ? `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px;">${companyCard}${empCards}</div>`
           : `<div class="section-card" style="padding:22px 16px; text-align:center; color:var(--text-muted); font-size:13px;">No commissions committed yet.</div>`}
       </div>`;
 
@@ -46484,20 +46527,26 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // across employees (Karen seeded at 10%; the remainder is the Company's).
   let _payoutDetailId = null;
   let _payoutDetailAlloc = [];   // working copy [{employee, percent}]
-  let _payoutDetailShipping = 0; // working copy of actual shipping (editable here)
-  let _payoutDetailBaseProfit = 0; // profit BEFORE shipping (= actual_profit + actual_shipping)
+  let _payoutDetailShipping = 0;       // editable: the FULL actual freight bill paid
+  let _payoutDetailKnownShipping = 0;  // read-only: shipping already collected in the quotes
+  let _payoutDetailBaseProfit = 0;     // original profit BEFORE any freight overage
   function openPayoutDetail(id) {
     const p = commissionPayoutsData.find(x => x.id == id);
     if (!p) return;
     _payoutDetailId = id;
     _payoutDetailAlloc = (p.allocations || []).map(a => ({ employee: a.employee || '', percent: parseFloat(a.percent) || 0 }));
-    if (!_payoutDetailAlloc.length) _payoutDetailAlloc = [{ employee: 'Karen', percent: 10 }];
-    _payoutDetailShipping   = parseFloat(p.actual_shipping) || 0;
-    _payoutDetailBaseProfit = (parseFloat(p.actual_profit) || 0) + _payoutDetailShipping;
+    if (!_payoutDetailAlloc.length) _payoutDetailAlloc = [{ employee: 'Karen', percent: 10 }, { employee: 'Parker', percent: 10 }];
+    _payoutDetailShipping      = parseFloat(p.actual_shipping) || 0;   // full bill
+    _payoutDetailKnownShipping = parseFloat(p.known_shipping) || 0;    // quoted
+    // base (original profit) = actual_profit + overage, where overage = full bill − known.
+    _payoutDetailBaseProfit = (parseFloat(p.actual_profit) || 0) + (_payoutDetailShipping - _payoutDetailKnownShipping);
     _renderPayoutDetail();
   }
-  // Live profit after the (editable) actual shipping is netted out.
-  function _payoutLiveProfit() { return _payoutDetailBaseProfit - (parseFloat(_payoutDetailShipping) || 0); }
+  // The overage beyond what was quoted (can be negative = saving). Only this
+  // moves profit; the known shipping was already collected from the client.
+  function _payoutOverage() { return (parseFloat(_payoutDetailShipping) || 0) - (parseFloat(_payoutDetailKnownShipping) || 0); }
+  // Live profit after the freight overage is netted out.
+  function _payoutLiveProfit() { return _payoutDetailBaseProfit - _payoutOverage(); }
   function closePayoutDetail() {
     _payoutDetailId = null; _payoutDetailAlloc = [];
     const ov = document.getElementById('payout-detail-overlay');
@@ -46543,18 +46592,35 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <span style="font-size:13px; color:var(--text-muted);">Actual profit</span>
           <span id="payout-actual-profit" style="font-size:22px; font-weight:700; color:#15803d; font-variant-numeric:tabular-nums;">${fmt2(profit)}</span>
         </div>
-        <!-- Actual shipping — editable here in case it was missed (e.g. $0 was
-             pushed through at receiving). Changing it recomputes actual profit
-             (base − shipping) and every allocation amount, live. -->
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);">
-          <span style="font-size:13px; color:var(--text-muted);">Actual shipping
-            <span style="display:block; font-size:11px; color:var(--text-muted); opacity:0.8;">Freight found at/after receipt — reduces profit</span>
-          </span>
-          <span style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
-            <span style="color:var(--text-muted);">$</span>
-            <input type="number" step="0.01" id="payout-shipping-input" value="${_payoutDetailShipping}" ${isPaid ? 'disabled' : ''} class="rcv-input" style="width:120px; text-align:right;" oninput="_payoutDetailShippingChanged()" />
-          </span>
+        <!-- Shipping — the ACTUAL freight bill is editable (in case it was
+             missed, e.g. $0 pushed through at receiving). We show the shipping
+             already collected in the quotes as context; only the overage beyond
+             it reduces profit. Changing the bill recomputes actual profit and
+             every allocation amount, live. -->
+        <div style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--border); display:flex; flex-direction:column; gap:7px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+            <span style="font-size:13px; color:var(--text-muted);">Original shipping <span style="opacity:0.75;">(in the quotes)</span></span>
+            <span style="font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--text);">${fmt2(_payoutDetailKnownShipping)}</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+            <span style="font-size:13px; color:var(--text-muted);">Actual shipping paid
+              <span style="display:block; font-size:11px; color:var(--text-muted); opacity:0.8;">What we actually paid the carrier</span>
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
+              <span style="color:var(--text-muted);">$</span>
+              <input type="number" step="0.01" id="payout-shipping-input" value="${_payoutDetailShipping}" ${isPaid ? 'disabled' : ''} class="rcv-input" style="width:120px; text-align:right;" oninput="_payoutDetailShippingChanged()" />
+            </span>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+            <span style="font-size:12px; color:var(--text-muted);" id="payout-overage-label">${_payoutOverage() >= 0 ? 'Overage vs. quote' : 'Saving vs. quote'}</span>
+            <span style="font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:${_payoutOverage() > 0 ? '#b91c1c' : (_payoutOverage() < 0 ? '#15803d' : 'var(--text-muted)')};" id="payout-overage-amt">${_payoutOverage() === 0 ? fmt2(0) : (_payoutOverage() > 0 ? '− ' + fmt2(_payoutOverage()) : '+ ' + fmt2(Math.abs(_payoutOverage())))}</span>
+          </div>
         </div>
+        ${(() => { const nt = (orderData[p.order_id] && orderData[p.order_id].reorderFreightNote || '').trim(); return nt ? `
+        <div style="margin-top:12px; padding:10px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px;">
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:4px;">Note for next reorder</div>
+          <div style="font-size:13px; color:var(--text); white-space:pre-wrap;">${esc(nt)}</div>
+        </div>` : ''; })()}
       </div>
       <div style="border-top:1px solid var(--border); padding-top:8px;">
         ${rowHtml}
@@ -46626,6 +46692,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       ap.textContent = '$' + prof.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       ap.style.color = prof >= 0 ? '#15803d' : '#b91c1c';
     }
+    // Live-update the overage line (actual bill − known shipping).
+    const ov = _payoutOverage();
+    const fmt2 = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const ovLbl = document.getElementById('payout-overage-label');
+    if (ovLbl) ovLbl.textContent = ov >= 0 ? 'Overage vs. quote' : 'Saving vs. quote';
+    const ovAmt = document.getElementById('payout-overage-amt');
+    if (ovAmt) {
+      ovAmt.textContent = ov === 0 ? fmt2(0) : (ov > 0 ? '− ' + fmt2(ov) : '+ ' + fmt2(Math.abs(ov)));
+      ovAmt.style.color = ov > 0 ? '#b91c1c' : (ov < 0 ? '#15803d' : 'var(--text-muted)');
+    }
     _payoutDetailLiveRecalc();
   }
   async function savePayoutAlloc(thenPay) {
@@ -46636,15 +46712,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
     const profit = Math.round(_payoutLiveProfit() * 100) / 100;
     const shipping = Math.round((parseFloat(_payoutDetailShipping) || 0) * 100) / 100;
+    const known = Math.round((parseFloat(_payoutDetailKnownShipping) || 0) * 100) / 100;
     const allocations = _payoutDetailAlloc.filter(a => (a.employee || '').trim() !== '').map(a => ({
       employee: a.employee.trim(),
       percent: parseFloat(a.percent) || 0,
       amount: Math.round(profit * (parseFloat(a.percent) || 0) / 100 * 100) / 100,
     }));
     try {
-      const res = await apiCall('update_commission_payout', { id: _payoutDetailId, allocations, actual_profit: profit, actual_shipping: shipping });
+      const res = await apiCall('update_commission_payout', { id: _payoutDetailId, allocations, actual_profit: profit, actual_shipping: shipping, known_shipping: known });
       if (!res || !res.success) throw new Error(res && res.error ? res.error : 'save failed');
-      if (p) { p.allocations = allocations; p.actual_profit = profit; p.actual_shipping = shipping; }
+      if (p) { p.allocations = allocations; p.actual_profit = profit; p.actual_shipping = shipping; p.known_shipping = known; }
       if (thenPay) {
         const r2 = await apiCall('set_commission_payout_status', { id: _payoutDetailId, status: 'paid' });
         if (!r2 || !r2.success) throw new Error(r2 && r2.error ? r2.error : 'pay failed');
@@ -51883,11 +51960,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       });
       const orderId = se ? se.orderId : (r.orderName || 'order');
       const o = orderData[orderId] || {};
-      if (!byOrder[orderId]) byOrder[orderId] = { order_id: String(orderId), order_name: o.name || r.orderName || `Order #${orderId}`, client_name: r.clientName || '', client_id: (o.clientId || ''), profit: 0 };
+      if (!byOrder[orderId]) byOrder[orderId] = { order_id: String(orderId), order_name: o.name || r.orderName || `Order #${orderId}`, client_name: r.clientName || '', client_id: (o.clientId || ''), profit: 0, known: 0 };
       byOrder[orderId].profit += (r.profit || 0);
+      byOrder[orderId].known  += (r.shipping || 0);  // quoted shipping already collected
     });
     const totalProfit = Object.values(byOrder).reduce((a, b) => a + b.profit, 0);
     return Object.values(byOrder).map(ob => {
+      // `freight` is the shipment-wide OVERAGE (actual bill − known shipping),
+      // split across orders by profit. The full actual bill for this order =
+      // its known shipping + its overage share.
       const share = (totalProfit !== 0) ? (freight * (ob.profit / totalProfit)) : (freight / Object.keys(byOrder).length);
       return {
         order_id: ob.order_id,
@@ -51897,9 +51978,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         shipment_id: String(ctx.shipmentId),
         shipment_name: (s && s.name) || '',
         actual_profit: Math.round((ob.profit - share) * 100) / 100,
-        // Freight netted out — stored so the payout screen can re-edit shipping
-        // later (base profit = actual_profit + actual_shipping).
-        actual_shipping: Math.round(share * 100) / 100,
+        // Full actual freight bill for this order (known shipping + overage
+        // share). The payout screen shows this as "Actual shipping paid" and the
+        // known shipping as context; profit is reduced only by the overage.
+        actual_shipping: Math.round((ob.known + share) * 100) / 100,
+        known_shipping: Math.round(ob.known * 100) / 100,
       };
     });
   }
