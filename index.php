@@ -20747,10 +20747,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
             <div class="psb-head"><span class="psb-title">Full pallet</span><span class="psb-pill">Capacity</span></div>
             <div class="psb-row">
               <div class="psb-cell"><div class="psb-label">Units per case</div><div class="psb-num">${_upc}</div></div>
-              <div class="psb-cell"><div class="psb-label">${_casesLabel} per pallet</div><div class="psb-num">${totalPerPallet.toLocaleString()}</div></div>
-              <div class="psb-cell"><div class="psb-label">Total units per pallet</div><div class="psb-num">${_fullUnitsPerPallet.toLocaleString()}</div></div>
+              <div class="psb-cell"><div class="psb-label">${_casesLabel}</div><div class="psb-num">${totalPerPallet.toLocaleString()}</div></div>
+              <div class="psb-cell"><div class="psb-label">Total units</div><div class="psb-num">${_fullUnitsPerPallet.toLocaleString()}</div></div>
               <div class="psb-cell psb-cell-accent"><div class="psb-label">Pallets needed</div><div class="psb-num">${palletsNeeded || 0}</div></div>
-              ${_weightCell('Weight per pallet', palletWeightKg)}
+              ${_weightCell('Weight', palletWeightKg)}
             </div>
           </div>
         </div>
