@@ -46670,7 +46670,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
              every allocation amount, live. -->
         <div style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--border); display:flex; flex-direction:column; gap:7px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
-            <span style="font-size:13px; color:var(--text-muted);">Original shipping <span style="opacity:0.75;">(in the quotes)</span></span>
+            <span style="font-size:13px; color:var(--text-muted);">Original Shipping Quote</span>
             <span style="font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--text);">${fmt2(_payoutDetailKnownShipping)}</span>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
@@ -46679,7 +46679,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             </span>
             <span style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
               <span style="color:var(--text-muted);">$</span>
-              <input type="number" step="0.01" id="payout-shipping-input" value="${_payoutDetailShipping}" ${isPaid ? 'disabled' : ''} class="rcv-input" style="width:120px; text-align:right;" oninput="_payoutDetailShippingChanged()" />
+              <input type="text" inputmode="decimal" id="payout-shipping-input" value="${(parseFloat(_payoutDetailShipping) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}" ${isPaid ? 'disabled' : ''} class="rcv-input" style="width:120px; text-align:right;" oninput="_payoutDetailShippingChanged()" onblur="_payoutShippingFormat()" />
             </span>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
@@ -46755,9 +46755,19 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // The operator edited the Actual shipping — recompute the profit headline, then
   // cascade through the allocation amounts + company remainder. No full re-render
   // so the shipping input keeps focus while typing.
-  function _payoutDetailShippingChanged() {
+  // Read the (comma-formatted) actual-shipping input into the working value.
+  function _payoutReadShippingInput() {
     const inp = document.getElementById('payout-shipping-input');
-    if (inp) _payoutDetailShipping = parseFloat(inp.value) || 0;
+    if (inp) _payoutDetailShipping = parseFloat(String(inp.value).replace(/[^0-9.\-]/g, '')) || 0;
+  }
+  // Reformat the actual-shipping field with thousands separators on blur.
+  function _payoutShippingFormat() {
+    _payoutReadShippingInput();
+    const inp = document.getElementById('payout-shipping-input');
+    if (inp) inp.value = (parseFloat(_payoutDetailShipping) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function _payoutDetailShippingChanged() {
+    _payoutReadShippingInput();
     const prof = _payoutLiveProfit();
     const ap = document.getElementById('payout-actual-profit');
     if (ap) {
@@ -46779,8 +46789,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   async function savePayoutAlloc(thenPay) {
     if (!_payoutDetailId) return;
     _payoutDetailReadInputs();
-    const shipInp = document.getElementById('payout-shipping-input');
-    if (shipInp) _payoutDetailShipping = parseFloat(shipInp.value) || 0;
+    _payoutReadShippingInput();
     const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
     const profit = Math.round(_payoutLiveProfit() * 100) / 100;
     const shipping = Math.round((parseFloat(_payoutDetailShipping) || 0) * 100) / 100;
@@ -51973,7 +51982,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       <span style="font-size:${big ? '19px' : '13px'}; font-weight:${big ? '800' : '700'}; font-variant-numeric:tabular-nums; color:${color};">${val}</span></div>`;
     summary.innerHTML = `<div style="display:flex; flex-direction:column; gap:6px; max-width:440px; margin-left:auto;">
       ${line('Original order profit', m2(sumProfit), sumProfit >= 0 ? '#047857' : '#b91c1c')}
-      ${line('Quoted shipping (already in the quotes)', m2(sumShipping), 'var(--text)')}
+      ${line('Original Shipping Quote', m2(sumShipping), 'var(--text)')}
       ${line('Actual freight paid', actualShip > 0 ? m2(actualShip) : '—', actualShip > 0 ? 'var(--text)' : 'var(--text-muted)')}
       ${line(adj >= 0 ? 'Overage vs. quote' : 'Saving vs. quote', adjLabel, adjColor)}
       ${line('Actual profit', m2(actual), actual >= 0 ? '#047857' : '#b91c1c', true)}
