@@ -51101,6 +51101,25 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
     const metaLine = metaParts.join(' · ');
 
+    // At-a-glance received summary — total received vs expected (units) once a
+    // receipt exists, so the card gives context without opening the audit.
+    const recSummaryHtml = (function () {
+      const audit = Array.isArray(s.receivedAudit) ? s.receivedAudit : [];
+      if (!audit.length) return '';
+      let exp = 0, rec = 0;
+      audit.forEach(a => { exp += Number(a.expectedQty) || 0; rec += Number(a.receivedQty) || 0; });
+      if (exp <= 0 && rec <= 0) return '';
+      const fmt = n => Number(n).toLocaleString('en-US');
+      const delta = rec - exp;
+      const col = delta === 0 ? '#16a34a' : (delta < 0 ? '#dc2626' : '#E8751A');
+      const tail = delta === 0 ? 'all accounted for'
+                 : (delta < 0 ? `${fmt(-delta)} short` : `${fmt(delta)} over`);
+      return `<div class="rec-recv-summary" style="margin-top:4px; font-size:12px; color:var(--text-muted);">
+          Received <strong style="color:var(--text);">${fmt(rec)}</strong> of ${fmt(exp)} units
+          · <span style="color:${col}; font-weight:700;">${tail}</span>
+        </div>`;
+    })();
+
     // Workbook / order reference column (center) — one row per order on
     // the shipment, click-through to the order detail.
     const fileIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
@@ -51124,6 +51143,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <span class="sc2-status" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span>
           </div>
           <div class="sc2-sub">${metaLine}</div>
+          ${recSummaryHtml}
           ${flagged ? `<div class="rec-review-note" style="margin-top:4px;">⚠ ${discCount} line${discCount === 1 ? '' : 's'} need${discCount === 1 ? 's' : ''} review</div>` : ''}
         </div>
         <div class="rec-wb">
