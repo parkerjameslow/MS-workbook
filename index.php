@@ -2384,6 +2384,14 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 12px;
       cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 2;
     }
+    .image-gallery-item .img-download {
+      position: absolute; top: 4px; left: 4px; background: rgba(0,0,0,0.6); color: #fff;
+      border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 12px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 2;
+      text-decoration: none; line-height: 1; font-family: inherit;
+    }
+    .image-gallery-item .img-download:hover,
+    .image-gallery-item .img-remove:hover { background: rgba(0,0,0,0.82); }
     .image-add-btn {
       width: 120px; height: 120px; border: 2px dashed var(--border); border-radius: var(--radius);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -2436,6 +2444,23 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       cursor: pointer; z-index: 621; font-family: inherit;
     }
     .art-preview-close:hover { background: rgba(255,255,255,0.28); }
+    .art-preview-nav {
+      position: fixed; top: 50%; transform: translateY(-50%);
+      width: 48px; height: 48px; border-radius: 50%;
+      background: rgba(255,255,255,0.15); color: #fff;
+      font-size: 30px; line-height: 1; border: none;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; z-index: 621; font-family: inherit; user-select: none;
+    }
+    .art-preview-nav:hover { background: rgba(255,255,255,0.3); }
+    .art-preview-prev { left: 20px; }
+    .art-preview-next { right: 20px; }
+    .art-preview-count {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.6); color: #fff; z-index: 621;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+      padding: 5px 12px; border-radius: 999px; font-family: inherit;
+    }
     /* Inline-preview tile decorations — small badges that label the
        file type at the bottom of a thumbnail (PDF / VIDEO) and the
        play-button overlay centered on video tiles. */
@@ -9695,6 +9720,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
            videos all preview inline without bouncing to a new tab. -->
       <div class="art-preview-overlay" id="artPreviewOverlay" onclick="_artPreviewBackdrop(event)">
         <button class="art-preview-close" type="button" onclick="closeArtPreview()" title="Close (Esc)">×</button>
+        <button class="art-preview-nav art-preview-prev" id="artPreviewPrev" type="button" onclick="event.stopPropagation(); _artPreviewStep(-1)" title="Previous (←)" style="display:none;">‹</button>
+        <button class="art-preview-nav art-preview-next" id="artPreviewNext" type="button" onclick="event.stopPropagation(); _artPreviewStep(1)" title="Next (→)" style="display:none;">›</button>
+        <div class="art-preview-count" id="artPreviewCount" style="display:none;"></div>
         <div class="art-preview-content" id="artPreviewContent" onclick="event.stopPropagation()"></div>
       </div>
       <!-- Video Lightbox -->
@@ -16521,6 +16549,26 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       </a>${removeBtnHtml}`;
   }
 
+  // Download a workbook file with its real filename. Fetches the bytes → blob so
+  // the browser saves (not navigates), which works for every type; falls back to
+  // opening the URL if the fetch is blocked. Called from the tile ⬇ button.
+  async function downloadWbFile(url, name, e) {
+    if (e) { try { e.preventDefault(); e.stopPropagation(); } catch (_) {} }
+    const fname = name || ((typeof _artFileBasename === 'function') ? _artFileBasename(url) : '') || 'download';
+    try {
+      const res = await fetch(url, { credentials: 'omit' });
+      if (!res.ok) throw new Error('fetch ' + res.status);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl; a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+    } catch (_) {
+      try { window.open(url, '_blank', 'noopener'); } catch (__) {}
+    }
+  }
+
   // Render the unified file pool into a gallery container (#imageGallery or
   // #artGallery). Both call this so they mirror each other.
   function _renderFileGallery(containerId) {
@@ -16532,8 +16580,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const item = document.createElement('div');
       item.className = 'image-gallery-item';
       const urlAttr = String(img.url).replace(/'/g, "\\'");
+      const dlName = ((typeof _artFileBasename === 'function') ? _artFileBasename(img.url) : '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      const downloadBtn = `<button class="img-download" onclick="downloadWbFile('${urlAttr}', '${dlName}', event)" title="Download ${dlName}">⬇</button>`;
       const removeBtn = `<button class="img-remove" onclick="removeWbFile('${urlAttr}', event)" title="Remove">✕</button>`;
-      item.innerHTML = _buildFileTileInner(img.url, removeBtn);
+      item.innerHTML = _buildFileTileInner(img.url, downloadBtn + removeBtn);
       // Robust double-click → preview on the whole tile, for every
       // previewable kind. Covers cases where a PDF/video <embed> swallows
       // the inner .art-tile-clicker (seen on the Workbook tab), and gives
@@ -16622,13 +16672,54 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   // a double-click (which would otherwise land on the backdrop and instantly
   // close the previewer the first click just opened).
   let _artPreviewOpenedAt = 0;
+  let _artPreviewNav = [];    // ordered URLs the ← / → arrows step through
+  let _artPreviewIdx = -1;    // current position in _artPreviewNav
   function _artPreviewBackdrop(e) {
     if (e.target !== e.currentTarget) return;            // only the backdrop, not the content
     if (Date.now() - _artPreviewOpenedAt < 400) return;  // tail of a double-click — keep it open
     closeArtPreview();
   }
-  async function openArtPreview(url) {
+  // Is this file previewable inline (so arrow-stepping lands on something we can
+  // actually show, not a file that just opens a new tab)?
+  function _artPreviewable(u) {
+    const k = (typeof _artFileKind === 'function') ? _artFileKind(u) : 'file';
+    return ['image', 'pdf', 'video', '3d'].includes(k) || (k === 'design' && String(u).toLowerCase().endsWith('.ai'));
+  }
+  // Build the arrow-navigation list for the file being previewed: the workbook's
+  // file pool (same set the gallery shows), filtered to previewable files, with
+  // the opened file's position found. Falls back to just the one file.
+  function _artPreviewBuildNav(url) {
+    let list = [];
+    try { if (typeof _unifiedWbFiles === 'function') list = _unifiedWbFiles().map(f => f && f.url).filter(Boolean); } catch (_) {}
+    list = list.filter(_artPreviewable);
+    const idx = list.indexOf(url);
+    if (idx >= 0) { _artPreviewNav = list; _artPreviewIdx = idx; }
+    else { _artPreviewNav = [url]; _artPreviewIdx = 0; }
+    _artPreviewUpdateNavUI();
+  }
+  // Show/hide the ← / → arrows + "n of N" counter based on the nav list.
+  function _artPreviewUpdateNavUI() {
+    const prev = document.getElementById('artPreviewPrev');
+    const next = document.getElementById('artPreviewNext');
+    const count = document.getElementById('artPreviewCount');
+    const many = _artPreviewNav.length > 1;
+    if (prev) prev.style.display = many ? 'flex' : 'none';
+    if (next) next.style.display = many ? 'flex' : 'none';
+    if (count) {
+      count.style.display = many ? 'block' : 'none';
+      if (many) count.textContent = `${_artPreviewIdx + 1} of ${_artPreviewNav.length}`;
+    }
+  }
+  // Step to the previous (-1) / next (+1) file in the nav list, wrapping around.
+  function _artPreviewStep(dir) {
+    if (_artPreviewNav.length < 2) return;
+    _artPreviewIdx = (_artPreviewIdx + dir + _artPreviewNav.length) % _artPreviewNav.length;
+    openArtPreview(_artPreviewNav[_artPreviewIdx], true);
+  }
+  async function openArtPreview(url, _keepNav) {
     _artPreviewOpenedAt = Date.now();
+    if (!_keepNav) _artPreviewBuildNav(url);
+    else _artPreviewUpdateNavUI();
     const overlay = document.getElementById('artPreviewOverlay');
     const content = document.getElementById('artPreviewContent');
     if (!overlay || !content) {
@@ -16747,13 +16838,17 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     // Wipe content so any <video> or <iframe> stops playing / loading
     // and doesn't keep memory in the background after close.
     if (content) content.innerHTML = '';
+    _artPreviewNav = []; _artPreviewIdx = -1;
+    try { _artPreviewUpdateNavUI(); } catch (_) {}
   }
-  // ESC closes the art preview if it's open. Doesn't interfere with
-  // other ESC handlers because we no-op when the overlay isn't open.
+  // ESC closes the art preview; ← / → flip through the workbook's files when
+  // more than one is previewable. No-ops when the overlay isn't open.
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
     const overlay = document.getElementById('artPreviewOverlay');
-    if (overlay && overlay.classList.contains('open')) closeArtPreview();
+    if (!overlay || !overlay.classList.contains('open')) return;
+    if (e.key === 'Escape') { closeArtPreview(); return; }
+    if (e.key === 'ArrowLeft')  { e.preventDefault(); _artPreviewStep(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); _artPreviewStep(1); }
   });
 
   function saveArtList() {
