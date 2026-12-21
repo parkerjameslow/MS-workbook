@@ -9682,7 +9682,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </div>
         <div style="font-size:11px; color:var(--text-muted); margin-top:6px; opacity:0.7;">Drag &amp; drop images, videos, PDFs or other files here, click the tile to browse, or paste from clipboard (Ctrl/⌘ + V). Files added here also show on the Art tab.</div>
         <input type="file" id="imgInput" multiple onchange="_routeWorkbookFiles(event.target.files); event.target.value='';" style="display:none;"
-          accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.bmp,.tiff,.tif,.heic,.heif,.avif,.ai,.psd,.eps,.indd,.sketch,.xd,.fig,.pdf,.doc,.docx,.txt,.rtf,.csv,.xlsx,.xls,.ppt,.pptx,.dwg,.dxf,.step,.stp,.iges,.igs,.stl,.obj,.3mf,.sat,.ipt,.iam,.prt,.sldprt,.sldasm,.dgn,.x_t,.x_b,.mp4,.mov,.webm,.avi,.mkv,.m4v,.qt,.mpg,.mpeg,.wmv,.flv,.3gp,.zip,.rar,.7z,.tar,.gz" />
+          accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.bmp,.tiff,.tif,.heic,.heif,.avif,.ai,.psd,.eps,.indd,.sketch,.xd,.fig,.pdf,.doc,.docx,.txt,.rtf,.csv,.xlsx,.xls,.ppt,.pptx,.dwg,.dxf,.step,.stp,.iges,.igs,.stl,.obj,.3mf,.sat,.ipt,.iam,.prt,.sldprt,.sldasm,.dgn,.x_t,.x_b,.f3d,.mp4,.mov,.webm,.avi,.mkv,.m4v,.qt,.mpg,.mpeg,.wmv,.flv,.3gp,.zip,.rar,.7z,.tar,.gz" />
       </div>
 
       <!-- Design File — prominent per-workbook design / spec upload. Sits
@@ -11396,7 +11396,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </div>
         <div style="font-size:11px; color:var(--text-muted); margin-top:6px; opacity:0.7;">Drag &amp; drop art files here, or click the tile to browse. Images, Adobe (AI/PSD/EPS), PDF, CAD (DWG/DXF/STEP/STL/etc.), video, and common docs are all accepted (max 500MB per file). <strong style="color:var(--text-muted);">For Dropbox files:</strong> drag from your Dropbox folder in Finder/Explorer (not dropbox.com) — the desktop app makes them real files the browser can read.</div>
         <input type="file" id="artInput" multiple onchange="handleArtFiles(event)" style="display:none;"
-          accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.bmp,.tiff,.tif,.heic,.heif,.avif,.ai,.psd,.eps,.indd,.sketch,.xd,.fig,.pdf,.doc,.docx,.txt,.rtf,.csv,.xlsx,.xls,.ppt,.pptx,.dwg,.dxf,.step,.stp,.iges,.igs,.stl,.obj,.3mf,.sat,.ipt,.iam,.prt,.sldprt,.sldasm,.dgn,.x_t,.x_b,.mp4,.mov,.webm,.avi,.mkv,.m4v,.qt,.mpg,.mpeg,.wmv,.flv,.3gp,.zip,.rar,.7z,.tar,.gz" />
+          accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.bmp,.tiff,.tif,.heic,.heif,.avif,.ai,.psd,.eps,.indd,.sketch,.xd,.fig,.pdf,.doc,.docx,.txt,.rtf,.csv,.xlsx,.xls,.ppt,.pptx,.dwg,.dxf,.step,.stp,.iges,.igs,.stl,.obj,.3mf,.sat,.ipt,.iam,.prt,.sldprt,.sldasm,.dgn,.x_t,.x_b,.f3d,.mp4,.mov,.webm,.avi,.mkv,.m4v,.qt,.mpg,.mpeg,.wmv,.flv,.3gp,.zip,.rar,.7z,.tar,.gz" />
       </div>
     </div>
   </div>
@@ -15399,9 +15399,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   async function _routeWorkbookFiles(fileList) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    const imgs   = files.filter(f => f.type && f.type.startsWith('image/'));
-    const vids   = files.filter(f => !(f.type && f.type.startsWith('image/')) && (typeof isVideoFile === 'function') && isVideoFile(f));
-    const others = files.filter(f => !(f.type && f.type.startsWith('image/')) && !((typeof isVideoFile === 'function') && isVideoFile(f)));
+    // Only web-safe RASTER images go to the product-image uploader (upload_image,
+    // narrow allowlist). Everything else — SVG, HEIC, TIFF, AI/EPS/PSD, CAD, docs,
+    // archives — routes to the Art uploader (upload_art_file, broad allowlist), so
+    // those uploads aren't rejected just because the OS tagged them image/*.
+    const WEB_IMG = /\.(png|jpe?g|gif|webp)$/i;
+    const imgs   = files.filter(f => WEB_IMG.test(f.name || ''));
+    const rest   = files.filter(f => !WEB_IMG.test(f.name || ''));
+    const vids   = rest.filter(f => (typeof isVideoFile === 'function') && isVideoFile(f));
+    const others = rest.filter(f => !((typeof isVideoFile === 'function') && isVideoFile(f)));
     if (imgs.length)   await handleImages({ target: { files: imgs, value: '' } });
     if (vids.length)   await handleVideoFiles(vids);
     if (others.length) await handleArtFiles({ target: { files: others, value: '' } });

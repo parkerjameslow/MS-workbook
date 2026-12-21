@@ -7173,7 +7173,7 @@ switch ($action) {
             // PDF / docs
             'pdf','doc','docx','txt','rtf','csv','xlsx','xls','ppt','pptx',
             // CAD
-            'dwg','dxf','step','stp','iges','igs','stl','obj','3mf','sat','ipt','iam','prt','sldprt','sldasm','dgn','x_t','x_b',
+            'dwg','dxf','step','stp','iges','igs','stl','obj','3mf','sat','ipt','iam','prt','sldprt','sldasm','dgn','x_t','x_b','f3d',
             // Video
             'mp4','mov','webm','avi','mkv','m4v','qt','mpg','mpeg','wmv','flv','3gp',
             // Archives
@@ -7288,7 +7288,7 @@ switch ($action) {
             'jpg','jpeg','png','gif','webp','svg','bmp','tiff','tif','heic','heif','avif',
             'ai','psd','eps','indd','sketch','xd','fig',
             'pdf','doc','docx','txt','rtf','csv','xlsx','xls','ppt','pptx',
-            'dwg','dxf','step','stp','iges','igs','stl','obj','3mf','sat','ipt','iam','prt','sldprt','sldasm','dgn','x_t','x_b',
+            'dwg','dxf','step','stp','iges','igs','stl','obj','3mf','sat','ipt','iam','prt','sldprt','sldasm','dgn','x_t','x_b','f3d',
             'mp4','mov','webm','avi','mkv','m4v','qt','mpg','mpeg','wmv','flv','3gp',
             'zip','rar','7z','tar','gz',
         ];
