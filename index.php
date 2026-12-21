@@ -51123,7 +51123,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </div>`;
       }).filter(Boolean).join('');
       if (!rows) return '';
-      return `<div class="rec-recv-summary" style="margin-top:4px; font-size:12px; color:var(--text-muted); display:flex; flex-direction:column; gap:2px;">${rows}</div>`;
+      return `<div class="rec-recv-summary" style="margin-top:4px; padding-left:12px; border-left:2px solid var(--border); font-size:12px; color:var(--text-muted); display:flex; flex-direction:column; gap:2px;">${rows}</div>`;
     })();
 
     // Workbook / order reference column (center) — one row per order on
