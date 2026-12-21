@@ -23269,6 +23269,74 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const n = _karenOpenCount();
     if (n > 0){ b.textContent = n; b.style.display = 'inline-flex'; } else { b.style.display = 'none'; b.textContent = ''; }
   }
+  // Pull the freshest server copy and union it into the local queue WITHOUT
+  // saving — so chats/messages posted from another browser or device (e.g. a
+  // message added on the BAM Enamel Pins workbook) appear live, no hard refresh.
+  // Server wins on scalar fields (resolve state); messages union by id so a
+  // reply typed locally and one from Karen's browser never clobber each other.
+  async function _karenSyncFromServer(){
+    let server = [];
+    try {
+      const r = await apiCall('get_app_state', { key: 'ms_karen_queue' });
+      if (r && r.success && r.value){ const a = JSON.parse(r.value); if (Array.isArray(a)) server = a.filter(x=>x&&x.id); }
+      else if (!(r && r.success)) return false;
+    } catch(e){ return false; }
+    const byId = {};
+    server.forEach(it => { byId[it.id] = it; });
+    _karenQueue.forEach(local => {
+      const srv = byId[local.id];
+      if (srv){
+        const mById = {};
+        (srv.messages||[]).forEach(m => { if (m && m.id) mById[m.id] = m; });
+        (local.messages||[]).forEach(m => { if (m && m.id) mById[m.id] = m; });
+        const merged = Object.assign({}, local, srv);   // server wins on scalars (freshness)
+        merged.messages = Object.values(mById).sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
+        byId[local.id] = merged;
+      } else {
+        byId[local.id] = local;   // local-only (not yet persisted) — keep it
+      }
+    });
+    _karenQueue = Object.values(byId);
+    _karenLoaded = true;
+    _updateKarenNavBadge();
+    return true;
+  }
+  // Cheap change fingerprint so a poll only re-renders when something actually
+  // moved (new item, resolve toggle, or a new message).
+  function _karenSignature(){
+    return (_karenQueue||[]).map(it => {
+      const msgs = (typeof _karenThreadFor==='function') ? _karenThreadFor(it) : (it.messages||[]);
+      const last = msgs.length ? (msgs[msgs.length-1].at || '') : '';
+      return it.id + '~' + (it.done?1:0) + '~' + msgs.length + '~' + last;
+    }).join('|');
+  }
+  // Is a Karen surface on screen (the dashboard, or the workbook-chat modal)?
+  function _karenSurfaceActive(){
+    if (location.hash === '#/karen') return true;
+    const m = document.getElementById('wb-chat-modal');
+    return !!(m && m.classList.contains('open'));
+  }
+  // Poll tick — re-sync and repaint the open Karen surface in near real time.
+  // Skips the repaint while the operator is mid-typing a reply (focused card
+  // input with text) so a background refresh never eats a half-written message.
+  let _karenPollBusy = false;
+  async function _karenPollTick(){
+    if (_karenPollBusy || !_karenSurfaceActive()) return;
+    _karenPollBusy = true;
+    try {
+      const before = _karenSignature();
+      const ok = await _karenSyncFromServer();
+      if (!ok) return;
+      if (_karenSignature() === before) return;   // nothing changed
+      const modal = document.getElementById('wb-chat-modal');
+      if (modal && modal.classList.contains('open')){ try { _renderWbChat(); } catch(_){} }
+      if (location.hash === '#/karen'){
+        const ae = document.activeElement;
+        const typing = ae && ae.classList && ae.classList.contains('kq-msg-input') && String(ae.value||'').trim() !== '';
+        if (!typing){ try { renderKarenView(); } catch(_){} }
+      }
+    } finally { _karenPollBusy = false; }
+  }
   // Stage an item + open the optional-note modal.
   function sendToKaren(kind, title, sub, href){
     _karenSendPending = { kind: kind||'note', title: title||'', sub: sub||'', href: href||'' };
@@ -23501,6 +23569,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   async function openWorkbookChat(client, workbookId){
     if (!client || workbookId == null){ if (typeof showToast==='function') showToast('Open a workbook first.', 'warning'); return; }
     await _ensureKarenQueueLoaded();
+    try { await _karenSyncFromServer(); } catch(_){}
     const items = (typeof clientData === 'object' && clientData[client]) ? clientData[client] : [];
     const wb = items.find(i => String(i.id) === String(workbookId));
     const product = wb ? (wb.product || 'Workbook') : 'Workbook';
@@ -44676,9 +44745,12 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       return;
     }
 
-    // Match: #/karen — Karen's queue of things to address.
+    // Match: #/karen — Karen's queue of things to address. Paint from cache
+    // immediately, then pull the freshest server copy and repaint so chats
+    // posted elsewhere show without a hard refresh.
     if (hash === '#/karen') {
       renderKarenView();
+      (async () => { try { if (await _karenSyncFromServer()) renderKarenView(); } catch(_){} })();
       return;
     }
 
@@ -47327,6 +47399,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     checkPortalChanges();
     setInterval(checkPortalChanges,    60_000);
     setInterval(pollForRemoteChanges,  60_000); // picks up partner changes across all data
+    // Keep Karen Chat live: when the Karen dashboard or a workbook-chat modal is
+    // open, pull new chats/messages from other sessions every few seconds so a
+    // post shows in near real time (no hard refresh). No-ops when neither is open.
+    setInterval(() => { try { _karenPollTick(); } catch(_){} }, 10_000);
 
     // Then try loading from database (will override if successful)
     // If the user typed something before the DB responded, capture it so we don't lose it
