@@ -9064,7 +9064,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
        here. Badge = open item count. -->
   <div style="padding: 0 10px 8px;">
     <a id="nav-karen-link" href="#/karen" onclick="event.preventDefault(); location.hash='#/karen'" class="nav-flat-link" style="font-size:12px; font-weight:700; padding:8px 12px; display:flex; align-items:center; gap:8px;">
-      <span>Karen Chat</span>
+      <span>Group chat</span>
       <span id="nav-karen-badge" title="Open items for Karen" style="display:none; margin-left:auto; min-width:18px; text-align:center; font-size:11px; font-weight:800; background:#ef4444; color:#fff; padding:1px 7px; border-radius:999px;"></span>
     </a>
   </div>
@@ -23615,12 +23615,12 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const rb = document.getElementById('wb-chat-resolve');
     if (rb){
       if (!it){ rb.style.display = 'none'; }
-      else { rb.style.display = ''; rb.textContent = it.done ? '↩ Reopen' : '✓ Resolve'; rb.title = it.done ? 'Resolved — reopen this chat' : 'Mark this chat resolved (removes it from Karen Chat)'; }
+      else { rb.style.display = ''; rb.textContent = it.done ? '↩ Reopen' : '✓ Resolve'; rb.title = it.done ? 'Resolved — reopen this chat' : 'Mark this chat resolved (removes it from Group chat)'; }
     }
     const host = document.getElementById('wb-chat-thread');
     if (!host) return;
     const msgs = it ? _karenThreadFor(it).slice().sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))) : [];
-    if (!msgs.length){ host.innerHTML = `<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:26px 10px;">No messages yet. Write the first one above — it'll show in Karen Chat until it's resolved.</div>`; return; }
+    if (!msgs.length){ host.innerHTML = `<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:26px 10px;">No messages yet. Write the first one above — it'll show in Group chat until it's resolved.</div>`; return; }
     host.innerHTML = msgs.map(m => {
       const who = m.by || 'Someone';
       const color = (typeof _plCommentColor==='function') ? _plCommentColor(who) : '#4b5563';
@@ -23747,7 +23747,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     </div>`;
   }
   async function renderKarenView(){
-    const titleEl = document.getElementById('header-title'); if (titleEl) titleEl.textContent = 'Karen Chat';
+    const titleEl = document.getElementById('header-title'); if (titleEl) titleEl.textContent = 'Group chat';
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(a => a.classList.remove('active'));
     document.querySelectorAll('.nav-flat-link').forEach(a => a.classList.remove('active'));
     const link = document.getElementById('nav-karen-link'); if (link) link.classList.add('active');
