@@ -51101,29 +51101,52 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
     const metaLine = metaParts.join(' · ');
 
-    // At-a-glance received summary — one row PER LINE (received vs expected)
-    // once a receipt exists, so the card gives per-item context without
-    // opening the audit.
-    const recSummaryHtml = (function () {
+    // Per-line received breakdown — one table row per audit line with a
+    // received/expected progress bar + over/short/OK result pill, plus a
+    // tally chip line, so the card shows every item at a glance once a
+    // receipt exists (no need to open the audit).
+    const recLinesHtml = (function () {
       const audit = Array.isArray(s.receivedAudit) ? s.receivedAudit : [];
       if (!audit.length) return '';
       const fmt = n => Number(n).toLocaleString('en-US');
-      const rows = audit.map(a => {
+      let over = 0, short = 0, ok = 0;
+      const rowsHtml = audit.map(a => {
         const exp = Number(a.expectedQty) || 0;
         const rec = Number(a.receivedQty) || 0;
         if (exp <= 0 && rec <= 0) return '';
         const delta = rec - exp;
-        const col = delta === 0 ? '#16a34a' : (delta < 0 ? '#dc2626' : '#E8751A');
-        const tail = delta === 0 ? 'OK' : (delta < 0 ? `${fmt(-delta)} short` : `${fmt(delta)} over`);
+        let col, pill, fillPct;
+        if (delta === 0)      { col = '#16a34a'; pill = 'OK';                    ok++;    fillPct = 100; }
+        else if (delta < 0)   { col = '#dc2626'; pill = `${fmt(-delta)} short`;  short++; fillPct = exp > 0 ? Math.max(4, Math.min(100, rec / exp * 100)) : 0; }
+        else                  { col = '#E8751A'; pill = `+${fmt(delta)} over`;   over++;  fillPct = 100; }
+        const pillBg = delta === 0 ? 'rgba(22,163,74,0.12)' : (delta < 0 ? 'rgba(220,38,38,0.10)' : 'rgba(232,117,26,0.12)');
         const name = a.product || a.orderName || 'Line';
-        return `<div style="display:flex; gap:6px; align-items:baseline; flex-wrap:wrap; line-height:1.35;">
-            <span style="color:var(--text); font-weight:600;">${esc(name)}</span>
-            <span>received <strong style="color:var(--text);">${fmt(rec)}</strong> of ${fmt(exp)}</span>
-            <span style="color:${col}; font-weight:700;">· ${tail}</span>
-          </div>`;
+        return `<tr>
+          <td style="padding:7px 10px; border-top:1px solid var(--border);"><span style="color:var(--text-muted);">↳</span> <span style="color:var(--text); font-weight:600;">${esc(name)}</span></td>
+          <td style="padding:7px 10px; border-top:1px solid var(--border); min-width:180px;">
+            <div style="font-size:12px; margin-bottom:4px;"><strong style="color:var(--text);">${fmt(rec)}</strong> <span style="color:var(--text-muted);">of ${fmt(exp)}</span></div>
+            <div style="height:6px; border-radius:999px; background:var(--border); overflow:hidden;"><div style="height:100%; width:${fillPct}%; background:${col}; border-radius:999px;"></div></div>
+          </td>
+          <td style="padding:7px 10px; border-top:1px solid var(--border); text-align:right; white-space:nowrap;"><span style="display:inline-block; font-size:11px; font-weight:700; padding:2px 10px; border-radius:999px; color:${col}; background:${pillBg};">${esc(pill)}</span></td>
+        </tr>`;
       }).filter(Boolean).join('');
-      if (!rows) return '';
-      return `<div class="rec-recv-summary" style="margin-top:4px; padding-left:12px; border-left:2px solid var(--border); font-size:12px; color:var(--text-muted); display:flex; flex-direction:column; gap:2px;">${rows}</div>`;
+      if (!rowsHtml) return '';
+      const total = over + short + ok;
+      const chips = [];
+      if (over)  chips.push(`<span style="color:#E8751A; font-weight:700;">${over} over</span>`);
+      if (short) chips.push(`<span style="color:#dc2626; font-weight:700;">${short} short</span>`);
+      if (ok)    chips.push(`<span style="color:#16a34a; font-weight:700;">${ok} OK</span>`);
+      return `<div class="rec-lines" onclick="event.stopPropagation();" style="border-top:1px solid var(--border); padding:10px 16px 14px;">
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;"><strong style="color:var(--text);">Line items · ${total}</strong>${chips.length ? '&nbsp;&nbsp;' + chips.join(' · ') : ''}</div>
+        <table style="width:100%; border-collapse:collapse; font-size:13px;">
+          <thead><tr style="text-align:left; color:var(--text-muted); font-size:10px; text-transform:uppercase; letter-spacing:0.05em;">
+            <th style="padding:2px 10px 6px; font-weight:700;">Item</th>
+            <th style="padding:2px 10px 6px; font-weight:700;">Received / expected</th>
+            <th style="padding:2px 10px 6px; font-weight:700; text-align:right;">Result</th>
+          </tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
     })();
 
     // Workbook / order reference column (center) — one row per order on
@@ -51149,11 +51172,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <span class="sc2-status" style="color:${statusColor};"><span class="dot" style="background:${statusColor};"></span>${esc(statusText)}</span>
           </div>
           <div class="sc2-sub">${metaLine}</div>
-          ${recSummaryHtml}
-          ${flagged ? `<div class="rec-review-note" style="margin-top:4px;">⚠ ${discCount} line${discCount === 1 ? '' : 's'} need${discCount === 1 ? 's' : ''} review</div>` : ''}
+          ${recLinesHtml ? '' : (flagged ? `<div class="rec-review-note" style="margin-top:4px;">⚠ ${discCount} line${discCount === 1 ? '' : 's'} need${discCount === 1 ? 's' : ''} review</div>` : '')}
         </div>
         <div class="rec-wb">
-          <span class="rec-wb-lbl">Workbook</span>
+          <span class="rec-wb-lbl">Workbook${wbCount > 1 ? 's · ' + wbCount : ''}</span>
           <div class="rec-wb-list">${wbRefs}</div>
         </div>
         <div class="sc2-actions" onclick="event.stopPropagation();">
@@ -51161,6 +51183,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <button type="button" class="sc2-btn ${flagged ? 'danger' : 'primary'}" onclick="openReceivedModal('${id}','receiving')" title="${flagged ? 'Reopen the audit to fix or acknowledge the discrepancy' : 'Confirm received quantities'}">${flagged ? 'Review discrepancy' : 'Receive'}</button>
         </div>
       </div>
+      ${recLinesHtml}
     </div>`;
   }
 
