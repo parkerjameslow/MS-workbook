@@ -4720,6 +4720,11 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pk-sugg-actions { display:block; margin-top:7px; }
     .pk-sendbtn { display:inline-block; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.3px; color:#fff; background:var(--accent); border:none; border-radius:7px; padding:5px 14px; text-decoration:none; cursor:pointer; }
     .pk-sendbtn:hover { filter:brightness(1.08); }
+    .pk-donebtn { display:inline-block; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.3px; color:var(--text-muted); background:transparent; border:1px solid var(--border); border-radius:7px; padding:4px 12px; margin-left:7px; text-decoration:none; cursor:pointer; vertical-align:middle; }
+    .pk-donebtn:hover { color:#15803d; border-color:#15803d; background:rgba(21,128,61,.06); }
+    .pk-actions-row { margin-top:7px; }
+    .pk-done-foot { font-size:11px; color:var(--text-muted); padding:7px 0 2px; }
+    .pk-done-foot a { color:var(--accent); font-weight:700; cursor:pointer; }
     .pk-mtg-sect { font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.4px; color:var(--text-muted); margin-bottom:3px; }
     .pk-mtg-row { font-size:13px; color:var(--text); line-height:1.45; margin:2px 0; }
     /* Cadence controls — one consistent size across number/select/date inputs */
@@ -30712,16 +30717,18 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function _pkParse(res){ try { return (res&&res.success&&res.value)?JSON.parse(res.value):[]; } catch(e){ return []; } }
   async function _parkerLoad(){
     try {
-      const [a,r,b,m,dz]=await Promise.all([
+      const [a,r,b,m,dz,idn]=await Promise.all([
         apiCall('get_app_state',{key:'ms_parker_accounts'}),
         apiCall('get_app_state',{key:'ms_parker_reorders'}),
         apiCall('get_app_state',{key:'ms_parker_brief'}),
         apiCall('get_app_state',{key:'ms_parker_meetings'}),
         apiCall('get_app_state',{key:'ms_parker_att_dismissed'}),
+        apiCall('get_app_state',{key:'ms_parker_intel_done'}),
       ]);
       _parkerAccounts=_pkParse(a); _parkerReorders=_pkParse(r); _parkerMeetings=_pkParse(m);
       try { _parkerBrief=(b&&b.success&&b.value)?JSON.parse(b.value):null; } catch(e){ _parkerBrief=null; }
       try { const d=(dz&&dz.success&&dz.value)?JSON.parse(dz.value):[]; _parkerAttDismissed=new Set(Array.isArray(d)?d:[]); } catch(e){ _parkerAttDismissed=new Set(); }
+      try { const d=(idn&&idn.success&&idn.value)?JSON.parse(idn.value):[]; _parkerIntelDone=new Set(Array.isArray(d)?d:[]); } catch(e){ _parkerIntelDone=new Set(); }
     } catch(e){ console.warn('parker load',e); }
     if(!Array.isArray(_parkerAccounts)) _parkerAccounts=[];
     if(!Array.isArray(_parkerReorders)) _parkerReorders=[];
@@ -30853,6 +30860,36 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   let _parkerAttDismissed = new Set();   // item keys Parker removed from his checklist
   function _parkerSaveDismissed(){
     try { apiCall('save_app_state',{key:'ms_parker_att_dismissed', value:JSON.stringify(Array.from(_parkerAttDismissed)), changed_by:(typeof getCurrentUser==='function'?getCurrentUser():'')}).catch(()=>{}); } catch(e){}
+  }
+
+  // ── Intel-card "done" state ───────────────────────────────────────────
+  // The Urgent/This week/Needs-a-reply/Trending cards come from the AI brief
+  // (+ computed reorder/shipment items). "Mark done" removes a card from the
+  // board WITHOUT needing to send a reply. Persisted as ms_parker_intel_done.
+  // Keyed by content (source|id|account|text|suggestion) so a card stays
+  // hidden across re-renders; a regenerated brief with new wording is a new
+  // item and re-appears (intentional).
+  let _parkerIntelDone = new Set();
+  let _pkLastDone = {};   // per-column keys hidden on the last render (for Undo)
+  function _pkItemKey(it){
+    return 'pk:'+[(it.source||''),(it.id||''),(it.account||''),String(it.text||it.preview||'').slice(0,100),String(it.suggestion||'').slice(0,80)].join('|');
+  }
+  function _parkerSaveIntelDone(){
+    try { apiCall('save_app_state',{key:'ms_parker_intel_done', value:JSON.stringify(Array.from(_parkerIntelDone)), changed_by:(typeof getCurrentUser==='function'?getCurrentUser():'')}).catch(()=>{}); } catch(e){}
+  }
+  function _parkerMarkIntelDone(encKey){
+    let key=''; try { key=decodeURIComponent(encKey); } catch(_){ key=encKey; }
+    if(!key) return;
+    _parkerIntelDone.add(key);
+    _parkerSaveIntelDone();
+    _parkerRenderIntel();
+    if(typeof _msToast==='function') _msToast('Marked done.','success');
+  }
+  function _parkerUndoIntelCol(id){
+    const keys=_pkLastDone[id]||[];
+    keys.forEach(k=>_parkerIntelDone.delete(k));
+    _parkerSaveIntelDone();
+    _parkerRenderIntel();
   }
   function _parkerDismissAtt(key){
     if(!key) return;
@@ -31000,8 +31037,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   }
   function _pkFill(id, items, emptyMsg){
     const el=document.getElementById(id); if(!el) return;
-    if(!items||!items.length){ el.innerHTML='<div class="parker-empty">'+_pkEsc(emptyMsg)+'</div>'; return; }
-    el.innerHTML=items.map(it=>{
+    items=items||[];
+    // Split out items Parker has marked done — hidden from the board, but
+    // remembered so the column can offer an Undo.
+    const doneKeys=[];
+    const live=items.filter(it=>{ const k=_pkItemKey(it); if(_parkerIntelDone.has(k)){ doneKeys.push(k); return false; } return true; });
+    _pkLastDone[id]=doneKeys;
+    const foot=doneKeys.length?`<div class="pk-done-foot">✓ ${doneKeys.length} marked done · <a onclick="_parkerUndoIntelCol('${id}')">undo</a></div>`:'';
+    if(!live.length){ el.innerHTML='<div class="parker-empty">'+_pkEsc(emptyMsg)+'</div>'+foot; return; }
+    el.innerHTML=live.map(it=>{
       const isTrello=it.source==='trello';
       const src=it.source?`<span class="parker-src">${_pkEsc(it.source)}</span>`:'';
       const who=(it.who&&!isTrello)?`<span class="pk-meta">${_pkEsc(it.who)}</span> `:'';
@@ -31021,9 +31065,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       } else if(it.source==='slack' && it.link){
         actionBtn=`<a class="pk-sendbtn" href="${_pkEsc(it.link)}" target="_blank" rel="noopener">Send Reply</a>`;
       }
-      const sugg=it.suggestion?`<div class="pk-sugg"><span class="pk-sugg-lbl">Suggested</span>${_pkEsc(it.suggestion)}${actionBtn?`<span class="pk-sugg-actions">${actionBtn}</span>`:''}</div>`:'';
+      // "Mark done" removes the card without a reply. Key is content-based
+      // (encoded so it's safe inside the inline handler).
+      const doneBtn=`<button type="button" class="pk-donebtn" onclick="_parkerMarkIntelDone('${encodeURIComponent(_pkItemKey(it))}')" title="Mark done &amp; remove from the board">✓ Done</button>`;
+      const actions=`${actionBtn}${doneBtn}`;
+      const sugg=it.suggestion
+        ? `<div class="pk-sugg"><span class="pk-sugg-lbl">Suggested</span>${_pkEsc(it.suggestion)}<span class="pk-sugg-actions">${actions}</span></div>`
+        : `<div class="pk-actions-row">${actions}</div>`;
       return `<div class="parker-item">${src}<div style="flex:1;"><span class="pk-acct">${_pkEsc(it.account||'')}</span>${it.account?' — ':''}${who}${_pkEsc(it.text||it.preview||'')}${age}${col}${link}${sugg}</div></div>`;
-    }).join('');
+    }).join('')+foot;
   }
 
   // ── Order history + reorder cadence ──────────────────────────────────────
