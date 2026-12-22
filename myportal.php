@@ -404,7 +404,18 @@ function cpWbStage(array $d, string $wid, array $myOrders, array $shipments): ?s
         foreach ($ships as $s) { $st = $s['status'] ?? ''; if ($st !== '' && $st !== 'received' && $st !== 'delivered') return 'shipments'; }
         $allReceived = true;
         foreach ($ships as $s) { if (($s['status'] ?? '') !== 'received') { $allReceived = false; break; } }
-        if ($allReceived) return null; // done, exited the pipeline
+        if ($allReceived) {
+            // Fully received = COMPLETED. Keep it on the board under a Completed
+            // column for the current year so the client can review what wrapped
+            // up; items completed in a prior year drop off to keep it tidy.
+            $recTs = 0;
+            foreach ($ships as $s) {
+                $dd = trim((string)($s['receivedAt'] ?? $s['deliveredOn'] ?? ''));
+                if ($dd !== '') { $t = strtotime($dd); if ($t !== false && $t > $recTs) $recTs = $t; }
+            }
+            if ($recTs > 0 && (int)date('Y', $recTs) !== (int)date('Y')) return null;
+            return 'completed';
+        }
     }
     if ($orders) {
         foreach ($orders as $oid => $o) {
@@ -442,6 +453,7 @@ function cpPbStages(): array {
         ['id' => 'production',    'label' => 'In Production',    'c' => '#c2410c'],
         ['id' => 'shipments',     'label' => 'Shipping',         'c' => '#0e7490'],
         ['id' => 'receiving',     'label' => 'Receiving',        'c' => '#7c3aed'],
+        ['id' => 'completed',     'label' => 'Completed',        'c' => '#047857'],
     ];
 }
 
@@ -525,7 +537,7 @@ function cpWbPrimaryShipment(string $wid, array $myOrders, array $shipments): ?a
 // one: In Production (start + lead business days), Shipping (carrier ETA), or
 // Receiving (delivered date, else carrier ETA). Empty when not known yet.
 function cpWbEtaLabel(string $wid, array $d, string $stage, array $myOrders, array $shipments): string {
-    if (!in_array($stage, ['production', 'shipments', 'receiving'], true)) return '';
+    if (!in_array($stage, ['production', 'shipments', 'receiving', 'completed'], true)) return '';
     $orders = [];
     foreach ($myOrders as $oid => $o) {
         if (!is_array($o)) continue;
@@ -536,6 +548,13 @@ function cpWbEtaLabel(string $wid, array $d, string $stage, array $myOrders, arr
     $ships = [];
     foreach ($orders as $oid => $o) foreach (cpCarryingShipments($o, (string)$oid, $shipments) as $s) $ships[] = $s;
 
+    if ($stage === 'completed') {
+        foreach ($ships as $s) {
+            $dd = trim((string)($s['receivedAt'] ?? $s['deliveredOn'] ?? ''));
+            if ($dd !== '') { $ts = strtotime($dd); if ($ts !== false) return 'Completed ' . date('M j, Y', $ts); }
+        }
+        return 'Completed';
+    }
     if ($stage === 'receiving') {
         foreach ($ships as $s) {
             $dd = trim((string)($s['deliveredOn'] ?? $s['receivedAt'] ?? ''));
@@ -884,7 +903,7 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
         $stg = cpWbStage($det, (string)$wid, $myOrders, $shipments);
         if ($stg === null) continue;
         $eta = cpWbEtaLabel((string)$wid, $det, $stg, $myOrders, $shipments);
-        $ship = ($stg === 'shipments' || $stg === 'receiving') ? cpWbPrimaryShipment((string)$wid, $myOrders, $shipments) : null;
+        $ship = ($stg === 'shipments' || $stg === 'receiving' || $stg === 'completed') ? cpWbPrimaryShipment((string)$wid, $myOrders, $shipments) : null;
         $pbByStage[$stg][] = ['wid' => (string)$wid, 'name' => (string)($info['name'] ?? 'Item'),
                               'eta' => $eta, 'total' => (float)($wbTotals[(string)$wid] ?? 0),
                               'shipId' => $ship['id'] ?? '', 'shipName' => $ship['name'] ?? ''];
@@ -919,7 +938,7 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
             $items = $pbByStage[$st['id']] ?? [];
             if (!$items) continue;
             $cards = '';
-            if ($st['id'] === 'shipments' || $st['id'] === 'receiving') {
+            if ($st['id'] === 'shipments' || $st['id'] === 'receiving' || $st['id'] === 'completed') {
                 // Group items that ride the SAME shipment under one sub-header
                 // (shipment name + a single shared ETA) so it's clear they
                 // travel together.
@@ -954,7 +973,7 @@ function dashboardContent(string $clientName, string $token, array $myOrders, ar
                        . '<span class="cp-bd-coln">' . count($items) . '</span></div>'
                        . '<div class="cp-bd-collist">' . $cards . '</div></div>';
         }
-        $boardInner = '<div class="cp-sec-note">Every product you have with us, across every stage — scroll sideways to see the whole pipeline. ETAs appear once an item is in production, shipping, or receiving.</div>'
+        $boardInner = '<div class="cp-sec-note">Every product you have with us, across every stage — scroll sideways to see the whole pipeline. ETAs appear once an item is in production, shipping, or receiving; finished items move to Completed (this year).</div>'
                     . '<div class="cp-bd-wrap">'
                     . '<button type="button" class="cp-bd-nav cp-bd-nav-l" aria-label="Scroll left" onclick="cpBdScroll(this,-1)">&lsaquo;</button>'
                     . '<div class="cp-bd-scroll">' . $boardCols . '</div>'
