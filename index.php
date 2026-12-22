@@ -15474,7 +15474,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         const res = await fetch('api.php?action=upload_image', { method: 'POST', body: formData });
         const data = await res.json().catch(() => ({}));
         if (data && data.success) {
-          _productImages.push({ url: data.url });
+          _productImages.push({ url: data.url, name: (data.originalName || file.name || '') });
           uploaded++;
         } else {
           const msg = (data && data.error) ? data.error : `HTTP ${res.status}`;
@@ -16374,7 +16374,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const removeBtn = `<button class="img-remove" onclick="removeDesignFile(event)" title="Remove">✕</button>`;
     const name = _designFileName || (typeof _artFileBasename === 'function' ? _artFileBasename(_designFile) : String(_designFile).split('/').pop());
     slot.innerHTML = `<div class="df-stack">
-          <div class="image-gallery-item design-file-item">${_buildFileTileInner(_designFile, removeBtn)}</div>
+          <div class="image-gallery-item design-file-item">${_buildFileTileInner(_designFile, removeBtn, name)}</div>
           <div class="df-fname" title="${_esc(name)}">${_esc(name)}</div>
         </div>
         <button type="button" class="df-replace" onclick="uploadDesignFile()">Replace</button>`;
@@ -16450,7 +16450,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const i = _artUploads.indexOf(up);
       if (i >= 0) _artUploads.splice(i, 1);
       if (data && data.success) {
-        _artImages.push({ url: data.url });
+        _artImages.push({ url: data.url, name: (data.originalName || file.name || '') });
         saveArtList();
       } else if (data && data.error) {
         // Surface the server's reason (usually "Unsupported file type:
@@ -16529,15 +16529,23 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   // Build the inner HTML for one file tile (image preview / PDF / video /
   // 3D / generic file card), type-detected from the URL. removeBtnHtml is
   // the × button markup so the caller controls the remove handler.
-  function _buildFileTileInner(url, removeBtnHtml) {
+  function _buildFileTileInner(url, removeBtnHtml, name) {
     const kind = _artFileKind(url);
     const urlAttr = String(url).replace(/'/g, "\\'");
+    // Display name: the ORIGINAL filename (with extension) when we have it,
+    // else the stripped server basename (".ai" etc). _nameEsc/_dlAttr are
+    // HTML-attribute-safe forms for the tile label, title, and <a download>.
+    const _htmlEsc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const _dispName = (name && String(name).trim()) ? String(name).trim() : _artFileBasename(url);
+    const _nameEsc  = _htmlEsc(_dispName.toUpperCase());
+    const _titleEsc = _htmlEsc(_dispName);
+    const _dlAttr   = _htmlEsc(_dispName);
     if (kind === 'image') {
       return `<img src="${url}" alt="File" onclick="openArtPreview('${urlAttr}')" />${removeBtnHtml}`;
     } else if (kind === 'pdf') {
       // Render page 1 as a live thumbnail via pdf.js (fetched as bytes → canvas,
       // so no native plugin layer). Falls back to the 📄 card until it renders.
-      const label = _artFileBasename(url).toUpperCase();
+      const label = _nameEsc;
       return `<div class="ai-thumb" data-ai-url="${urlAttr}" style="position:absolute; inset:0; background:var(--surface2); display:flex; align-items:center; justify-content:center; overflow:hidden; pointer-events:none;">
           <canvas style="max-width:100%; max-height:100%; display:none;"></canvas>
           <div class="ai-thumb-fallback" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;">
@@ -16555,7 +16563,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </div>
         <button type="button" class="art-tile-clicker" data-art-url="${urlAttr}" title="Click to preview"></button>${removeBtnHtml}`;
     } else if (kind === '3d') {
-      const label = _artFileBasename(url).toUpperCase();
+      const label = _nameEsc;
       return `<div style="position:absolute; inset:0; background:var(--surface2); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; pointer-events:none;">
           <span style="font-size:34px; line-height:1;">🧊</span>
           <span style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; padding:0 6px;">${label}</span>
@@ -16566,7 +16574,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       // Illustrator files are PDF-compatible (CS3+), so render a live preview
       // of the artwork via pdf.js. The 🎨 card shows until the canvas renders
       // (or stays, if the file wasn't saved PDF-compatible).
-      const label = _artFileBasename(url).toUpperCase();
+      const label = _nameEsc;
       return `<div class="ai-thumb" data-ai-url="${urlAttr}" style="position:absolute; inset:0; background:var(--surface2); display:flex; align-items:center; justify-content:center; overflow:hidden; pointer-events:none;">
           <canvas style="max-width:100%; max-height:100%; display:none;"></canvas>
           <div class="ai-thumb-fallback" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;">
@@ -16578,10 +16586,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <button type="button" class="art-tile-clicker" data-art-url="${urlAttr}" title="Click to preview the artwork"></button>${removeBtnHtml}`;
     }
     const icon = _artFileIcon(kind);
-    const label = _artFileBasename(url).toUpperCase();
-    return `<a href="${url}" target="_blank" rel="noopener" download
+    const label = _nameEsc;
+    return `<a href="${url}" target="_blank" rel="noopener" download="${_dlAttr}"
          style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; height:100%; text-decoration:none; color:var(--text); background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px; box-sizing:border-box;"
-         title="${label} — click to open / download">
+         title="${_titleEsc} — click to open / download">
         <span style="font-size:34px; line-height:1;">${icon}</span>
         <span style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;">${label}</span>
       </a>${removeBtnHtml}`;
@@ -16618,10 +16626,18 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const item = document.createElement('div');
       item.className = 'image-gallery-item';
       const urlAttr = String(img.url).replace(/'/g, "\\'");
-      const dlName = ((typeof _artFileBasename === 'function') ? _artFileBasename(img.url) : '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      // Prefer the ORIGINAL filename captured at upload (persisted on the
+      // entry as .name) so the label + download keep the real name and
+      // extension — the server filename is {uniqid}_{ts}.ext, which would
+      // otherwise show as just ".ai". Falls back to the basename for older
+      // entries saved before names were captured.
+      const realName = (img.name && String(img.name).trim())
+        ? String(img.name).trim()
+        : ((typeof _artFileBasename === 'function') ? _artFileBasename(img.url) : '');
+      const dlName = realName.replace(/'/g, "\\'").replace(/"/g, '&quot;');
       const downloadBtn = `<button class="img-download" onclick="downloadWbFile('${urlAttr}', '${dlName}', event)" title="Download ${dlName}">⬇</button>`;
       const removeBtn = `<button class="img-remove" onclick="removeWbFile('${urlAttr}', event)" title="Remove">✕</button>`;
-      item.innerHTML = _buildFileTileInner(img.url, downloadBtn + removeBtn);
+      item.innerHTML = _buildFileTileInner(img.url, downloadBtn + removeBtn, realName);
       // Robust double-click → preview on the whole tile, for every
       // previewable kind. Covers cases where a PDF/video <embed> swallows
       // the inner .art-tile-clicker (seen on the Workbook tab), and gives
@@ -24133,7 +24149,7 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       const ua = String(u).replace(/'/g, "\\'");
       const removeBtn = `<button class="img-remove remove-tier" onclick="removeRfqSpec(${id}, '${ua}')" title="Remove">✕</button>`;
       html += `<div class="rfq-spec-item" title="${esc(name)}">`
-        + `<div class="rfq-spec-thumb">${_buildFileTileInner(u, removeBtn)}</div>`
+        + `<div class="rfq-spec-thumb">${_buildFileTileInner(u, removeBtn, name)}</div>`
         + `<div class="rfq-spec-fname">${esc(name)}</div></div>`;
     });
     html += `<div class="rfq-spec-add" onclick="uploadRfqSpec(${id})" title="Upload a design / spec file for this line">+ ${specs.length ? 'Spec' : 'Specs'}</div>`;
