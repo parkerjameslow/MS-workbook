@@ -46706,6 +46706,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // Opens one committed payout so the operator can split its Actual profit
   // across employees (Karen seeded at 10%; the remainder is the Company's).
   let _payoutDetailId = null;
+  let _payoutCostEditorOpen = false; // itemized-freight editor shown even with no cost lines yet
   let _payoutDetailAlloc = [];   // working copy [{employee, percent}]
   let _payoutDetailShipping = 0;       // editable: the FULL actual freight bill paid
   let _payoutDetailKnownShipping = 0;  // read-only: shipping already collected in the quotes
@@ -46766,6 +46767,26 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _payoutDetailKnownShipping = known;   // quoted shipping already collected
     // base (original profit) = actual_profit + overage, where overage = full − known.
     _payoutDetailBaseProfit = (parseFloat(p.actual_profit) || 0) + (full - known);
+    _payoutCostEditorOpen = false;
+    _renderPayoutDetail();
+  }
+  // Switch the payout modal to the itemized freight editor when the shipment has
+  // no cost lines yet. Seeds the first line from the current actual shipping (for
+  // a single-order shipment) so nothing is lost; otherwise a blank row.
+  function _payoutOpenCostEditor() {
+    _payoutCostEditorOpen = true;
+    const s = _modalCostShipment('payout');
+    if (s) {
+      if (!Array.isArray(s.actualCosts)) s.actualCosts = [];
+      if (s.actualCosts.length === 0) {
+        const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
+        const orderIds = [...new Set(((s.entries) || []).filter(e => e && e.orderId).map(e => String(e.orderId)))];
+        const seed = (p && orderIds.length <= 1 && (parseFloat(_payoutDetailShipping) || 0) > 0) ? Math.round(_payoutDetailShipping * 100) / 100 : 0;
+        const fx = _shipCostFx();
+        s.actualCosts.push({ id: 'ac' + Date.now(), label: seed > 0 ? 'Shipping' : '', usd: seed > 0 ? String(seed) : '', rmb: seed > 0 ? String(Math.round(seed * fx * 1000) / 1000) : '' });
+        saveShipments();
+      }
+    }
     _renderPayoutDetail();
   }
   // The overage beyond what was quoted (can be negative = saving). Only this
@@ -46867,11 +46888,16 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <span style="font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:${_payoutOverage() > 0 ? '#b91c1c' : (_payoutOverage() < 0 ? '#15803d' : 'var(--text-muted)')};" id="payout-overage-amt">${_payoutOverage() === 0 ? fmt2(0) : (_payoutOverage() > 0 ? '− ' + fmt2(_payoutOverage()) : '+ ' + fmt2(Math.abs(_payoutOverage())))}</span>
           </div>
         </div>
-        ${(() => { const sc = shipmentData[p.shipment_id]; if (!sc || !_shipActualCostItems(sc).length) return ''; return `
-        <div style="margin-top:10px;">
-          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:5px;">Freight breakdown <span style="font-weight:400; text-transform:none;">(from shipment${isPaid ? '' : ' — editable'})</span></div>
-          ${isPaid ? _shipCostBreakdownHtml(sc) : _shipCostEditorHtml(sc, 'payout')}
-        </div>`; })()}
+        ${(() => {
+          const sc = shipmentData[p.shipment_id];
+          if (!sc) return '';
+          const hasCosts = _shipActualCostItems(sc).length > 0;
+          const lbl = (txt) => `<div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:5px;">Freight breakdown <span style="font-weight:400; text-transform:none;">${txt}</span></div>`;
+          if (isPaid) return hasCosts ? `<div style="margin-top:10px;">${lbl('(from shipment)')}${_shipCostBreakdownHtml(sc)}</div>` : '';
+          if (hasCosts || _payoutCostEditorOpen) return `<div style="margin-top:10px;">${lbl('(from shipment — editable)')}${_shipCostEditorHtml(sc, 'payout')}</div>`;
+          // No itemized costs yet — offer to break the shipping into line items.
+          return `<div style="margin-top:10px;"><button type="button" onclick="_payoutOpenCostEditor()" style="padding:5px 11px; border-radius:7px; background:transparent; color:var(--accent); border:1px solid var(--border); font-size:11px; font-weight:700; cursor:pointer; font-family:inherit;">+ Add shipping cost</button></div>`;
+        })()}
         ${(() => { const nt = (orderData[p.order_id] && orderData[p.order_id].reorderFreightNote || '').trim(); return nt ? `
         <div style="margin-top:12px; padding:10px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px;">
           <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:4px;">Note for next reorder</div>
