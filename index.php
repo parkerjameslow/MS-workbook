@@ -12237,7 +12237,8 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         <div style="padding:16px 16px; border-top:1px solid var(--border); display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start;">
           <div style="flex:1 1 300px; min-width:260px; display:flex; flex-direction:column; gap:8px;">
             <label style="font-size:13px; font-weight:700; color:var(--text);">Actual freight / shipping paid <span style="font-weight:400; color:var(--text-muted);">(the real bill)</span></label>
-            <div style="display:inline-flex; align-items:center; gap:5px;">
+            <div id="rec-fin-shipcosts" style="display:none;"></div>
+            <div id="rec-fin-freight-wrap" style="display:inline-flex; align-items:center; gap:5px;">
               <span style="font-size:14px; font-weight:700; color:var(--text-muted);">$</span>
               <input id="rec-fin-freight" class="rcv-input" type="number" min="0" step="0.01" placeholder="0.00" oninput="_recFinRecalc()" style="width:140px; text-align:right; font-weight:700;" />
             </div>
@@ -46866,6 +46867,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <span style="font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:${_payoutOverage() > 0 ? '#b91c1c' : (_payoutOverage() < 0 ? '#15803d' : 'var(--text-muted)')};" id="payout-overage-amt">${_payoutOverage() === 0 ? fmt2(0) : (_payoutOverage() > 0 ? '− ' + fmt2(_payoutOverage()) : '+ ' + fmt2(Math.abs(_payoutOverage())))}</span>
           </div>
         </div>
+        ${(() => { const bd = _shipCostBreakdownHtml(shipmentData[p.shipment_id]); return bd ? `
+        <div style="margin-top:10px;">
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:5px;">Freight breakdown <span style="font-weight:400; text-transform:none;">(from shipment)</span></div>
+          ${bd}
+        </div>` : ''; })()}
         ${(() => { const nt = (orderData[p.order_id] && orderData[p.order_id].reorderFreightNote || '').trim(); return nt ? `
         <div style="margin-top:12px; padding:10px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px;">
           <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:4px;">Note for next reorder</div>
@@ -49286,6 +49292,37 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function _shipCostNum(v) {
     const n = parseFloat(String(v == null ? '' : v).replace(/,/g, ''));
     return isFinite(n) ? n : 0;
+  }
+  // The itemized actual shipment costs entered on the Shipment tab
+  // (s.actualCosts = [{label,rmb,usd}]), filtered to rows with a real amount.
+  // Shared by the Receive + payout modals so the "actual freight" shows as a
+  // labelled breakdown, not just one number.
+  function _shipActualCostItems(s) {
+    const arr = (s && Array.isArray(s.actualCosts)) ? s.actualCosts : [];
+    return arr
+      .map(c => ({ label: (c && c.label != null) ? String(c.label).trim() : '', usd: _shipCostNum(c && c.usd), rmb: _shipCostNum(c && c.rmb) }))
+      .filter(c => c.usd > 0 || c.rmb > 0);
+  }
+  function _shipActualCostsTotalUsd(s) {
+    return Math.round(_shipActualCostItems(s).reduce((t, c) => t + c.usd, 0) * 100) / 100;
+  }
+  // Read-only breakdown of the shipment's actual freight costs (label · $USD),
+  // with a total row when there's more than one line. Empty string if none.
+  function _shipCostBreakdownHtml(s) {
+    const items = _shipActualCostItems(s);
+    if (!items.length) return '';
+    const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const m2 = v => '$' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const total = items.reduce((t, c) => t + c.usd, 0);
+    const rows = items.map(c => `<div style="display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:3px 0;">
+        <span style="font-size:12px; color:var(--text);">${esc(c.label || 'Shipment cost')}</span>
+        <span style="font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--text);">${m2(c.usd)}</span>
+      </div>`).join('');
+    const totalRow = items.length > 1 ? `<div style="display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding-top:6px; margin-top:4px; border-top:1px solid var(--border);">
+        <span style="font-size:12px; font-weight:700; color:var(--text);">Total actual freight</span>
+        <span style="font-size:13px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--text);">${m2(total)}</span>
+      </div>` : '';
+    return `<div class="ship-cost-breakdown" style="border:1px solid var(--border); border-radius:8px; padding:9px 12px; background:var(--surface2);">${rows}${totalRow}</div>`;
   }
   function _renderShipmentCosts() {
     const host = document.getElementById('ship-detail-costs');
@@ -51900,6 +51937,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
     const freightNoteEl = document.getElementById('rec-fin-freight-note');
     if (freightNoteEl) freightNoteEl.value = s.receivingFreightNote || '';
+    try { _recRenderShipCosts(); } catch (_) {}
     document.getElementById('received-modal').style.display = 'flex';
     // Paint initial variance badges + summary (defaults match expected → clean).
     (rows || []).forEach((r, idx) => { try { _recAuditRowChanged(idx); } catch (_) {} });
@@ -52154,6 +52192,31 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // The actual total freight/shipping bill the operator entered (0 if blank).
   function _recActualShippingInput() {
     return Math.abs(parseFloat((document.getElementById('rec-fin-freight') || {}).value) || 0);
+  }
+  // When the operator itemized the real freight on the Shipment tab
+  // (s.actualCosts), show that labelled breakdown here instead of a bare number,
+  // and drive the freight total (#rec-fin-freight) from it. Falls back to the
+  // manual number input when no cost lines were entered.
+  function _recRenderShipCosts() {
+    const host  = document.getElementById('rec-fin-shipcosts');
+    const wrap  = document.getElementById('rec-fin-freight-wrap');
+    const input = document.getElementById('rec-fin-freight');
+    const hint  = document.getElementById('rec-fin-mode-hint');
+    if (!host || !wrap || !input) return;
+    const s = shipmentData[_receivedModalCtx && _receivedModalCtx.shipmentId];
+    const items = _shipActualCostItems(s);
+    if (items.length) {
+      host.innerHTML = _shipCostBreakdownHtml(s);
+      host.style.display = '';
+      wrap.style.display = 'none';
+      input.value = String(_shipActualCostsTotalUsd(s));
+      if (hint) hint.textContent = "Pulled from the shipment's cost lines (Shipment tab). Edit them there — only the overage beyond the original quote affects profit.";
+    } else {
+      host.style.display = 'none';
+      host.innerHTML = '';
+      wrap.style.display = 'inline-flex';
+      if (hint) hint.textContent = 'The real freight invoice. We net out the shipping already collected in the quotes — only the overage (or saving) affects profit. Leave 0 if it came in as quoted.';
+    }
   }
   // Freight adjustment that actually hits profit = actual bill − known shipping
   // already in the quotes. Only the overage (or saving) moves profit; a blank/0
