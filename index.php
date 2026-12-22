@@ -46348,7 +46348,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const companyAmt = profit - allocs.reduce((s, a) => s + a.amount, 0);
 
       const segs = allocs.map(a => `<div style="width:${Math.max(0, Math.min(100, a.percent))}%; background:${_employeeSwatch(a.employee).fill};"></div>`).join('');
-      const bar = `<div style="display:flex; height:7px; border-radius:999px; overflow:hidden; background:var(--surface2);">${segs}</div>`;
+      // Company remainder reads as light blue (not gray).
+      const bar = `<div style="display:flex; height:7px; border-radius:999px; overflow:hidden; background:rgba(59,130,246,0.18);">${segs}</div>`;
 
       const legendItem = (bg, fg, initial, label, amt) => `
         <div style="display:flex; align-items:center; gap:7px; min-width:0;">
@@ -46361,7 +46362,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       const legend = `
         <div style="display:flex; align-items:center; gap:18px; margin-top:9px; flex-wrap:wrap;">
           ${allocs.map(a => legendItem(_employeeSwatch(a.employee).fill, '#fff', esc(initialOf(a.employee)), `${esc(a.employee)} · ${a.percent}%`, a.amount)).join('')}
-          ${legendItem('var(--surface2)', 'var(--text-muted)', 'MS', `Company · ${companyPct}%`, companyAmt)}
+          ${legendItem('rgba(59,130,246,0.16)', '#2563eb', 'MS', `Company · ${companyPct}%`, companyAmt)}
         </div>`;
 
       const dateLine = (mode === 'paid')
