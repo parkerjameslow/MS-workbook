@@ -46728,9 +46728,20 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const profit = parseFloat(p.actual_profit) || 0;
         const pct = parseFloat(a.percent) || 0;
         const amt = (a.amount != null) ? (parseFloat(a.amount) || 0) : Math.round(profit * pct / 100 * 100) / 100;
+        // Title = the SHIPMENT name we committed under (the name the operator
+        // gave it), persisted on the payout as shipment_name, else resolved
+        // live from the shipment. Falls back to the order label. Mirrors the
+        // main payout row so the two lists read the same. The order # drops to
+        // a subtext line when a shipment name is present.
+        const _orderLabel = (typeof orderData !== 'undefined' && orderData[p.order_id] && typeof _orderDisplayName === 'function')
+          ? _orderDisplayName(orderData[p.order_id])
+          : (p.order_name || ('Order ' + p.order_id));
+        const _shipName = p.shipment_name
+          || (p.shipment_id && typeof shipmentData !== 'undefined' && shipmentData[p.shipment_id] && shipmentData[p.shipment_id].name) || '';
         lines.push({
           id: p.id,
-          order: p.order_name || ('Order ' + p.order_id),
+          order: _shipName || _orderLabel,
+          orderSub: _shipName ? _orderLabel : '',
           client: p.client_name || '',
           percent: pct,
           amount: amt,
@@ -46753,7 +46764,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       <div style="display:flex; align-items:center; gap:14px; padding:11px 16px; border-top:1px solid var(--border); cursor:pointer;" onclick="closeEmployeeDetail(); openPayoutDetail(${l.id})">
         <div style="flex:1 1 auto; min-width:0;">
           <div style="font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(l.order)}</div>
-          <div style="font-size:12px; color:var(--text-muted);">${esc(l.client || '—')} · ${(+l.percent || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}% · ${dateLabel} ${prettyDate(dateVal)}</div>
+          <div style="font-size:12px; color:var(--text-muted);">${l.orderSub ? esc(l.orderSub) + ' · ' : ''}${esc(l.client || '—')} · ${(+l.percent || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}% · ${dateLabel} ${prettyDate(dateVal)}</div>
         </div>
         <div style="font-weight:700; color:${l.status === 'paid' ? '#15803d' : 'var(--accent)'}; font-variant-numeric:tabular-nums; white-space:nowrap;">${fmt2(l.amount)}</div>
       </div>`;
