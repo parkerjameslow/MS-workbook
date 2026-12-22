@@ -46818,16 +46818,22 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         </div>
         <div style="font-weight:700; color:${l.status === 'paid' ? '#15803d' : 'var(--accent)'}; font-variant-numeric:tabular-nums; white-space:nowrap;">${fmt2(l.amount)}</div>
       </div>`;
-    const sectionBlock = (title, rows, sub) => `
-      <div style="padding:12px 16px 4px; display:flex; align-items:center; gap:8px;">
-        <span style="font-size:13px; font-weight:600; color:var(--text);">${title}</span>
-        <span style="font-size:12px; color:var(--text-muted);">${sub}</span>
-      </div>${rows}`;
+    const sectionBlock = (title, rows, sub, paid) => paid
+      ? `<div style="margin:12px 14px 6px; background:rgba(21,128,61,.05); border:1px solid rgba(21,128,61,.22); border-radius:10px; overflow:hidden;">
+          <div style="padding:10px 16px; display:flex; align-items:center; gap:8px; background:rgba(21,128,61,.08);">
+            <span style="font-size:13px; font-weight:700; color:#15803d; display:inline-flex; align-items:center; gap:5px;">✓ ${title}</span>
+            <span style="font-size:12px; color:#15803d; opacity:.85;">${sub}</span>
+          </div>${rows}
+        </div>`
+      : `<div style="padding:12px 16px 4px; display:flex; align-items:center; gap:8px;">
+          <span style="font-size:13px; font-weight:600; color:var(--text);">${title}</span>
+          <span style="font-size:12px; color:var(--text-muted);">${sub}</span>
+        </div>${rows}`;
 
     const body = (!lines.length)
       ? `<div style="padding:28px 16px; text-align:center; color:var(--text-muted); font-size:13px;">No commissions for ${esc(name)} yet.</div>`
       : `${pendLines.length ? sectionBlock('Pending', pendLines.map(l => lineRow(l, 'committed', l.committed_at)).join(''), `${fmt2(pendTotal)} across ${pendLines.length} order${pendLines.length === 1 ? '' : 's'}`) : ''}
-         ${paidLines.length ? sectionBlock('Paid out', paidLines.map(l => lineRow(l, 'paid', l.paid_at)).join(''), `${fmt2(paidTotal)} across ${paidLines.length} order${paidLines.length === 1 ? '' : 's'}`) : ''}`;
+         ${paidLines.length ? sectionBlock('Paid out', paidLines.map(l => lineRow(l, 'paid', l.paid_at)).join(''), `${fmt2(paidTotal)} across ${paidLines.length} order${paidLines.length === 1 ? '' : 's'}`, true) : ''}`;
 
     let ov = document.getElementById('employee-detail-overlay');
     if (!ov) {
