@@ -46867,11 +46867,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             <span style="font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:${_payoutOverage() > 0 ? '#b91c1c' : (_payoutOverage() < 0 ? '#15803d' : 'var(--text-muted)')};" id="payout-overage-amt">${_payoutOverage() === 0 ? fmt2(0) : (_payoutOverage() > 0 ? '− ' + fmt2(_payoutOverage()) : '+ ' + fmt2(Math.abs(_payoutOverage())))}</span>
           </div>
         </div>
-        ${(() => { const bd = _shipCostBreakdownHtml(shipmentData[p.shipment_id]); return bd ? `
+        ${(() => { const sc = shipmentData[p.shipment_id]; if (!sc || !_shipActualCostItems(sc).length) return ''; return `
         <div style="margin-top:10px;">
-          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:5px;">Freight breakdown <span style="font-weight:400; text-transform:none;">(from shipment)</span></div>
-          ${bd}
-        </div>` : ''; })()}
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:5px;">Freight breakdown <span style="font-weight:400; text-transform:none;">(from shipment${isPaid ? '' : ' — editable'})</span></div>
+          ${isPaid ? _shipCostBreakdownHtml(sc) : _shipCostEditorHtml(sc, 'payout')}
+        </div>`; })()}
         ${(() => { const nt = (orderData[p.order_id] && orderData[p.order_id].reorderFreightNote || '').trim(); return nt ? `
         <div style="margin-top:12px; padding:10px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px;">
           <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:4px;">Note for next reorder</div>
@@ -49324,6 +49324,106 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       </div>` : '';
     return `<div class="ship-cost-breakdown" style="border:1px solid var(--border); border-radius:8px; padding:9px 12px; background:var(--surface2);">${rows}${totalRow}</div>`;
   }
+  // EDITABLE version of the freight breakdown — same s.actualCosts store, but
+  // each line's label + USD are inputs, with add/remove, so the operator can
+  // update the real freight from the Receive OR payout modal at any point (not
+  // just the Shipment tab). ctx = 'receive' | 'payout' routes the change back
+  // to the right modal's recompute. Edits persist to the shipment immediately.
+  function _shipCostEditorHtml(s, ctx) {
+    const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const costs = (s && Array.isArray(s.actualCosts)) ? s.actualCosts : [];
+    const m2 = v => '$' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const total = _shipActualCostsTotalUsd(s);
+    const rows = costs.map((c, idx) => `
+      <div style="display:grid; grid-template-columns:1fr 118px 26px; gap:7px; align-items:center; margin-bottom:6px;">
+        <input type="text" value="${esc(c.label)}" placeholder="Cost label (e.g. Freight)"
+               oninput="_modalCostEdit('${ctx}', ${idx}, 'label', this.value)"
+               style="padding:6px 9px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:12px; font-family:inherit;" />
+        <div style="position:relative;"><span style="position:absolute; left:8px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:12px; pointer-events:none;">$</span>
+          <input type="text" inputmode="decimal" value="${esc(c.usd)}" placeholder="0.00"
+                 oninput="_modalCostEdit('${ctx}', ${idx}, 'usd', this.value)"
+                 style="width:100%; padding:6px 9px 6px 18px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:12px; font-family:inherit; box-sizing:border-box; text-align:right;" /></div>
+        <button type="button" onclick="_modalCostRemove('${ctx}', ${idx})" title="Remove this cost" style="width:26px; height:26px; padding:0; border:1px solid var(--border); border-radius:var(--radius-sm); background:transparent; color:var(--text-muted); cursor:pointer; font-size:15px; line-height:1;">×</button>
+      </div>`).join('');
+    return `<div style="border:1px solid var(--border); border-radius:8px; padding:10px 12px; background:var(--surface2);">
+      ${rows}
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:${costs.length ? '4' : '0'}px; padding-top:${costs.length ? '8' : '0'}px; ${costs.length ? 'border-top:1px solid var(--border);' : ''}">
+        <button type="button" onclick="_modalCostAdd('${ctx}')" style="padding:5px 11px; border-radius:7px; background:transparent; color:var(--accent); border:1px solid var(--border); font-size:11px; font-weight:700; cursor:pointer; font-family:inherit;">+ Add cost</button>
+        <div style="display:flex; gap:10px; align-items:baseline;"><span style="font-size:12px; font-weight:700; color:var(--text);">Total actual freight</span><span id="${ctx}-shipcost-total" style="font-size:14px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--text);">${m2(total)}</span></div>
+      </div>
+    </div>`;
+  }
+  // Resolve the shipment behind whichever modal is editing costs.
+  function _modalCostShipment(ctx) {
+    if (ctx === 'receive') return shipmentData[_receivedModalCtx ? _receivedModalCtx.shipmentId : null];
+    if (ctx === 'payout') { const p = commissionPayoutsData.find(x => x.id == _payoutDetailId); return p ? shipmentData[p.shipment_id] : null; }
+    return null;
+  }
+  // Live edit of one cost field (no full re-render → the input keeps focus).
+  function _modalCostEdit(ctx, idx, field, val) {
+    const s = _modalCostShipment(ctx);
+    if (!s || !Array.isArray(s.actualCosts) || !s.actualCosts[idx]) return;
+    s.actualCosts[idx][field] = val;
+    if (field === 'usd') {
+      const u = _shipCostNum(val), fx = _shipCostFx();
+      s.actualCosts[idx].rmb = u !== 0 ? String(Math.round(u * fx * 1000) / 1000) : '';
+    }
+    saveShipments();
+    _modalCostAfterChange(ctx);
+  }
+  function _modalCostAdd(ctx) {
+    const s = _modalCostShipment(ctx);
+    if (!s) return;
+    if (!Array.isArray(s.actualCosts)) s.actualCosts = [];
+    s.actualCosts.push({ id: 'ac' + Date.now(), label: '', rmb: '', usd: '' });
+    saveShipments();
+    _modalCostRerender(ctx);
+  }
+  function _modalCostRemove(ctx, idx) {
+    const s = _modalCostShipment(ctx);
+    if (!s || !Array.isArray(s.actualCosts)) return;
+    s.actualCosts.splice(idx, 1);
+    saveShipments();
+    _modalCostRerender(ctx);
+  }
+  // Structural change (add/remove) → re-render the whole breakdown for that modal.
+  function _modalCostRerender(ctx) {
+    if (ctx === 'receive') { try { _recRenderShipCosts(); _recFinRecalc(); } catch (_) {} return; }
+    // Payout: preserve any typed allocations, keep the single-order shipping in
+    // step with the new total, then re-render.
+    try { _payoutDetailReadInputs(); } catch (_) {}
+    try {
+      const s = _modalCostShipment('payout');
+      const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
+      const orderIds = [...new Set(((s && s.entries) || []).filter(e => e && e.orderId).map(e => String(e.orderId)))];
+      if (p && orderIds.length <= 1) _payoutDetailShipping = _shipActualCostsTotalUsd(s);
+    } catch (_) {}
+    try { _renderPayoutDetail(); } catch (_) {}
+  }
+  // After a live field edit: refresh the total chip + the modal's freight figure.
+  function _modalCostAfterChange(ctx) {
+    const s = _modalCostShipment(ctx);
+    const total = _shipActualCostsTotalUsd(s);
+    const totalEl = document.getElementById(ctx + '-shipcost-total');
+    if (totalEl) totalEl.textContent = '$' + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (ctx === 'receive') {
+      const input = document.getElementById('rec-fin-freight');
+      if (input) input.value = String(total);
+      try { _recFinRecalc(); } catch (_) {}
+    } else {
+      // Payout: for a single-order shipment the shipment total IS this order's
+      // actual shipping, so sync the editable field + live profit. Multi-order
+      // shipments keep their per-order allocated figure (operator-set).
+      const p = commissionPayoutsData.find(x => x.id == _payoutDetailId);
+      const orderIds = [...new Set(((s && s.entries) || []).filter(e => e && e.orderId).map(e => String(e.orderId)))];
+      if (p && orderIds.length <= 1) {
+        _payoutDetailShipping = Math.round(total * 100) / 100;
+        const inp = document.getElementById('payout-shipping-input');
+        if (inp && document.activeElement !== inp) inp.value = _payoutDetailShipping.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        try { _payoutDetailShippingChanged(); } catch (_) {}
+      }
+    }
+  }
   function _renderShipmentCosts() {
     const host = document.getElementById('ship-detail-costs');
     if (!host) return;
@@ -51735,6 +51835,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   // optional per-row notes; on confirm we stamp receivedAt, save the
   // per-workbook audit, and archive out of Receiving.
   let _receivedModalCtx = null; // { shipmentId, returnTo, rows: [{key, qty, masterPack, total}] }
+  let _recCostEditorOpen = false; // itemized-freight editor shown even with no cost lines yet
 
   // RFQ qty for one item (sums variants when present, else the parent
   // qty). Mirrors the same helper renderOrderSheet uses so the audit
@@ -51937,6 +52038,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
     const freightNoteEl = document.getElementById('rec-fin-freight-note');
     if (freightNoteEl) freightNoteEl.value = s.receivingFreightNote || '';
+    _recCostEditorOpen = false;
     try { _recRenderShipCosts(); } catch (_) {}
     document.getElementById('received-modal').style.display = 'flex';
     // Paint initial variance badges + summary (defaults match expected → clean).
@@ -52205,18 +52307,33 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if (!host || !wrap || !input) return;
     const s = shipmentData[_receivedModalCtx && _receivedModalCtx.shipmentId];
     const items = _shipActualCostItems(s);
-    if (items.length) {
-      host.innerHTML = _shipCostBreakdownHtml(s);
+    const editor = _recCostEditorOpen || items.length > 0;
+    if (editor) {
+      host.innerHTML = _shipCostEditorHtml(s, 'receive');
       host.style.display = '';
       wrap.style.display = 'none';
       input.value = String(_shipActualCostsTotalUsd(s));
-      if (hint) hint.textContent = "Pulled from the shipment's cost lines (Shipment tab). Edit them there — only the overage beyond the original quote affects profit.";
+      if (hint) hint.textContent = "Itemized real freight — edit, add or remove lines here anytime. Only the overage beyond the original quote affects profit.";
     } else {
-      host.style.display = 'none';
-      host.innerHTML = '';
+      // No itemized costs yet: keep the simple single-number input, with a
+      // one-click option to switch to the itemized editor.
+      host.innerHTML = `<button type="button" onclick="_recOpenCostEditor()" style="align-self:flex-start; padding:4px 10px; border-radius:7px; background:transparent; color:var(--accent); border:1px solid var(--border); font-size:11px; font-weight:700; cursor:pointer; font-family:inherit;">+ Itemize freight costs</button>`;
+      host.style.display = '';
       wrap.style.display = 'inline-flex';
       if (hint) hint.textContent = 'The real freight invoice. We net out the shipping already collected in the quotes — only the overage (or saving) affects profit. Leave 0 if it came in as quoted.';
     }
+  }
+  // Switch the Receive modal from the single-number freight input to the
+  // itemized editor (seeding one blank row if the shipment has none).
+  function _recOpenCostEditor() {
+    _recCostEditorOpen = true;
+    const s = _modalCostShipment('receive');
+    if (s && (!Array.isArray(s.actualCosts) || s.actualCosts.length === 0)) {
+      s.actualCosts = [{ id: 'ac' + Date.now(), label: '', rmb: '', usd: '' }];
+      saveShipments();
+    }
+    _recRenderShipCosts();
+    try { _recFinRecalc(); } catch (_) {}
   }
   // Freight adjustment that actually hits profit = actual bill − known shipping
   // already in the quotes. Only the overage (or saving) moves profit; a blank/0
