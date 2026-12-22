@@ -400,12 +400,23 @@ function cpWbStage(array $d, string $wid, array $myOrders, array $shipments): ?s
         foreach (cpCarryingShipments($o, (string)$oid, $shipments) as $s) $ships[] = $s;
     }
     if ($ships) {
-        foreach ($ships as $s) if (($s['status'] ?? '') === 'delivered') return 'receiving';
+        // A shipment is "settled" when received — OR when it's a BACKORDER that
+        // has been delivered: backorders are received through their parent (the
+        // operator receiving dash filters them out, backorderOf != null), so a
+        // delivered backorder is effectively done for the client-facing board.
+        $isBackorder = function ($s) { return ($s['backorderOf'] ?? null) !== null; };
+        $isSettled = function ($s) use ($isBackorder) {
+            $st = $s['status'] ?? '';
+            return $st === 'received' || ($st === 'delivered' && $isBackorder($s));
+        };
+        // A delivered PRIMARY (non-backorder) shipment still needs receiving.
+        foreach ($ships as $s) { if (($s['status'] ?? '') === 'delivered' && !$isBackorder($s)) return 'receiving'; }
+        // Anything still moving (shipped / in transit, not delivered or received).
         foreach ($ships as $s) { $st = $s['status'] ?? ''; if ($st !== '' && $st !== 'received' && $st !== 'delivered') return 'shipments'; }
-        $allReceived = true;
-        foreach ($ships as $s) { if (($s['status'] ?? '') !== 'received') { $allReceived = false; break; } }
-        if ($allReceived) {
-            // Fully received = COMPLETED. Keep it on the board under a Completed
+        $allSettled = true;
+        foreach ($ships as $s) { if (!$isSettled($s)) { $allSettled = false; break; } }
+        if ($allSettled) {
+            // Fully settled = COMPLETED. Keep it on the board under a Completed
             // column for the current year so the client can review what wrapped
             // up; items completed in a prior year drop off to keep it tidy.
             $recTs = 0;
