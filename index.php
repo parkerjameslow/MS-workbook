@@ -9864,6 +9864,28 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         </tfoot>
       </table>
       </div>
+      <!-- Grand-total pricing basis — KIT (per set: qty = primary line, unit =
+           per-set price / sum of components) vs BLENDED (qty = total units,
+           unit = average = total ÷ qty). Only changes how the grand-total row
+           + Tiered Pricing DISPLAY qty & unit; the grand TOTAL (USD) is
+           identical either way. Persisted per-workbook as rfqPricingMode.
+           Use BLENDED for a batch of distinct SKUs sold individually (e.g.
+           3 enamel-pin designs × 500 = 1,500 pins); KIT for a true bundle
+           (cooler + sleeves sold as one set). -->
+      <div class="pallet-loadmode-bar" id="rfq-pricing-mode-bar" style="margin-top:14px;">
+        <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">Grand total basis</span>
+        <span class="fwb-seg" role="group" aria-label="Grand total pricing basis">
+          <label class="fwb-btn load-seg-btn">
+            <input type="radio" name="rfq-pricing-mode" id="rfq-mode-kit" value="kit" checked onchange="setRfqPricingMode('kit')" />
+            <span>Kit · per set</span>
+          </label>
+          <label class="fwb-btn load-seg-btn">
+            <input type="radio" name="rfq-pricing-mode" id="rfq-mode-blended" value="blended" onchange="setRfqPricingMode('blended')" />
+            <span>Blended · average</span>
+          </label>
+        </span>
+        <span id="rfq-pricing-mode-hint" style="font-size:11px; color:var(--text-muted); min-width:0;"></span>
+      </div>
       <div class="form-grid form-grid-2" style="margin-top:16px;">
         <div class="field karen-field col-full">
           <label>Quote Notes</label>
@@ -25167,6 +25189,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       hasVariants, rmbMin, rmbMax, usdMin, usdMax, isRange,
       grandQty, grandQtyKit, grandRmb, grandRmbPerPrimary, primaryQty, primaryName, primaryId,
       grandRmbWeighted, grandUsdUnit, grandUsd,
+      // Blended-basis inputs (Tiered Pricing reads these when pricingMode is
+      // 'blended'): the Σ qty×rmb numerator and its matching qty denominator.
+      pricingMode: _rfqPricingMode, grandRmbQtyXPrice, grandRmbQty,
       // # of priced parent lines. The variant paths (rmbMin / grandRmbWeighted)
       // are only right for a SINGLE-product variant workbook; a multi-line KIT
       // (a variant line + other lines) must use grandRmbPerPrimary instead.
@@ -25174,6 +25199,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     };
 
     document.getElementById('rfq-total-qty').textContent = grandQtyKit ? grandQtyKit.toLocaleString('en-US') : '—';
+
+    // Blended basis: divide the TOTAL by the DISPLAYED qty (grandQtyKit) so the
+    // grand-total row reconciles (qty × unit = total) and the unit reads as an
+    // average across every piece — for a batch of distinct SKUs (e.g. 3 pin
+    // designs × 500). Kit basis (default) keeps the per-primary-unit divisor.
+    const _blended = (_rfqPricingMode === 'blended');
+    const _blendDiv = grandQtyKit > 0 ? grandQtyKit : (grandRmbQty > 0 ? grandRmbQty : grandQty);
 
     // In manual mode, propagate the RFQ Grand Total qty into the
     // "Total Units to Ship" input on the Pallet section so the pallets
@@ -25192,7 +25224,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         // Reconcile to TOTAL ÷ primary qty (Σ qty×rmb ÷ primary), which equals
         // the sum-of-unit-prices when every component shares the primary qty
         // but corrects it when they don't.
-        const impliedRmb = (primaryQty > 0 && grandRmbQtyXPrice > 0) ? grandRmbQtyXPrice / primaryQty : 0;
+        const impliedRmb = _blended
+          ? ((_blendDiv > 0 && grandRmbQtyXPrice > 0) ? grandRmbQtyXPrice / _blendDiv : 0)
+          : ((primaryQty > 0 && grandRmbQtyXPrice > 0) ? grandRmbQtyXPrice / primaryQty : 0);
         const showRmb = impliedRmb > 0 ? impliedRmb : grandRmb;
         rmbCell.textContent = showRmb ? '¥ ' + fmt(showRmb) : '—';
       }
@@ -25227,7 +25261,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
         // $34.82 for a kit with 2 sleeves per unit) when they differ, so the
         // unit price and the TOTAL always reconcile against the primary qty.
         const sumUsdPrecise = (USD_TO_RMB > 0) ? grandRmb / USD_TO_RMB : 0;
-        const impliedUsd    = (primaryQty > 0 && grandUsdPrecise > 0) ? grandUsdPrecise / primaryQty : 0;
+        const impliedUsd    = _blended
+          ? ((_blendDiv > 0 && grandUsdPrecise > 0) ? grandUsdPrecise / _blendDiv : 0)
+          : ((primaryQty > 0 && grandUsdPrecise > 0) ? grandUsdPrecise / primaryQty : 0);
         const showUsd = impliedUsd > 0 ? impliedUsd : sumUsdPrecise;
         usdCell.textContent = showUsd > 0 ? '$' + fmt3(showUsd) : '—';
       }
@@ -25249,8 +25285,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
       if (!mathRow || !mathEl) return;
       const sumUsd = (USD_TO_RMB > 0) ? grandRmb / USD_TO_RMB : 0;
       const impliedUsd = (primaryQty > 0 && grandUsdPrecise > 0) ? grandUsdPrecise / primaryQty : 0;
-      // Only meaningful for the non-variant multi-component (kit) path.
-      if (hasVariants || primaryQty <= 0 || grandUsdPrecise <= 0) {
+      // Only meaningful for the non-variant multi-component KIT path. In
+      // blended mode the per-primary divisor doesn't apply, so hide it.
+      if (_blended || hasVariants || primaryQty <= 0 || grandUsdPrecise <= 0) {
         mathRow.style.display = 'none';
         return;
       }
@@ -25473,11 +25510,17 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const ps = _lastRfqPriceSummary;
     let perUnitRmb = 0;
     if (ps) {
-      // Kit path now uses the per-PRIMARY-unit price (TOTAL ÷ primary qty),
+      const _blendDiv = (ps.grandQtyKit > 0) ? ps.grandQtyKit : (ps.grandRmbQty > 0 ? ps.grandRmbQty : 0);
+      // Blended basis: per-unit = TOTAL ÷ total qty (an average across every
+      // piece), matching the blended grand-total row.
+      if (ps.pricingMode === 'blended' && _blendDiv > 0 && ps.grandRmbQtyXPrice > 0) {
+        perUnitRmb = ps.grandRmbQtyXPrice / _blendDiv;
+      }
+      // Kit path uses the per-PRIMARY-unit price (TOTAL ÷ primary qty),
       // matching the RFQ grand-total UNIT PRICE — not the raw sum of
       // component prices, which understated it when a component ran at a
       // different qty (e.g. tier showed ¥187 instead of the true ¥248).
-      if (ps.hasVariants && (ps.pricedLineCount || 0) <= 1 && ps.grandRmbWeighted > 0) perUnitRmb = ps.grandRmbWeighted;
+      else if (ps.hasVariants && (ps.pricedLineCount || 0) <= 1 && ps.grandRmbWeighted > 0) perUnitRmb = ps.grandRmbWeighted;
       else if (ps.grandRmbPerPrimary > 0)                 perUnitRmb = ps.grandRmbPerPrimary;
       else if (ps.grandRmb > 0)                           perUnitRmb = ps.grandRmb;
       else if (ps.grandRmbWeighted > 0)                   perUnitRmb = ps.grandRmbWeighted;
@@ -25505,7 +25548,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     // above) so tier total = qty × price ties out with the RFQ grand total.
     // Falls back to the first row's qty when no summary yet.
     let rfqQty = rfqInputs[2]?.value || '';
-    if (ps && ps.primaryQty > 0) rfqQty = String(ps.primaryQty);
+    // Blended basis: tier qty = TOTAL units (so tier total = qty × avg unit
+    // ties out). Kit basis: the primary line's qty.
+    if (ps && ps.pricingMode === 'blended' && ps.grandQtyKit > 0) rfqQty = String(ps.grandQtyKit);
+    else if (ps && ps.primaryQty > 0) rfqQty = String(ps.primaryQty);
     // Tier 1 qty input is type="text" with inputmode="numeric" (so it can
     // hold thousands-separator commas). Grab the first <input> in the row
     // — that's always the qty cell. Setting .value on a readonly input
@@ -26528,6 +26574,29 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
   let _rfqPrimaryId = null;
   function setRfqPrimary(id) {
     _rfqPrimaryId = (id === '' || id == null) ? null : id;
+    if (typeof recalcRfqTotals === 'function') recalcRfqTotals();
+    if (typeof autoSaveWorkbook === 'function' && !_filling) autoSaveWorkbook();
+  }
+
+  // Grand-total pricing basis: 'kit' (per set — qty = primary line, unit =
+  // per-set price) or 'blended' (qty = total units, unit = average). Only
+  // affects how the RFQ grand-total row + Tiered Pricing DISPLAY qty & unit;
+  // the grand TOTAL (USD) is identical. Persisted per-workbook as rfqPricingMode.
+  let _rfqPricingMode = 'kit';
+  function _syncRfqPricingModeUi() {
+    const kit = document.getElementById('rfq-mode-kit');
+    const bl  = document.getElementById('rfq-mode-blended');
+    const blended = (_rfqPricingMode === 'blended');
+    if (kit) kit.checked = !blended;
+    if (bl)  bl.checked  = blended;
+    const hint = document.getElementById('rfq-pricing-mode-hint');
+    if (hint) hint.textContent = blended
+      ? 'Qty = total units · unit price = blended average (total ÷ qty).'
+      : 'Qty = primary line · unit price = per-set (sum of components).';
+  }
+  function setRfqPricingMode(mode) {
+    _rfqPricingMode = (mode === 'blended') ? 'blended' : 'kit';
+    _syncRfqPricingModeUi();
     if (typeof recalcRfqTotals === 'function') recalcRfqTotals();
     if (typeof autoSaveWorkbook === 'function' && !_filling) autoSaveWorkbook();
   }
@@ -41042,6 +41111,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     _appliedFees = new Set();
     _appliedFeeOverrides = Object.create(null);
     _rfqPrimaryId = null;   // reset the primary-line choice per workbook (data branch reloads it)
+    _rfqPricingMode = 'kit'; if (typeof _syncRfqPricingModeUi === 'function') _syncRfqPricingModeUi();   // reset grand-total basis per workbook
 
     // ── Reset all TOGGLE controls (checkboxes / radios / pickers) ──────
     // The sweep above clears text inputs, but a brand-new (no-data) workbook
@@ -41328,6 +41398,8 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       _combineGroups = Array.isArray(data.combineGroups) ? data.combineGroups.slice() : [];
       try { console.log('[KIT] LOADED combineGroups from server:', JSON.stringify((data.combineGroups || []).map(x => x && x.itemIdxs)), '| rfqItems:', (Array.isArray(data.rfqItems) ? data.rfqItems.length : 0)); } catch (_) {}
       _rfqPrimaryId = (data.rfqPrimaryId != null) ? data.rfqPrimaryId : null;
+      _rfqPricingMode = (data.rfqPricingMode === 'blended') ? 'blended' : 'kit';
+      if (typeof _syncRfqPricingModeUi === 'function') _syncRfqPricingModeUi();
       _rfqSelected.clear();
       updateRfqBulkBar();
       updateRfqGroupsBar();
@@ -45131,6 +45203,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       // copy). Stored as {id, label, primaryIdx, itemIdxs}.
       combineGroups: Array.isArray(_combineGroups) ? _combineGroups.slice() : [],
       rfqPrimaryId: _rfqPrimaryId,
+      rfqPricingMode: _rfqPricingMode,
       qcNotes: _v('quote-qc'),
       feeSampleDesc:  _v('fee-sample-desc'),
       // Money fields are now comma-formatted text inputs — strip the
