@@ -8022,12 +8022,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .rec-wb-ico { color: var(--text-muted); display: inline-flex; flex: 0 0 auto; }
     .rec-wb-name { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rec-wb-ord { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-    /* Receiving card: render the workbook/order refs as launchable pills (no icon). */
-    .rec-card-compact .rec-wb-list { gap: 6px; align-items: flex-start; }
-    .rec-card-compact .rec-wb-item { padding: 4px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); gap: 6px; max-width: 100%; transition: border-color 0.15s, background 0.15s; }
-    .rec-card-compact .rec-wb-item:hover { border-color: var(--accent); background: var(--accent-soft, rgba(79,70,229,0.08)); }
-    .rec-card-compact .rec-wb-item:hover .rec-wb-name { color: var(--accent); }
-    .rec-card-compact .rec-wb-ico { display: none; }
+    /* Receiving card only: render the workbook/order refs as launchable pills
+       (no icon). Scoped to .rec-receiving-card so the RFQ/Review/US/WC/Sample
+       cards — which also use .rec-card-compact + .rec-wb — keep their plain
+       stacked value column (no bubble). */
+    .rec-receiving-card .rec-wb-list { gap: 6px; align-items: flex-start; }
+    .rec-receiving-card .rec-wb-item { padding: 4px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); gap: 6px; max-width: 100%; transition: border-color 0.15s, background 0.15s; }
+    .rec-receiving-card .rec-wb-item:hover { border-color: var(--accent); background: var(--accent-soft, rgba(79,70,229,0.08)); }
+    .rec-receiving-card .rec-wb-item:hover .rec-wb-name { color: var(--accent); }
+    .rec-receiving-card .rec-wb-ico { display: none; }
     @media (max-width: 760px) {
       .rec-card-compact .sc2-header { flex-wrap: wrap; }
       .rec-wb { justify-content: flex-start; order: 3; flex-basis: 100%; }
@@ -51333,7 +51336,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         }).join('')
       : '<span style="font-size:12px; color:var(--text-muted); font-style:italic;">No orders</span>';
 
-    return `<div class="ship-card2 rec-card-compact" onclick="location.hash='#/shipment/${id}'">
+    return `<div class="ship-card2 rec-card-compact rec-receiving-card" onclick="location.hash='#/shipment/${id}'">
       <div class="sc2-header">
         <div class="sc2-id">
           <div class="sc2-title-row">
