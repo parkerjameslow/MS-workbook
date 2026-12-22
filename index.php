@@ -31067,7 +31067,11 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       }
       // "Mark done" removes the card without a reply. Key is content-based
       // (encoded so it's safe inside the inline handler).
-      const doneBtn=`<button type="button" class="pk-donebtn" onclick="_parkerMarkIntelDone('${encodeURIComponent(_pkItemKey(it))}')" title="Mark done &amp; remove from the board">✓ Done</button>`;
+      // encodeURIComponent leaves the single quote unescaped, which would
+      // terminate the inline JS string early on cards like "Danielle's" — so
+      // escape it to %27 (decodeURIComponent restores it in the handler).
+      const doneKeyAttr=encodeURIComponent(_pkItemKey(it)).replace(/'/g,'%27');
+      const doneBtn=`<button type="button" class="pk-donebtn" onclick="_parkerMarkIntelDone('${doneKeyAttr}')" title="Mark done &amp; remove from the board">✓ Done</button>`;
       const actions=`${actionBtn}${doneBtn}`;
       const sugg=it.suggestion
         ? `<div class="pk-sugg"><span class="pk-sugg-lbl">Suggested</span>${_pkEsc(it.suggestion)}<span class="pk-sugg-actions">${actions}</span></div>`
