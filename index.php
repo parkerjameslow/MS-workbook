@@ -31391,7 +31391,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             ${startDate?`<span class="parker-due ${startCls}" style="font-size:13px; font-weight:800;">Start outreach ${_pkFmtDate(startDate)} · ${_parkerStartWhen(sd)}</span>`:''}
             <button class="btn btn-ghost" style="margin-left:auto; font-size:10px; padding:2px 8px; color:var(--danger);" onclick="_parkerRemovePlan(${idx},'${_pkEsc(p.id)}')">Remove</button>
           </div>
-          <div class="pk-meta" style="font-size:11px; margin-top:3px;">Order needed by <strong>${nx?_pkFmtDate(nx):'—'}</strong>${nd!=null?(nd<0?(' · overdue '+(-nd)+'d'):(nd===0?' · today':(' · in '+nd+'d'))):''} — allow ${_pkEsc(String(leadN))} ${_pkEsc(leadU)} to pull it off.</div>
+          <div class="pk-meta" style="font-size:11px; margin-top:3px;">Order needed by <strong>${nx?_pkFmtDate(nx):'—'}</strong>${nd!=null?(nd<0?(' · overdue '+(-nd)+'d'):(nd===0?' · today':(' · in '+nd+'d'))):''}${startDate?` · start outreach by <strong>${_pkFmtDate(startDate)}</strong>`:''}</div>
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:8px;">
             <label class="pk-meta" style="display:flex; align-items:center; gap:6px;">reorder
               <select class="pk-cad-field" style="width:140px;" onchange="_parkerSetPlan(${idx},'${_pkEsc(p.id)}','mode',this.value)"><option value="recurring"${mode==='recurring'?' selected':''}>on a cadence</option><option value="date"${mode==='date'?' selected':''}>on a set date</option></select>
@@ -31425,7 +31425,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const startCls2=sdd==null?'':(sdd<=0?'over':(sdd<=21?'soon':''));
         return `<div style="padding:10px 11px; background:rgba(37,99,235,.06); border:1px dashed var(--accent); border-radius:8px; margin-top:8px;">
           ${startISO?`<div class="parker-due ${startCls2}" style="font-size:13px; font-weight:800;">Start outreach ${_pkFmtDate(startISO)} · ${_parkerStartWhen(sdd)}</div>`:''}
-          <div style="font-size:12px; color:var(--text); margin-top:3px;"><strong>💡 Suggested reorder:</strong> need inventory by ${_pkFmtDate(sugg.date)} <span class="pk-meta">${whenTxt}</span> · allow 3 months lead</div>
+          <div style="font-size:12px; color:var(--text); margin-top:3px;"><strong>💡 Suggested reorder:</strong> need inventory by ${_pkFmtDate(sugg.date)} <span class="pk-meta">${whenTxt}</span>${startISO?` · start outreach by <strong>${_pkFmtDate(startISO)}</strong>`:''}</div>
           <div class="pk-meta" style="font-size:11px; margin-top:3px;">${basisTxt}.</div>
           <button class="btn btn-ghost" style="margin-top:7px; font-size:11px; padding:4px 12px; border:1px solid var(--accent); color:var(--accent);" onclick="_parkerUseSuggestion(${idx},'${sugg.date}')">Use this reorder →</button>
         </div>`;
