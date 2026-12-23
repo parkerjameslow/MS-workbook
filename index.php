@@ -45344,8 +45344,56 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   window.MS_SESSION = { name: '<?= addslashes($_msUser) ?>', role: '<?= $_msRole ?>', id: <?= $_msUserId ?>, username: '<?= addslashes($_msUsername) ?>' };
   window.addEventListener('hashchange', () => {
     try { router(); }
-    catch(e) { console.error('[MS Router Error]', e); }
+    catch(e) { console.error('[MS Router Error]', e); _msShowErrorBanner('navigation', e); }
   });
+
+  /* ── Global error boundary ───────────────────────────────────────────
+     A single uncaught error (a bad render, a null deref, a rejected
+     promise nobody caught) should never leave the operator on a blank or
+     frozen screen wondering if they lost work. These handlers surface one
+     calm, dismissable banner — makes clear the saved work is safe, offers
+     a reload — and log details for debugging, without themselves throwing. */
+  let _msErrBannerArmed = true;
+  function _msErrEsc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function _msShowErrorBanner(where, err){
+    try {
+      const detail = (err && (err.message || (err.reason && (err.reason.message || err.reason)))) || (err && err.toString && err.toString()) || 'Unknown error';
+      console.error('[MS Error]', where, err);
+      if (!_msErrBannerArmed) return;              // one banner at a time — don't stack
+      _msErrBannerArmed = false;
+      let bar = document.getElementById('ms-error-banner');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'ms-error-banner';
+        bar.style.cssText = 'position:fixed; left:50%; transform:translateX(-50%); bottom:22px; z-index:2147483000; max-width:540px; width:calc(100% - 32px); background:var(--surface,#fff); color:var(--text,#1a1d2e); border:1px solid var(--border,#d0d6e8); border-left:4px solid var(--danger,#dc2626); border-radius:12px; box-shadow:0 10px 32px rgba(0,0,0,.22); padding:13px 15px; font-family:inherit; font-size:13px; line-height:1.45;';
+        (document.body || document.documentElement).appendChild(bar);
+      }
+      bar.innerHTML =
+        '<div style="display:flex; gap:11px; align-items:flex-start;">' +
+          '<span style="font-size:18px; line-height:1; flex:0 0 auto;">\u26A0\uFE0F</span>' +
+          '<div style="flex:1 1 auto; min-width:0;">' +
+            '<div style="font-weight:800; margin-bottom:2px;">Something hiccuped on this screen</div>' +
+            '<div style="color:var(--text-muted,#6b7494);">Your saved work is safe on the server. If anything looks stuck, reload the page.</div>' +
+            '<div style="margin-top:9px; display:flex; gap:8px; align-items:center;">' +
+              '<button type="button" onclick="location.reload()" style="font-family:inherit; font-size:12px; font-weight:700; padding:5px 13px; border-radius:8px; border:1px solid var(--danger,#dc2626); background:var(--danger,#dc2626); color:#fff; cursor:pointer;">Reload</button>' +
+              '<button type="button" onclick="_msDismissErrorBanner()" style="font-family:inherit; font-size:12px; font-weight:700; padding:5px 13px; border-radius:8px; border:1px solid var(--border,#d0d6e8); background:transparent; color:var(--text,#1a1d2e); cursor:pointer;">Dismiss</button>' +
+              '<a onclick="var d=this.nextElementSibling; d.style.display=d.style.display===\'none\'?\'block\':\'none\';" style="margin-left:auto; font-size:11px; color:var(--text-muted,#6b7494); cursor:pointer;">details</a>' +
+            '</div>' +
+            '<div style="display:none; margin-top:7px; font-size:11px; color:var(--text-muted,#6b7494); font-family:ui-monospace,Menlo,monospace; white-space:pre-wrap; word-break:break-word; max-height:120px; overflow:auto;">' + _msErrEsc(where) + ': ' + _msErrEsc(detail) + '</div>' +
+          '</div>' +
+        '</div>';
+    } catch(_) { /* the boundary must never throw */ }
+  }
+  function _msDismissErrorBanner(){
+    const bar = document.getElementById('ms-error-banner');
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+    // Re-arm after a short delay so a repeating background rejection can't
+    // immediately re-pop the banner, while new distinct failures still surface.
+    setTimeout(function(){ _msErrBannerArmed = true; }, 20000);
+  }
+  // Real JS crashes only — skip resource-load noise (img/script 404s have no .error).
+  window.addEventListener('error', function(e){ if (e && e.error) _msShowErrorBanner('error', e.error); });
+  window.addEventListener('unhandledrejection', function(e){ if (e && e.reason) _msShowErrorBanner('unhandled promise', e); });
 
 
   /* ── Auto-save workbook fields ─────────────────────────────────────────── */
