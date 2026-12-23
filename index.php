@@ -42212,10 +42212,41 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     }
     const el = document.getElementById('save-status');
     if (!el) return;
-    el.textContent = state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved ✓' : 'Save failed';
-    el.style.color = state === 'error' ? 'var(--danger)' : state === 'saved' ? 'var(--success)' : 'var(--text-muted)';
     el.style.opacity = '1';
-    if (state !== 'saving') setTimeout(() => { el.style.opacity = '0'; }, 2500);
+    if (state === 'error') {
+      // STICKY on failure — never fade a failed save away unnoticed. Offer a
+      // manual Retry (auto-retry with backoff also runs in the background).
+      el.style.color = 'var(--danger)';
+      el.innerHTML = '⚠ Save failed — <a style="color:var(--danger); font-weight:700; cursor:pointer; text-decoration:underline;" onclick="_wbManualSaveRetry()">Retry</a>';
+      return;
+    }
+    el.textContent = state === 'saving' ? 'Saving…' : 'Saved ✓';
+    el.style.color = state === 'saved' ? 'var(--success)' : 'var(--text-muted)';
+    if (state !== 'saving') setTimeout(() => { if (el.textContent === 'Saved ✓') el.style.opacity = '0'; }, 2500);
+  }
+  // ── Autosave failure recovery ────────────────────────────────────────
+  // A dropped save must never pass silently. On failure we keep the sticky
+  // "Save failed — Retry" indicator up AND auto-retry with backoff, so a
+  // transient network blip self-heals and a real outage is visible + one
+  // click from retrying. The local copy is already written synchronously, so
+  // nothing typed is lost in the meantime.
+  let _wbSaveRetry = 0;
+  let _wbSaveRetryTimer = null;
+  function _wbScheduleSaveRetry() {
+    showSaveStatus('error');
+    const delays = [2000, 5000, 12000];
+    if (_wbSaveRetry < delays.length) {
+      const d = delays[_wbSaveRetry++];
+      clearTimeout(_wbSaveRetryTimer);
+      _wbSaveRetryTimer = setTimeout(() => { if (currentClient && currentWorkbookId) doSaveWorkbook(); }, d);
+    }
+    // else: auto-retries exhausted — the sticky Retry link stays for manual retry.
+  }
+  function _wbManualSaveRetry() {
+    _wbSaveRetry = 0;
+    clearTimeout(_wbSaveRetryTimer);
+    showSaveStatus('saving');
+    if (currentClient && currentWorkbookId) doSaveWorkbook();
   }
 
   /* ── Samples Dashboard ────────────────────────────────────────────────── */
@@ -45759,6 +45790,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
 
   function autoSaveWorkbook() {
     if (!currentClient || !currentWorkbookId || _filling || !_appReady) return;
+    _wbSaveRetry = 0;   // a fresh edit re-arms the save-retry budget
     // First real edit this session → enable "Send Back for Approval".
     if (!_wbChangedSinceOpen) {
       _wbChangedSinceOpen = true;
@@ -45838,7 +45870,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         .then(r => {
           try { console.log('[KIT] server STORED combineGroups:', JSON.stringify(r && r.saved_combine), '| success:', r && r.success); } catch (_) {}
           _wbSavePending = false;   // server round-trip done — reconcile may resume
-          showSaveStatus(r && r.success ? 'saved' : 'error');
+          if (r && r.success) { _wbSaveRetry = 0; showSaveStatus('saved'); } else { _wbScheduleSaveRetry(); }
           if (r && r.success) {
             // Our changes are now the baseline for the next merge.
             try { _wbBaseDetail[key] = detail; } catch (e) {}
@@ -45865,7 +45897,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
             // the server's updated_at and skip-self via updated_by.
           }
         })
-        .catch(() => { _wbSavePending = false; showSaveStatus('error'); });
+        .catch(() => { _wbSavePending = false; _wbScheduleSaveRetry(); });
 
       syncClientDataName(currentClient, currentWorkbookId, detail);
 
