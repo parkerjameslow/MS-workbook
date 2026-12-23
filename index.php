@@ -23514,6 +23514,13 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     _saveKarenQueue();
     renderKarenView();
   }
+  function _karenSetPriority(id){
+    const it = _karenQueue.find(x => x.id === id);
+    if (!it) return;
+    it.priority = it.priority ? 0 : 1;   // toggle top-priority (star)
+    _saveKarenQueue();
+    renderKarenView();
+  }
   async function deleteKarenItem(id){
     const it = _karenQueue.find(x => x.id === id);
     const label = (it && it.title) ? `"${it.title}"` : 'this item';
@@ -23749,11 +23756,17 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const openBtn = it.href ? `<button type="button" class="sc2-btn" onclick="event.stopPropagation(); location.hash='${_karenEsc(it.href)}'" title="Open">Open</button>` : '';
     const chip = `<span style="display:inline-flex; align-items:center; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; padding:2px 9px; border-radius:999px; background:${km.bg}; color:${km.fg}; border:1px solid ${km.border};">${km.label}</span>`;
     const by = it.addedBy ? `by ${_karenEsc(it.addedBy)} · ` : '';
-    return `<div class="section-card" style="margin-bottom:12px;${it.done ? 'opacity:0.6;' : ''}">
+    const starOn = !!it.priority;
+    const starBtn = `<button type="button" onclick="event.stopPropagation(); _karenSetPriority('${it.id}')" title="${starOn ? 'Remove top priority' : 'Mark top priority'}" style="background:none; border:none; cursor:pointer; font-size:17px; line-height:1; padding:0; color:${starOn ? '#f59e0b' : 'var(--text-muted)'}; flex:0 0 auto;">${starOn ? '★' : '☆'}</button>`;
+    const topPill = starOn ? `<span style="display:inline-flex; align-items:center; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; padding:2px 9px; border-radius:999px; background:rgba(245,158,11,0.16); color:#b45309; border:1px solid rgba(245,158,11,0.4);">★ Top priority</span>` : '';
+    const cardStyle = `margin-bottom:12px;${it.done ? 'opacity:0.6;' : ''}${starOn && !it.done ? ' border-left:4px solid #f59e0b; background:rgba(245,158,11,0.05);' : ''}`;
+    return `<div class="section-card" style="${cardStyle}">
       <div style="display:flex; align-items:flex-start; gap:12px; padding:14px 16px;">
         <div style="flex:1 1 auto; min-width:0;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            ${starBtn}
             ${chip}
+            ${topPill}
             <span style="font-size:15px; font-weight:800; color:var(--text);">${_karenEsc(it.title||'(untitled)')}</span>
           </div>
           ${it.sub ? `<div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${_karenEsc(it.sub)}</div>` : ''}
@@ -23811,6 +23824,9 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const countEl = document.getElementById('karen-open-count');
     if (!host) return;
     const open = _karenQueue.filter(x => !x.done);
+    // Top-priority (starred) chats float to the top; Array.sort is stable so
+    // same-priority items keep their existing order.
+    open.sort((a,b)=> (b.priority?1:0) - (a.priority?1:0));
     const done = _karenQueue.filter(x => x.done).sort((a,b)=> String(b.doneAt||'').localeCompare(String(a.doneAt||'')));
     if (countEl) countEl.textContent = open.length ? `${open.length} item${open.length===1?'':'s'} to address` : 'All clear';
     host.innerHTML = open.length ? open.map(_karenCardHtml).join('') : `<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:48px 16px;">Nothing for Karen right now.</div>`;
@@ -30789,6 +30805,42 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     if(sd==null) return '';
     return sd<0?('START NOW · '+(-sd)+'d late'):(sd===0?'START TODAY':(sd<=14?('start in '+sd+'d'):('in '+sd+'d')));
   }
+  // Suggested reorder from history — anchored on the LAST RECEIVED date (what
+  // Parker asked for), falling back to the last order date if nothing's been
+  // received yet. Interval is inferred from the gaps between receipts/orders
+  // when we have ≥2 data points (confident); otherwise a neutral 6-month
+  // default (flagged as a rough estimate). Returns null when there's no dated
+  // history at all. Used only for accounts with no manual reorder plan yet.
+  function _parkerSuggestReorder(info){
+    const toDates = arr => (arr||[]).map(x=>x && x.date).filter(Boolean).map(d=>_pkParseDate(d)).filter(Boolean).sort((a,b)=>a-b);
+    const recv = toDates(info.received);
+    const ords = toDates(info.orders);
+    const base = recv.length ? recv : ords;
+    const basis = recv.length ? 'received' : 'order';
+    if(!base.length) return null;
+    const last = base[base.length-1];
+    let interval, confident=false;
+    if(base.length>=2){
+      let sum=0, n=0;
+      for(let i=1;i<base.length;i++){ sum += (base[i]-base[i-1])/86400000; n++; }
+      const avg = Math.round(sum/n);
+      if(avg>=7){ interval=avg; confident=true; } else interval=182;
+    } else {
+      interval=182;   // ~6 months neutral default when we only have one point
+    }
+    const next=new Date(last); next.setDate(next.getDate()+interval);
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    return { date:iso(next), basis, basisDate:iso(last), interval, confident };
+  }
+  // Accept a suggestion → materialize it as a real (set-date) reorder plan the
+  // operator can then tweak (date, cadence, lead).
+  function _parkerUseSuggestion(idx, dateStr){
+    const a=_parkerAccounts[idx]; if(!a||!dateStr) return;
+    if(!Array.isArray(a.reorderPlans)) a.reorderPlans=[];
+    a.reorderPlans.push({ id:'rp'+Date.now()+Math.floor(Math.random()*1000), mode:'date', what:'', fromOrderId:'', every:'', unit:'weeks', nextDate:dateStr, leadDays:14, leadUnit:'days' });
+    _parkerSaveAccounts(); _parkerRenderAll();
+    if(typeof _msToast==='function') _msToast('Added the suggested reorder — adjust the date, cadence or lead anytime.','success');
+  }
 
   function _parkerRenderAll(){
     _parkerEnsurePlans();
@@ -31298,6 +31350,21 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           </label>
         </div>`;
       }).join('');
+      // No manual plan yet → offer a suggested reorder off the receiving/order
+      // history so accounts like Salt aren't just blank.
+      const sugg = plans.length ? null : _parkerSuggestReorder(info);
+      const suggHtml = sugg ? (()=>{
+        const d=_pkDaysUntil(sugg.date);
+        const whenTxt=d==null?'':(d<0?('· '+(-d)+'d ago'):(d===0?'· today':('· in '+d+'d')));
+        const basisTxt= sugg.confident
+          ? `Based on last ${sugg.basis} ${_pkFmtDate(sugg.basisDate)} · they reorder about every ${sugg.interval} days`
+          : `Rough estimate from last ${sugg.basis} ${_pkFmtDate(sugg.basisDate)} — only one data point, so set your own cadence`;
+        return `<div style="padding:10px 11px; background:rgba(37,99,235,.06); border:1px dashed var(--accent); border-radius:8px; margin-top:8px;">
+          <div style="font-size:12px; color:var(--text);"><strong>💡 Suggested reorder:</strong> ${_pkFmtDate(sugg.date)} <span class="pk-meta">${whenTxt}</span></div>
+          <div class="pk-meta" style="font-size:11px; margin-top:3px;">${basisTxt}.</div>
+          <button class="btn btn-ghost" style="margin-top:7px; font-size:11px; padding:4px 12px; border:1px solid var(--accent); color:var(--accent);" onclick="_parkerUseSuggestion(${idx},'${sugg.date}')">Use this reorder →</button>
+        </div>`;
+      })() : '';
       return `<div class="parker-item" style="flex-direction:column; align-items:stretch; gap:0;">
         <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
           <span class="pk-acct" style="font-size:14px;">${_pkEsc(a.name)}</span>
@@ -31305,10 +31372,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <span class="pk-meta">Open ${info.openCount} · Completed ${info.completeCount} · Received ${info.receivedCount}</span>
           <span style="margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; gap:1px; text-align:right;">
             ${startHdrTxt?`<span class="parker-due ${startHdrCls}" style="font-weight:800;">${startHdrTxt}</span>`:''}
-            <span class="pk-meta" style="font-weight:700;">Order next: ${nextTxt}</span>
+            <span class="pk-meta" style="font-weight:700;">${(!plans.length && sugg) ? ('Suggested: '+_pkFmtDate(sugg.date)) : ('Order next: '+nextTxt)}</span>
           </span>
         </div>
-        ${planRows||'<div class="pk-meta" style="font-size:12px; margin-top:8px;">No reorders scheduled yet.</div>'}
+        ${planRows||suggHtml||'<div class="pk-meta" style="font-size:12px; margin-top:8px;">No reorders scheduled yet.</div>'}
         <button class="btn btn-ghost" style="align-self:flex-start; margin-top:8px; font-size:11px; padding:4px 12px; border:1px dashed var(--border);" onclick="_parkerAddPlan(${idx})">+ Add reorder</button>
         <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:11px;">
           <div style="flex:1; min-width:200px;"><div class="pk-mtg-sect">Recent orders</div>${recent}</div>
