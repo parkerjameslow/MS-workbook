@@ -45426,6 +45426,37 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   window.addEventListener('error', function(e){ if (e && e.error) _msShowErrorBanner('error', e.error); });
   window.addEventListener('unhandledrejection', function(e){ if (e && e.reason) _msShowErrorBanner('unhandled promise', e); });
 
+  /* ── Connection status banner ─────────────────────────────────────────
+     When the network drops, the operator should SEE it — not wonder why
+     nothing's saving — and be reassured their work is held locally until
+     it reconnects (autosave writes localStorage synchronously). On reconnect
+     we flush any pending workbook save so nothing is stranded. */
+  function _msSetConnBanner(state){
+    try {
+      let bar = document.getElementById('ms-conn-banner');
+      if (state === 'offline') {
+        if (!bar) {
+          bar = document.createElement('div');
+          bar.id = 'ms-conn-banner';
+          bar.style.cssText = 'position:fixed; top:0; left:0; right:0; z-index:2147483100; text-align:center; font-family:inherit; font-size:13px; font-weight:700; padding:7px 14px; color:#fff; box-shadow:0 2px 10px rgba(0,0,0,.15);';
+          (document.body || document.documentElement).appendChild(bar);
+        }
+        bar.style.background = '#E8751A';
+        bar.textContent = '\u26A0 You\u2019re offline \u2014 your changes are saved on this device and will sync when you reconnect.';
+      } else if (bar) {
+        bar.style.background = '#16a34a';
+        bar.textContent = '\u2713 Back online \u2014 syncing\u2026';
+        setTimeout(function(){ const b = document.getElementById('ms-conn-banner'); if (b && b.parentNode) b.parentNode.removeChild(b); }, 2500);
+      }
+    } catch(_) {}
+  }
+  window.addEventListener('offline', function(){ _msSetConnBanner('offline'); });
+  window.addEventListener('online', function(){
+    _msSetConnBanner('online');
+    try { _wbSaveRetry = 0; if (currentClient && currentWorkbookId && typeof doSaveWorkbook === 'function') doSaveWorkbook(); } catch(_) {}
+  });
+  try { if (navigator && navigator.onLine === false) _msSetConnBanner('offline'); } catch(_) {}
+
 
   /* ── Auto-save workbook fields ─────────────────────────────────────────── */
   let saveTimer = null;
