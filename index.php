@@ -30766,6 +30766,30 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     return `${y}-${m}-${day}`;
   }
 
+  // Lead time ("how long the reorder conversation + production takes") in DAYS,
+  // honoring an optional unit so Parker can say "3 months" not "90". Default 14d.
+  function _parkerLeadDays(plan){
+    let n=parseInt((plan&&plan.leadDays!=null&&plan.leadDays!=='')?plan.leadDays:14,10);
+    if(!(n>=0)) n=14;
+    const u=(plan&&plan.leadUnit)||'days';
+    return u==='months'?n*30:(u==='weeks'?n*7:n);
+  }
+  // "Start the conversation by" date = next-order date − lead time. This is the
+  // ACTIONABLE date Parker cares about (start the N-month ordeal early enough).
+  function _parkerPlanStart(plan, lastOrderDate){
+    const nx=_parkerPlanNext(plan, lastOrderDate); if(!nx) return '';
+    const d=_pkParseDate(nx); if(!d) return '';
+    d.setDate(d.getDate()-_parkerLeadDays(plan));
+    const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+    return `${y}-${m}-${day}`;
+  }
+  // Human label for a start-by date given days-until (now / start today / in Nd
+  // / N days late).
+  function _parkerStartWhen(sd){
+    if(sd==null) return '';
+    return sd<0?('START NOW · '+(-sd)+'d late'):(sd===0?'START TODAY':(sd<=14?('start in '+sd+'d'):('in '+sd+'d')));
+  }
+
   function _parkerRenderAll(){
     _parkerEnsurePlans();
     _parkerRenderAttention();
@@ -31115,7 +31139,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function _parkerAddPlan(idx){
     const a=_parkerAccounts[idx]; if(!a) return;
     if(!Array.isArray(a.reorderPlans)) a.reorderPlans=[];
-    a.reorderPlans.push({ id:'rp'+Date.now()+Math.floor(Math.random()*1000), mode:'recurring', what:'', fromOrderId:'', every:'', unit:'weeks', nextDate:'', leadDays:14 });
+    a.reorderPlans.push({ id:'rp'+Date.now()+Math.floor(Math.random()*1000), mode:'recurring', what:'', fromOrderId:'', every:'', unit:'weeks', nextDate:'', leadDays:14, leadUnit:'days' });
     _parkerSaveAccounts(); _parkerRenderAll();
   }
   function _parkerRemovePlan(idx, planId){
@@ -31131,6 +31155,7 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
     else if(field==='unit') p.unit=value;
     else if(field==='next') p.nextDate=value;
     else if(field==='lead') p.leadDays=value.replace(/[^0-9]/g,'');
+    else if(field==='leadunit') p.leadUnit=(value==='months'||value==='weeks')?value:'days';
     else if(field==='what'){ p.what=value; if(!value) p.fromOrderId=''; }
     _parkerSaveAccounts(); _parkerRenderAll();
   }
@@ -31158,20 +31183,30 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       (a.reorderPlans||[]).forEach(p=>{
         const next=_parkerPlanNext(p, info.lastOrderDate);
         if(!next) return;
-        const days=_pkDaysUntil(next); if(days===null) return;
+        // Urgency is driven by the START-OUTREACH date (order − lead) so the
+        // conversation surfaces early enough; the order date rides along as
+        // context.
+        const start=_parkerPlanStart(p, info.lastOrderDate)||next;
+        const days=_pkDaysUntil(start); if(days===null) return;
+        const orderDays=_pkDaysUntil(next);
         const cad=p.nextDate?'set date':('every '+(p.every||'?')+' '+(p.unit||'weeks'));
         const label=p.what?p.what:('Next order ('+cad+')');
-        items.push({account:a.name, label, date:next, days, computed:true});
+        items.push({account:a.name, label, date:next, days, startDate:start, orderDays, computed:true});
       });
     });
     items.sort((a,b)=>a.days-b.days);
     if(!items.length){ el.innerHTML='<div class="parker-empty">No reorders due. Set a cadence or next-order date under “Orders &amp; reordering” below.</div>'; return; }
     el.innerHTML=items.map(r=>{
-      const cls=r.days<0?'over':(r.days<=7?'soon':'');
-      const when=r.days<0?('Overdue '+(-r.days)+'d'):(r.days===0?'Today':('in '+r.days+'d'));
+      const cls=r.days<0?'over':(r.days<=14?'soon':'');
+      // For computed plans the pill reflects START timing; manual reminders
+      // keep their own date as the pill.
+      const when=r.computed
+        ? (r.days<=0?'START NOW':(r.days<=14?('start in '+r.days+'d'):('in '+r.days+'d')))
+        : (r.days<0?('Overdue '+(-r.days)+'d'):(r.days===0?'Today':('in '+r.days+'d')));
+      const orderCtx=(r.computed&&r.orderDays!=null)?`<span class="pk-meta"> · order by ${_pkFmtDate(r.date)}${r.orderDays<0?(' (overdue '+(-r.orderDays)+'d)'):(r.orderDays===0?' (today)':(' (in '+r.orderDays+'d)'))}</span>`:`<span class="pk-meta"> · ${_pkFmtDate(r.date)}</span>`;
       const btn=r.manualId?`<button class="btn btn-ghost" style="font-size:11px; padding:3px 8px;" onclick="markParkerReorderDone('${_pkEsc(r.manualId)}')">Done</button>`:'';
       return `<div class="parker-item" style="align-items:center;">
-        <div style="flex:1;"><span class="pk-acct">${_pkEsc(r.account)}</span> — ${_pkEsc(r.label)}<span class="pk-meta"> · ${_pkFmtDate(r.date)}</span></div>
+        <div style="flex:1;"><span class="pk-acct">${_pkEsc(r.account)}</span> — ${_pkEsc(r.label)}${orderCtx}</div>
         <span class="parker-due ${cls}">${when}</span>
         ${btn}
       </div>`;
@@ -31197,6 +31232,13 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
       plans.forEach(p=>{ const nx=_parkerPlanNext(p, info.lastOrderDate); if(!nx) return; const dd=_pkDaysUntil(nx); if(dd===null) return; if(soonest===null||dd<soonest.days) soonest={date:nx,days:dd}; });
       const nextCls=soonest?(soonest.days<0?'over':(soonest.days<=7?'soon':'')):'';
       const nextTxt=soonest?(_pkFmtDate(soonest.date)+(soonest.days<0?(' · overdue '+(-soonest.days)+'d'):(soonest.days===0?' · today':(' · in '+soonest.days+'d')))):'—';
+      // Soonest START-OUTREACH date across plans — drives the header's hero
+      // cue so it warms up when it's time to START the conversation, not just
+      // when the order is finally due.
+      let soonestStart=null;
+      plans.forEach(p=>{ const st=_parkerPlanStart(p, info.lastOrderDate); if(!st) return; const dd=_pkDaysUntil(st); if(dd===null) return; if(soonestStart===null||dd<soonestStart.days) soonestStart={date:st,days:dd}; });
+      const startHdrCls=soonestStart?(soonestStart.days<=0?'over':(soonestStart.days<=21?'soon':'')):'';
+      const startHdrTxt=soonestStart?('Start outreach '+_pkFmtDate(soonestStart.date)+' · '+_parkerStartWhen(soonestStart.days)):'';
       const recent=info.orders.slice(0,4).map(o=>`<div class="pk-mtg-row">• ${o.date?_pkFmtDate(o.date):'—'} · <span class="${o.status==='complete'?'':'pk-meta'}">${o.status}</span>${o.value?(' · '+_parkerUsd(o.value)):''}</div>`).join('')
         || '<div class="pk-meta" style="font-size:12px;">No orders found in the app for this name.</div>';
       const recv=info.received.slice(0,3).map(r=>`<div class="pk-mtg-row">• ${r.date?_pkFmtDate(r.date):'—'} · received · ${_pkEsc(r.label)}</div>`).join('');
@@ -31210,6 +31252,14 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const nd=nx?_pkDaysUntil(nx):null;
         const ndTxt=nx?(_pkFmtDate(nx)+(nd!=null?(nd<0?(' · overdue '+(-nd)+'d'):(nd===0?' · today':(' · in '+nd+'d'))):'')):'set a schedule';
         const ndCls=nd==null?'':(nd<0?'over':(nd<=7?'soon':''));
+        // "Start the conversation" date = order date − lead. This is the hero
+        // cue; the order date drops to secondary context.
+        const startDate=_parkerPlanStart(p, info.lastOrderDate);
+        const sd=startDate?_pkDaysUntil(startDate):null;
+        const startTxt=startDate?(_pkFmtDate(startDate)+' · '+_parkerStartWhen(sd)):'';
+        const startCls=sd==null?'':(sd<=0?'over':(sd<=21?'soon':''));
+        const leadN=(p.leadDays!=null&&p.leadDays!=='')?p.leadDays:14;
+        const leadU=p.leadUnit||'days';
         // Honoring note — explicit about which method is driving the date.
         const honoring = mode==='date'
           ? (p.nextDate ? 'Honoring the specific date' : 'Pick a date')
@@ -31223,19 +31273,22 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
                <input type="number" min="0" value="${p.every||''}" placeholder="e.g. 8" class="pk-cad-field" style="width:62px;" onchange="_parkerSetPlan(${idx},'${_pkEsc(p.id)}','every',this.value)">
                <select class="pk-cad-field" style="width:100px;" onchange="_parkerSetPlan(${idx},'${_pkEsc(p.id)}','unit',this.value)">${opt('days','days')}${opt('weeks','weeks')}${opt('months','months')}</select>
              </label>`;
+        const lopt=(u,lbl)=>`<option value="${u}"${leadU===u?' selected':''}>${lbl}</option>`;
         return `<div style="padding:10px 11px; background:rgba(127,127,127,.05); border-radius:8px; margin-top:8px;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span class="pk-meta" style="font-weight:800;">Reorder ${pi+1}</span>
-            <span class="parker-due ${ndCls}" style="font-size:12px; font-weight:800;">→ ${ndTxt}</span>
+            ${startDate?`<span class="parker-due ${startCls}" style="font-size:13px; font-weight:800;">Start outreach ${_pkFmtDate(startDate)} · ${_parkerStartWhen(sd)}</span>`:''}
             <button class="btn btn-ghost" style="margin-left:auto; font-size:10px; padding:2px 8px; color:var(--danger);" onclick="_parkerRemovePlan(${idx},'${_pkEsc(p.id)}')">Remove</button>
           </div>
+          <div class="pk-meta" style="font-size:11px; margin-top:3px;">Order needed by <strong>${nx?_pkFmtDate(nx):'—'}</strong>${nd!=null?(nd<0?(' · overdue '+(-nd)+'d'):(nd===0?' · today':(' · in '+nd+'d'))):''} — allow ${_pkEsc(String(leadN))} ${_pkEsc(leadU)} to pull it off.</div>
           <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:8px;">
             <label class="pk-meta" style="display:flex; align-items:center; gap:6px;">reorder
               <select class="pk-cad-field" style="width:140px;" onchange="_parkerSetPlan(${idx},'${_pkEsc(p.id)}','mode',this.value)"><option value="recurring"${mode==='recurring'?' selected':''}>on a cadence</option><option value="date"${mode==='date'?' selected':''}>on a set date</option></select>
             </label>
             ${sched}
-            <label class="pk-meta" style="display:flex; align-items:center; gap:6px;">remind
-              <input type="number" min="0" value="${p.leadDays!=null&&p.leadDays!==''?p.leadDays:14}" class="pk-cad-field" style="width:58px;" onchange="_parkerSetPlan(${idx},'${_pkEsc(p.id)}','lead',this.value)"> before
+            <label class="pk-meta" style="display:flex; align-items:center; gap:6px;" title="How long the reorder conversation + production takes — Parker gets flagged this far before the order is needed.">start outreach
+              <input type="number" min="0" value="${p.leadDays!=null&&p.leadDays!==''?p.leadDays:14}" class="pk-cad-field" style="width:58px;" onchange="_parkerSetPlan(${idx},'${_pkEsc(p.id)}','lead',this.value)">
+              <select class="pk-cad-field" style="width:92px;" onchange="_parkerSetPlan(${idx},'${_pkEsc(p.id)}','leadunit',this.value)">${lopt('days','days')}${lopt('weeks','weeks')}${lopt('months','months')}</select> before
             </label>
           </div>
           ${honoring?`<div class="pk-meta" style="font-size:11px; margin-top:6px; font-style:italic;">${_pkEsc(honoring)}</div>`:''}
@@ -31250,7 +31303,10 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
           <span class="pk-acct" style="font-size:14px;">${_pkEsc(a.name)}</span>
           <span class="pk-meta">Last order: ${info.lastOrderDate?_pkFmtDate(info.lastOrderDate):'—'}</span>
           <span class="pk-meta">Open ${info.openCount} · Completed ${info.completeCount} · Received ${info.receivedCount}</span>
-          <span style="margin-left:auto; font-weight:800;" class="parker-due ${nextCls}">Order next: ${nextTxt}</span>
+          <span style="margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; gap:1px; text-align:right;">
+            ${startHdrTxt?`<span class="parker-due ${startHdrCls}" style="font-weight:800;">${startHdrTxt}</span>`:''}
+            <span class="pk-meta" style="font-weight:700;">Order next: ${nextTxt}</span>
+          </span>
         </div>
         ${planRows||'<div class="pk-meta" style="font-size:12px; margin-top:8px;">No reorders scheduled yet.</div>'}
         <button class="btn btn-ghost" style="align-self:flex-start; margin-top:8px; font-size:11px; padding:4px 12px; border:1px dashed var(--border);" onclick="_parkerAddPlan(${idx})">+ Add reorder</button>

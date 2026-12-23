@@ -1810,6 +1810,10 @@ function parker_reorder_items(PDO $pdo, array $accounts): array {
             }
             if (!$nextTs) continue;
             $lead = (isset($p['leadDays']) && $p['leadDays'] !== '') ? (int)$p['leadDays'] : 14;
+            // Lead can be days/weeks/months ("the N-month conversation ordeal") —
+            // convert to days so the nudge fires early enough to START in time.
+            $lunit = $p['leadUnit'] ?? 'days';
+            if ($lunit === 'months') $lead *= 30; elseif ($lunit === 'weeks') $lead *= 7;
             if ($lead < 0) $lead = 0;
             $daysUntil = (int)floor(($nextTs - $today) / 86400);
             if ($daysUntil > $lead) continue; // not in the lead window yet
