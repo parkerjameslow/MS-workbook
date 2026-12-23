@@ -4725,6 +4725,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     .pk-actions-row { margin-top:7px; }
     .pk-done-foot { font-size:11px; color:var(--text-muted); padding:7px 0 2px; }
     .pk-done-foot a { color:var(--accent); font-weight:700; cursor:pointer; }
+    .kq-grip { cursor:grab; color:var(--text-muted); font-size:15px; line-height:1; user-select:none; flex:0 0 auto; }
+    .kq-grip:active { cursor:grabbing; }
+    .kq-card.kq-drag-src { opacity:0.45; }
+    .kq-card.kq-drop-hint { outline:2px dashed var(--accent); outline-offset:-2px; }
     .pk-mtg-sect { font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.4px; color:var(--text-muted); margin-bottom:3px; }
     .pk-mtg-row { font-size:13px; color:var(--text); line-height:1.45; margin:2px 0; }
     /* Cadence controls — one consistent size across number/select/date inputs */
@@ -23521,6 +23525,55 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     _saveKarenQueue();
     renderKarenView();
   }
+  // ── Drag-to-reorder the open Group-chat list ──────────────────────────
+  let _karenDragId = null;
+  function _karenDragStart(e, id){
+    _karenDragId = id;
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); } catch(_){}
+    const card = e.target && e.target.closest ? e.target.closest('.kq-card') : null;
+    if (card) card.classList.add('kq-drag-src');
+  }
+  function _karenDragEnd(){
+    _karenDragId = null;
+    document.querySelectorAll('.kq-card.kq-drag-src').forEach(el => el.classList.remove('kq-drag-src'));
+    document.querySelectorAll('.kq-card.kq-drop-hint').forEach(el => el.classList.remove('kq-drop-hint'));
+  }
+  function _karenDragOver(e){
+    if (_karenDragId == null) return;
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = 'move'; } catch(_){}
+    const card = e.currentTarget;
+    if (card && !card.classList.contains('kq-drop-hint')){
+      document.querySelectorAll('.kq-card.kq-drop-hint').forEach(el => el.classList.remove('kq-drop-hint'));
+      if (card.dataset.kid !== _karenDragId) card.classList.add('kq-drop-hint');
+    }
+  }
+  function _karenDragLeave(e){
+    const card = e.currentTarget;
+    if (card) card.classList.remove('kq-drop-hint');
+  }
+  function _karenDrop(e, targetId){
+    e.preventDefault();
+    const src = _karenDragId || ((e.dataTransfer && e.dataTransfer.getData('text/plain')) || '');
+    _karenDragEnd();
+    if (!src || src === targetId) return;
+    _karenReorder(src, targetId);
+  }
+  function _karenReorder(srcId, targetId){
+    // Work on the open list in its current VISUAL order, move src to just before
+    // target, then renumber `ord` across all open items so the order persists.
+    const open = _karenQueue.filter(x => !x.done)
+      .sort((a,b)=> ((b.priority?1:0) - (a.priority?1:0)) || ((a.ord==null?1e9:a.ord) - (b.ord==null?1e9:b.ord)));
+    const from = open.findIndex(x => x.id === srcId);
+    if (from < 0) return;
+    const [moved] = open.splice(from, 1);
+    let to = open.findIndex(x => x.id === targetId);
+    if (to < 0) to = open.length;
+    open.splice(to, 0, moved);
+    open.forEach((it, i) => { it.ord = i; });
+    _saveKarenQueue();
+    renderKarenView();
+  }
   async function deleteKarenItem(id){
     const it = _karenQueue.find(x => x.id === id);
     const label = (it && it.title) ? `"${it.title}"` : 'this item';
@@ -23760,10 +23813,15 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const starBtn = `<button type="button" onclick="event.stopPropagation(); _karenSetPriority('${it.id}')" title="${starOn ? 'Remove top priority' : 'Mark top priority'}" style="background:none; border:none; cursor:pointer; font-size:17px; line-height:1; padding:0; color:${starOn ? '#f59e0b' : 'var(--text-muted)'}; flex:0 0 auto;">${starOn ? '★' : '☆'}</button>`;
     const topPill = starOn ? `<span style="display:inline-flex; align-items:center; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; padding:2px 9px; border-radius:999px; background:rgba(245,158,11,0.16); color:#b45309; border:1px solid rgba(245,158,11,0.4);">★ Top priority</span>` : '';
     const cardStyle = `margin-bottom:12px;${it.done ? 'opacity:0.6;' : ''}${starOn && !it.done ? ' border-left:4px solid #f59e0b; background:rgba(245,158,11,0.05);' : ''}`;
-    return `<div class="section-card" style="${cardStyle}">
+    // Drag-to-reorder (open items only). A grip handle is the draggable element;
+    // the whole card is the drop target.
+    const dragAttrs = it.done ? '' : ` data-kid="${it.id}" ondragover="_karenDragOver(event)" ondragleave="_karenDragLeave(event)" ondrop="_karenDrop(event,'${it.id}')"`;
+    const grip = it.done ? '' : `<span class="kq-grip" draggable="true" ondragstart="_karenDragStart(event,'${it.id}')" ondragend="_karenDragEnd(event)" title="Drag to reorder">⠿</span>`;
+    return `<div class="section-card kq-card" style="${cardStyle}"${dragAttrs}>
       <div style="display:flex; align-items:flex-start; gap:12px; padding:14px 16px;">
         <div style="flex:1 1 auto; min-width:0;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            ${grip}
             ${starBtn}
             ${chip}
             ${topPill}
@@ -23824,9 +23882,10 @@ $_msUsername = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES);
     const countEl = document.getElementById('karen-open-count');
     if (!host) return;
     const open = _karenQueue.filter(x => !x.done);
-    // Top-priority (starred) chats float to the top; Array.sort is stable so
-    // same-priority items keep their existing order.
-    open.sort((a,b)=> (b.priority?1:0) - (a.priority?1:0));
+    // Top-priority (starred) chats float to the top; within a priority bucket,
+    // honor the manual drag order (`ord`); items never dragged keep their
+    // existing order (stable sort, ord defaults high).
+    open.sort((a,b)=> ((b.priority?1:0) - (a.priority?1:0)) || ((a.ord==null?1e9:a.ord) - (b.ord==null?1e9:b.ord)));
     const done = _karenQueue.filter(x => x.done).sort((a,b)=> String(b.doneAt||'').localeCompare(String(a.doneAt||'')));
     if (countEl) countEl.textContent = open.length ? `${open.length} item${open.length===1?'':'s'} to address` : 'All clear';
     host.innerHTML = open.length ? open.map(_karenCardHtml).join('') : `<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:48px 16px;">Nothing for Karen right now.</div>`;
@@ -30837,9 +30896,9 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
   function _parkerUseSuggestion(idx, dateStr){
     const a=_parkerAccounts[idx]; if(!a||!dateStr) return;
     if(!Array.isArray(a.reorderPlans)) a.reorderPlans=[];
-    a.reorderPlans.push({ id:'rp'+Date.now()+Math.floor(Math.random()*1000), mode:'date', what:'', fromOrderId:'', every:'', unit:'weeks', nextDate:dateStr, leadDays:14, leadUnit:'days' });
+    a.reorderPlans.push({ id:'rp'+Date.now()+Math.floor(Math.random()*1000), mode:'date', what:'', fromOrderId:'', every:'', unit:'weeks', nextDate:dateStr, leadDays:3, leadUnit:'months' });
     _parkerSaveAccounts(); _parkerRenderAll();
-    if(typeof _msToast==='function') _msToast('Added the suggested reorder — adjust the date, cadence or lead anytime.','success');
+    if(typeof _msToast==='function') _msToast('Added the suggested reorder (3-month lead) — adjust the date, cadence or lead anytime.','success');
   }
 
   function _parkerRenderAll(){
@@ -31358,9 +31417,15 @@ define('QBO_ENVIRONMENT', 'production'); // or 'sandbox'</pre>
         const whenTxt=d==null?'':(d<0?('· '+(-d)+'d ago'):(d===0?'· today':('· in '+d+'d')));
         const basisTxt= sugg.confident
           ? `Based on last ${sugg.basis} ${_pkFmtDate(sugg.basisDate)} · they reorder about every ${sugg.interval} days`
-          : `Rough estimate from last ${sugg.basis} ${_pkFmtDate(sugg.basisDate)} — only one data point, so set your own cadence`;
+          : `Rough estimate from last ${sugg.basis} ${_pkFmtDate(sugg.basisDate)} — only one data point, so adjust the cadence/lead after`;
+        // Default the suggestion to a 3-month conversation/production lead (Parker's
+        // typical ordeal), and surface the resulting START date so he sees both.
+        const startISO=_parkerPlanStart({mode:'date', nextDate:sugg.date, leadDays:3, leadUnit:'months'}, info.lastOrderDate);
+        const sdd=startISO?_pkDaysUntil(startISO):null;
+        const startCls2=sdd==null?'':(sdd<=0?'over':(sdd<=21?'soon':''));
         return `<div style="padding:10px 11px; background:rgba(37,99,235,.06); border:1px dashed var(--accent); border-radius:8px; margin-top:8px;">
-          <div style="font-size:12px; color:var(--text);"><strong>💡 Suggested reorder:</strong> ${_pkFmtDate(sugg.date)} <span class="pk-meta">${whenTxt}</span></div>
+          ${startISO?`<div class="parker-due ${startCls2}" style="font-size:13px; font-weight:800;">Start outreach ${_pkFmtDate(startISO)} · ${_parkerStartWhen(sdd)}</div>`:''}
+          <div style="font-size:12px; color:var(--text); margin-top:3px;"><strong>💡 Suggested reorder:</strong> need inventory by ${_pkFmtDate(sugg.date)} <span class="pk-meta">${whenTxt}</span> · allow 3 months lead</div>
           <div class="pk-meta" style="font-size:11px; margin-top:3px;">${basisTxt}.</div>
           <button class="btn btn-ghost" style="margin-top:7px; font-size:11px; padding:4px 12px; border:1px solid var(--accent); color:var(--accent);" onclick="_parkerUseSuggestion(${idx},'${sugg.date}')">Use this reorder →</button>
         </div>`;
